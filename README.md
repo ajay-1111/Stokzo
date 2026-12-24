@@ -24,7 +24,7 @@ The colours follow the 60-30-10 rule, set at the top of `public/style.css`:
 - **30%** `--second`: a very pale tone, for the menu, search and basket.
 - **10%** `--g`: Ember, a linear gradient from maroon through burgundy and red-orange to gold, for totals, main buttons and what is selected.
 
-Amber (low stock) and red (errors) are signals only, so do not add more colours. The bar under each product shows stock left against what is needed until a week after the next delivery. Anyone can switch between the Ember, Orchid and Graphite gradients, or turn motion off, by tapping their name. Motion also stops for people whose device asks for less. The drawings are our own, in `public/art.js`, and follow the chosen gradient. On the owner's Today screen the shop sign shows the shop's name and its lights are on when somebody is clocked in. The font is Albert Sans, under the open licence in `public/FONT-LICENCES.txt`.
+Amber (low stock) and red (errors) are signals only, so do not add more colours. The bar under each product shows stock left against what is needed until a week after the next delivery. Anyone can switch between the Ember, Orchid and Graphite gradients, or turn motion off, by tapping their name. Motion also stops for people whose device asks for less. The drawings are our own, in `public/art.js`. They have their own bright colours, on purpose, and do not follow the gradient. On the owner's Today screen the shop sign shows the shop's name and its lights are on when somebody is clocked in. The font is Albert Sans, under the open licence in `public/FONT-LICENCES.txt`.
 
 ## Run it
 
