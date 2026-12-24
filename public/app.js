@@ -1,4 +1,5 @@
 import { lineTotal, oldEnough, withinHours, validBarcode, normaliseScan, barcodeForms, REASONS } from './rules.js';
+import { shopArt, ownerArt, counterArt, bit } from './art.js';
 
 /* ---------- Helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -66,7 +67,7 @@ const NAME = 'stokzo'; // change the app's name here, and in index.html and app.
 const level = (p, taken = 0) => { const full = Math.max(1, p.reorderAt + p.perDay * 7); return Math.max(0, Math.min(1, (p.stock - taken) / full)); };
 const ICON = {
   home: '<path d="M4 11l8-7 8 7v9H4zM10 20v-5h4v5"/>', truck: '<path d="M2 6h11v10H2zM13 10h4l4 3v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>', count: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/>',
-  till: '<rect x="3" y="10" width="18" height="10" rx="2"/><path d="M6 10V4h9v6M9 15h6"/>', stock: '<path d="M10 2h4v5c0 2 3 3 3 6v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-7c0-3 3-4 3-6zM7 15h10"/>', dashboard: '<path d="M5 3h14l-2 16a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM6 11c3-2 5 2 8 0s3 0 4 0"/>',
+  till: '<rect x="3" y="10" width="18" height="10" rx="2"/><path d="M6 10V4h9v6M9 15h6"/>', stock: '<path d="M10 2h4v5c0 2 3 3 3 6v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-7c0-3 3-4 3-6zM7 15h10"/>', dashboard: '<path d="M5 3h14l-2 16a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM6 11h12"/>',
   reports: '<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>', setup: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', fix: '<path d="M4 6v12M8 6v12M11 6v5M15 6v4M19 6v3M12 20l1-4 6-6 3 3-6 6z"/>',
   team: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-5 3-7 7-7s7 2 7 7M16 4a4 4 0 0 1 0 8M19 14c2 1 3 3 3 7"/>', mine: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>', log: '<path d="M6 3h9l4 4v14H6zM10 12h5M10 16h5"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
 };
@@ -143,7 +144,10 @@ const DOORS = {
   owner: { title: 'Owner sign-in', line: 'Your shop, from anywhere.', other: 'team', swap: 'I work here', forgot: 'Forgotten your password? Whoever runs your server can reset it.' },
   team: { title: 'Employee sign-in', line: 'Your shift, your hours, your pay.', other: 'owner', swap: 'I own the shop', forgot: 'Forgotten your password? Ask the owner to set a new one.' },
 };
-const DEMO = [['Pale ale 500ml', 250, 24, 24], ['Merlot 75cl', 899, 9, 12], ['Bag of ice 2kg', 250, 5, 10], ['Salted crisps 150g', 225, 15, 18]].map(([name, price, stock, full]) => ({ name, price, stock, full, sold: 0 }));
+const DEMO = [['Merlot 75cl', 'Merlot', 899, 9], ['Pale ale 500ml', 'Pale ale', 250, 12], ['Bag of ice 2kg', 'Ice', 250, 3], ['Salted crisps 150g', 'Crisps', 225, 4]].map(([name, short, price, full]) => ({ name, short, price, stock: full, full }));
+/** Greeting for the time at the shop. */
+const greeting = () => { const h = shopHour(); return `Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}, ${esc(S.me.user.name.split(' ')[0])}`; };
+const shopHour = () => Number(new Date().toLocaleTimeString('en-GB', { timeZone: S.me.shop.timezone, hour: '2-digit', hour12: false }).slice(0, 2)) % 24;
 let demoTimer, clockTimer, demoSold = 0;
 const card = (name, price, left, l, low, badge, extra = '', attrs = '') => `<button class="item" ${attrs} style="--l:${l.toFixed(3)}"><span>${esc(name)}${extra}</span><span class="foot"><b>${gbp(price)}</b><span class="${low ? 'low' : ''}">${left > 0 ? `${left} left` : 'None left'}</span></span>${badge ? `<span class="in" aria-label="${badge} in basket">${badge}</span>` : ''}<i class="level ${low ? 'low' : ''}"></i></button>`;
 function drawLogin() {
@@ -152,26 +156,33 @@ function drawLogin() {
   if (door) drawDoor(location.hash.slice(1), door); else drawFront();
 }
 function drawFront() {
-  const ticks = l => `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const ticks = l => `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>`, low = p => p.stock <= Math.ceil(p.full * .25);
+  DEMO.forEach(p => { p.stock = p.full; }); demoSold = 0;
   $('#app').innerHTML = `<div class="front"><header><span class="logo" role="img" aria-label="Stokzo">${NAME}</span><a class="btn" href="#team">Employee sign-in</a><a class="btn go" href="#owner">Owner sign-in</a></header>
-    <section class="hero"><div><h1>Watch your stock move as you sell</h1><p>Stokzo is the till, stockroom and staff room for off-licences and corner shops. Every sale shortens the bar on the product, so everyone can see what to reorder.</p><div class="notes"><a class="btn go" href="#owner">I own the shop</a><a class="btn" href="#team">I work here</a></div></div>
-      <div class="demo"><div class="shelf" id="demo" aria-label="Sample products"></div><div class="lead tally"><span>Sold in this demo</span><b>£0.00</b></div><p>Sample products. Tap one to sell it.</p></div></section>
+    <section class="hero"><div><h1>Your whole shop, on one screen</h1><p>Stokzo is the till, stockroom and staff room for off-licences and corner shops. Sell something and the shelf, the takings and the order list all change together.</p><div class="notes"><a class="btn go" href="#owner">I own the shop</a><a class="btn" href="#team">I work here</a></div></div>
+      <div class="demo">${shopArt({ stock: DEMO })}<div class="lead tally"><span id="said" aria-live="off">Tap a shelf to sell from it</span><b>£0.00</b></div></div></section>
+    <section class="day"><h2>From first delivery to last customer</h2><ol>${[['van', 'Morning', 'Book in the delivery', 'Scan the boxes and every shelf count goes up.'], ['till', 'Afternoon', 'Sell, however it scans', 'Cash, card or split, with age checks built in.'], ['empty', 'Evening', 'Know what is running out', 'The order list is ready before the shelf is empty.'], ['moon', 'Close', 'Count up and go home', 'Expected cash against counted cash, then a summary by email.']].map(([k, w, t, d]) => `<li><div>${bit(k)}</div><small>${w}</small><h3>${t}</h3><p>${d}</p></li>`).join('')}</ol></section>
     <section class="doors"><h2>One shop, two ways in</h2>
-      <a class="door" href="#owner"><h3>Owner</h3><p>See and run everything.</p>${ticks(['Live sales, profit and VAT', 'Staff, permissions, hours and pay', 'Reports, records and equipment'])}<span>Owner sign-in</span></a>
-      <a class="door" href="#team"><h3>Employee</h3><p>Only what you need for your shift.</p>${ticks(['Clock in and out', 'Check your hours and download payslips', 'Extra tools only if the owner allows them'])}<span>Employee sign-in</span></a>
-      <div class="door both"><h3>Both share</h3><p>The same live shop floor.</p>${ticks(['Till, cash and card payments', 'Stock levels, deliveries and counts', 'Age checks and refused sales'])}</div></section>
-    <section class="calm"><h2>When something goes wrong, keep selling</h2><dl><div><dt>It will not scan</dt><dd>Pick a category, type the price, tap a reason. Match it to a product later.</dd></div><div><dt>The internet drops</dt><dd>Sales stay safely on the till and send themselves when it is back.</dd></div><div><dt>The drawer will not open</dt><dd>The till says so straight away, while the customer is still there.</dd></div></dl></section></div>`;
-  const draw = () => { const b = $('#demo'); if (!b) return clearInterval(demoTimer); if (!b.children.length) b.innerHTML = DEMO.map((p, i) => card(p.name, p.price, p.stock, p.stock / p.full, p.stock <= p.full * .3, p.sold, '', `data-demo="${i}"`)).join('');
-    [...b.children].forEach((el, i) => { const p = DEMO[i], low = p.stock <= p.full * .3; el.style.setProperty('--l', (p.stock / p.full).toFixed(3)); const n = el.querySelector('.foot span'); n.textContent = p.stock ? `${p.stock} left` : 'None left'; n.className = low ? 'low' : ''; el.querySelector('.level').classList.toggle('low', low); }); };
-  const sell = i => { const p = DEMO[i], was = demoSold; demoSold += p.price; count($('.tally b'), was, demoSold); if (calm.matches && $('.tally b')) $('.tally b').textContent = gbp(demoSold); p.stock = p.stock > 1 ? p.stock - 1 : p.full; const el = $('#demo')?.children[i]; if (!el) return; el.classList.remove('changed'); void el.offsetWidth; el.classList.add('changed'); draw(); };
-  demoSold = 0; draw(); $('#demo').onclick = e => { const b = e.target.closest('[data-demo]'); if (b) sell(Number(b.dataset.demo)); };
-  let at = 0; demoTimer = setInterval(() => { if (!document.hidden && !calm.matches) sell(at++ % DEMO.length); }, 1700);
+      <a class="door" href="#owner"><div class="pic">${ownerArt()}</div><h3>Owner</h3><p>See and run everything, from anywhere.</p>${ticks(['Live sales, profit and VAT', 'Staff, permissions, hours and pay', 'Reports, records and equipment'])}<span>Owner sign-in</span></a>
+      <a class="door" href="#team"><div class="pic">${counterArt()}</div><h3>Employee</h3><p>Only what you need for your shift.</p>${ticks(['Till, deliveries and stock counts', 'Clock in, clock out and check your hours', 'Download your payslips'])}<span>Employee sign-in</span></a></section>
+    <section class="calm"><h2>When something goes wrong, keep selling</h2><dl>${[['scan', 'It will not scan', 'Pick a category, type the price, tap a reason. Match it to a product later.'], ['offline', 'The internet drops', 'Sales stay safely on the till and send themselves when it is back.'], ['drawer', 'The drawer will not open', 'The till says so straight away, while the customer is still there.']].map(([k, t, d]) => `<div>${bit(k)}<dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl></section>
+    <section class="lead last"><div><h2>Open up with Stokzo</h2><p>Choose how you are signing in.</p><div class="notes"><a class="btn" href="#owner">I own the shop</a><a class="btn clear" href="#team">I work here</a></div></div>${bit('till')}${bit('basket')}${bit('van')}</section></div>`;
+  const shop = $('.demo .shop');
+  const paint = i => { const p = DEMO[i], t = shop.querySelector(`[data-left="${i}"]`); [...shop.querySelectorAll(`[data-unit="${i}"]`)].forEach((u, k) => u.classList.toggle('gone', k >= p.stock)); t.textContent = p.stock ? `${p.stock} left` : 'Order more'; t.classList.toggle('low', low(p)); };
+  const sell = i => {
+    if (!shop.isConnected) return clearInterval(demoTimer);
+    const p = DEMO[i]; if (!p.stock) { p.stock = p.full; paint(i); $('#said').textContent = `${p.short} delivered`; return; }
+    const was = demoSold; p.stock--; demoSold += p.price; paint(i); $('#said').textContent = `${p.short} sold`;
+    if (calm.matches) $('.tally b').textContent = gbp(demoSold); else count($('.tally b'), was, demoSold);
+  };
+  const pick = e => { const g = e.target.closest?.('[data-demo]'); if (g) { e.preventDefault(); clearInterval(demoTimer); sell(Number(g.dataset.demo)); } };
+  shop.onclick = pick; shop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') pick(e); };
+  let turn = 0; demoTimer = setInterval(() => { if (!document.hidden && !calm.matches) sell([0, 1, 3, 1, 2, 0, 1][turn++ % 7]); }, 1900);
 }
 function drawDoor(who, d) {
-  const line = '<div class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>';
-  $('#app').innerHTML = `<div class="login ${who}"><aside><a class="logo" href="#" aria-label="Stokzo home">${NAME}</a><div class="lead float">${who === 'team' ? '<div class="clock"><b></b><span></span></div>' : line}<p>${d.line}</p></div></aside>
+  $('#app').innerHTML = `<div class="login ${who}"><aside><a class="logo" href="#" aria-label="Stokzo home">${NAME}</a><div class="view">${who === 'team' ? counterArt() : ownerArt()}<p>${d.line}</p>${who === 'team' ? '<div class="clock"><b></b><span></span></div>' : ''}</div></aside>
     <main><form id="login"><h1>${d.title}</h1>${field('Email', 'email', '', 'type="email" autocomplete="username" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<div class="err" role="alert"></div><button class="go">Sign in</button><p>${d.forgot}</p><a href="#${d.other}">${d.swap}</a></form></main></div>`;
-  if (who === 'team') { const tick = () => { const c = $('.clock'); if (!c) return clearInterval(clockTimer); const n = new Date(); c.children[0].textContent = n.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); c.children[1].textContent = n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }; tick(); clockTimer = setInterval(tick, 5000); }
+  if (who === 'team') { const tick = () => { const c = $('.clock'); if (!c) return clearInterval(clockTimer); const n = new Date(); c.children[0].textContent = n.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); c.children[1].textContent = n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); const m = n.getMinutes() * 6; $('[data-hand=m]')?.setAttribute('transform', `rotate(${m} 346 74)`); $('[data-hand=h]')?.setAttribute('transform', `rotate(${(n.getHours() % 12) * 30 + m / 12} 346 74)`); }; tick(); clockTimer = setInterval(tick, 5000); }
   const form = $('#login');
   form.onsubmit = async e => {
     e.preventDefault(); const b = form.querySelector('.go'); b.disabled = true;
@@ -247,7 +258,7 @@ function drawTill() {
   const n = S.basket.reduce((t, l) => t + l.qty, 0);
   $('#view').innerHTML = `<div class="till"><section aria-label="Products"><div class="scan"><input id="scan" value="${esc(S.find)}" aria-label="Scan a barcode or type a name" placeholder="Scan, or type a name or number" autocomplete="off" enterkeyhint="done">${'BarcodeDetector' in window ? btn('camera', 'Use camera') : ''}${btn('manual', 'Won’t scan')}</div><div class="taps" role="group" aria-label="Categories"><button data-act="tap" data-id="0" aria-pressed="${!S.tap}">Quick</button>${S.me.categories.filter(c => S.products.some(p => p.categoryId === c.id)).map(c => `<button data-act="tap" data-id="${c.id}" aria-pressed="${S.tap === c.id}">${esc(c.name)}</button>`).join('')}</div><div class="shelf">${shelfHtml()}</div></section>
   <section class="basket" aria-label="Basket"><h2>Basket ${n ? btn('clear', 'Clear', {}, 'plain') : ''}</h2>
-  ${S.basket.length ? `<ul class="lines">${S.basket.map((l, i) => `<li class="${i === S.basket.length - 1 && S.basket.length > S.drawn ? 'new' : ''}"><div>${esc(l.name)}<small>${l.manual ? esc(REASONS[l.reason]) : gbp(byId(l.productId)?.price ?? l.price) + ' each'}</small></div><div class="qty"><button data-act="less" data-i="${i}" aria-label="One less ${esc(l.name)}">−</button><span>${l.qty}</span><button data-act="more" data-i="${i}" aria-label="One more ${esc(l.name)}">+</button></div><div class="num">${gbp(priced(l))}</div></li>`).join('')}</ul>` : '<p class="empty">Scan an item to start a sale.</p>'}
+  ${S.basket.length ? `<ul class="lines">${S.basket.map((l, i) => `<li class="${i === S.basket.length - 1 && S.basket.length > S.drawn ? 'new' : ''}"><div>${esc(l.name)}<small>${l.manual ? esc(REASONS[l.reason]) : gbp(byId(l.productId)?.price ?? l.price) + ' each'}</small></div><div class="qty"><button data-act="less" data-i="${i}" aria-label="One less ${esc(l.name)}">−</button><span>${l.qty}</span><button data-act="more" data-i="${i}" aria-label="One more ${esc(l.name)}">+</button></div><div class="num">${gbp(priced(l))}</div></li>`).join('')}</ul>` : `<div class="empty">${bit('basket')}<p>Scan an item to start a sale.</p></div>`}
   <div class="checkout"><div class="total"><span>${n} item${n === 1 ? '' : 's'}</span><b>${gbp(total())}</b></div>
   <div class="pay"><button class="go" data-act="pay" data-how="cash" ${n ? '' : 'disabled'}>Cash</button><button class="go" data-act="pay" data-how="card" ${n ? '' : 'disabled'}>Card</button></div></div>
   <div class="more">${n ? btn('park', 'Park sale', {}, 'plain') : ''}${S.parked.length ? btn('unpark', `Parked (${S.parked.length})`, {}, 'plain') : ''}${btn('refuse', 'Refuse sale', {}, 'plain')}${can('drawer') ? btn('drawer', 'Open drawer', {}, 'plain') : ''}${btn('recent', 'Recent sales', {}, 'plain')}${S.me.shift ? btn('endShift', 'End shift', {}, 'plain') : btn('startShift', 'Start shift', {}, 'plain')}</div></section></div>${n ? `<button class="jump" data-act="jump"><span>${n} item${n === 1 ? '' : 's'} in basket</span><b>${gbp(total())}</b></button>` : ''}`;
@@ -421,11 +432,11 @@ const SCREENS = {
   async home() {
     await refreshProducts();
     const u = S.me.user, full = u.auth === 'password', [hours, slips] = await Promise.all([api('/my/hours'), full ? api('/my/payslips') : []]);
-    const h = Number(new Date().toLocaleTimeString('en-GB', { timeZone: S.me.shop.timezone, hour: '2-digit', hour12: false }).slice(0, 2)), open = hours.find(x => !x.endedAt), low = S.products.filter(p => p.low).slice(0, 6);
+    const open = hours.find(x => !x.endedAt), low = S.products.filter(p => p.low).slice(0, 6);
     const week = hours.filter(x => x.minutes != null && Date.parse(x.startedAt) > Date.now() - 7 * 864e5).reduce((t, x) => t + x.minutes, 0);
-    const quick = [can('sell') && ['go', 'till', 'Open the till', S.me.shift ? 'Your shift is running' : 'Count the drawer to start', { view: 'till' }], can('deliver') && ['receive', 'truck', 'Book in delivery', 'Add new stock'], can('adjust') && ['adjust', 'count', 'Count or write off', 'Correct a stock level'], ['empty', 'bell', 'Shelf is empty', 'Tell the owner']].filter(Boolean);
-    return `<section class="lead hello"><div><h1>Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}, ${esc(u.name.split(' ')[0])}</h1><p>${open ? `Clocked in since ${new Date(open.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : 'You are not clocked in'}</p></div>${btn('clock', S.me.clockedIn ? 'Clock out' : 'Clock in')}</section>
-      <div class="quick">${quick.map(([a, i, t, w, d = {}]) => `<button data-act="${a}" ${Object.entries(d).map(([k, v]) => `data-${k}="${v}"`).join(' ')}>${icon(i)}<span><b>${t}</b>${w}</span></button>`).join('')}</div>
+    const quick = [can('sell') && ['go', 'till', 'Open the till', S.me.shift ? 'Your shift is running' : 'Count the drawer to start', { view: 'till' }], can('deliver') && ['receive', 'van', 'Book in delivery', 'Add new stock'], can('adjust') && ['adjust', 'count', 'Count or write off', 'Correct a stock level'], ['empty', 'empty', 'Shelf is empty', 'Tell the owner']].filter(Boolean);
+    return `<section class="lead hello"><div><h1>${greeting()}</h1><p>${open ? `Clocked in since ${new Date(open.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : 'You are not clocked in'}</p>${btn('clock', S.me.clockedIn ? 'Clock out' : 'Clock in')}</div>${counterArt()}</section>
+      <div class="quick">${quick.map(([a, i, t, w, d = {}]) => `<button data-act="${a}" ${Object.entries(d).map(([k, v]) => `data-${k}="${v}"`).join(' ')}>${bit(i)}<span><b>${t}</b>${w}</span></button>`).join('')}</div>
       <div class="cols"><section class="panel tint"><h2>My last 7 days</h2><div class="big">${hm(week)}</div><p>Paid time, after breaks</p>${btn('go', 'See my hours', { view: 'mine' })}</section>
       <section class="panel"><h2>Running low</h2>${table(['Product', '#Left'], low.map(p => [esc(p.name), `<i class="tube low" style="--f:${Math.round(level(p) * 100)}%"></i>${p.stock}`]), 'Nothing is running low.')}</section>
       <section class="panel"><h2>Latest payslip</h2>${!full ? '<p>Sign in with your password to see your pay.</p>' : slips[0] ? `<div class="big">${gbp(slips[0].net)}</div><p>Paid ${slips[0].pay_date}</p><a href="/api/payslips/${slips[0].id}.pdf" download>Download payslip</a>` : '<p>Your payslips will appear here.</p>'}</section></div>`;
@@ -443,8 +454,10 @@ const SCREENS = {
     const from = Math.min(8, ...d.hours.map(h => h.hour)), to = Math.max(22, ...d.hours.map(h => h.hour)), low = Object.values(d.order).flat();
     S.sales = d.sales;
     const hours = Array.from({ length: to - from + 1 }, (_, i) => ({ h: from + i, s: Math.max(0, d.hours.find(x => x.hour === from + i)?.sales ?? 0) }));
-    return `<section class="today" aria-label="Takings today"><div><div class="lead"><h1>${gbp(d.sales)}</h1><p>taken today${diff == null ? '' : `, <b class="${diff < 0 ? 'down' : ''}">${diff === 0 ? 'level with' : `${Math.abs(diff)}% ${diff > 0 ? 'up on' : 'down on'}`}</b> ${gbp(d.lastWeek)} this time last week`}</p></div>
-        <dl><div><dt>Gross profit</dt><dd>${gbp(d.profit)}</dd></div><div><dt>VAT in sales</dt><dd>${gbp(d.vat)}</dd></div><div><dt>Sales</dt><dd>${d.transactions}</dd></div></dl></div>${hourChart(hours, max, Number(new Date().toLocaleTimeString('en-GB', { timeZone: S.me.shop.timezone, hour: '2-digit', hour12: false }).slice(0, 2)))}</section>
+    const on = d.working.length, first = low.length;
+    return `<section class="scene"><div><h2>${greeting()}</h2><p>${on ? `${on === 1 ? `${esc(d.working[0].name.split(' ')[0])} is` : `${on} people are`} working now` : 'Nobody is clocked in'}${first ? `, and ${first} product${first === 1 ? ' is' : 's are'} running low.` : '.'}</p><div class="notes">${btn('go', 'Open the till', { view: 'till' }, 'go')}${btn('go', first ? 'See what to order' : 'See stock', { view: 'stock' })}</div></div>${shopArt({ lit: on > 0, name: esc(S.me.shop.name.replace(/ *\(.*\)/, '').slice(0, 30)) })}</section>
+      <section class="today" aria-label="Takings today"><div><div class="lead"><h1>${gbp(d.sales)}</h1><p>taken today${diff == null ? '' : `, <b class="${diff < 0 ? 'down' : ''}">${diff === 0 ? 'level with' : `${Math.abs(diff)}% ${diff > 0 ? 'up on' : 'down on'}`}</b> ${gbp(d.lastWeek)} this time last week`}</p></div>
+        <dl><div><dt>Gross profit</dt><dd>${gbp(d.profit)}</dd></div><div><dt>VAT in sales</dt><dd>${gbp(d.vat)}</dd></div><div><dt>Sales</dt><dd>${d.transactions}</dd></div></dl></div>${hourChart(hours, max, shopHour())}</section>
       ${d.unmatched ? `<p>Profit leaves out ${gbp(d.unmatched)} of manual sales until you match them.</p>` : ''}
       ${d.insights.length ? `<section class="panel"><h2>Worth knowing</h2><ul class="know">${d.insights.map(i => `<li class="${i.level}"><button data-act="go" data-view="${VIEWS[i.view]?.[1](S.me.user) ? i.view : 'dashboard'}"><b>${esc(i.title)}</b><span>${esc(i.why)}</span></button></li>`).join('')}</ul></section>` : ''}
       <div class="cols"><section class="panel"><h2>Needs your attention</h2>${d.attention.length ? `<ul class="todo">${d.attention.map(a => `<li><button data-act="go" data-view="${VIEWS[a.view][1](S.me.user) ? a.view : 'dashboard'}"><span>${esc(a.text[0].toUpperCase() + a.text.slice(1))}</span><b>${a.count}</b></button></li>`).join('')}</ul>` : '<p class="muted">Nothing right now.</p>'}</section>

@@ -18,7 +18,7 @@ import { makeSender, flushOutbox, queueEmail } from './notify.js';
 const NEEDS = { '/api/sales': 'sell', '/api/sales/check': 'sell', '/api/card': 'sell', '/api/refunds': 'sell', '/api/drawer': 'drawer', '/api/stock/receive': 'deliver', '/api/stock/adjust': 'adjust' };
 const RANK = { staff: 1, manager: 2, owner: 3 };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
-const FILES = new Set(['/index.html', '/app.js', '/rules.js', '/style.css', '/sw.js', '/icon.svg', '/app.webmanifest', '/albert.woff2']);
+const FILES = new Set(['/index.html', '/app.js', '/rules.js', '/art.js', '/style.css', '/sw.js', '/icon.svg', '/app.webmanifest', '/albert.woff2']);
 const DUMMY = hashSecret('no-such-user');
 
 export function createApp({ db, appUrl = 'http://localhost:3000', secureCookies = false, http: outbound = fetch, cardTiming, log = () => {}, mailOn = false, lastBackup = () => null, trustProxy = false }) {
