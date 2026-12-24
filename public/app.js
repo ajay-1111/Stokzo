@@ -62,10 +62,7 @@ const btn = (act, label, data = {}, cls = '') => `<button class="${cls}" data-ac
 
 /* ---------- The Stokzo look ---------- */
 const NAME = 'stokzo'; // change the app's name here, and in index.html and app.webmanifest
-const RISE = 'q25-10 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0';
-/** One moving wave. It is two screens wide and slides by half, so it never jumps. */
-const wave = cls => `<svg class="wave ${cls}" viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path class="body" d="M0 10${RISE}V20H0z"/><path class="crest" d="M0 10${RISE}"/></svg>`;
-/** How high the wave stands: stock against what is needed until a week after the next delivery. */
+/** How long the stock bar is: stock against what is needed until a week after the next delivery. */
 const level = (p, taken = 0) => { const full = Math.max(1, p.reorderAt + p.perDay * 7); return Math.max(0, Math.min(1, (p.stock - taken) / full)); };
 const ICON = {
   home: '<path d="M4 11l8-7 8 7v9H4zM10 20v-5h4v5"/>', truck: '<path d="M2 6h11v10H2zM13 10h4l4 3v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>', count: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/>',
@@ -76,7 +73,7 @@ const ICON = {
 const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const night = v => { document.documentElement.dataset.theme = v ? 'dark' : 'light'; };
 const accent = v => { document.documentElement.dataset.accent = v; };
-night(store.get('night', false)); accent(store.get('accent', 'blue'));
+night(store.get('night', false)); accent(store.get('look', 'mint'));
 const motion = v => { document.documentElement.dataset.motion = v ? 'on' : 'off'; };
 motion(store.get('motion', true)); // white unless this device chooses otherwise
 const still = matchMedia('(prefers-reduced-motion:reduce)'), calm = { get matches() { return still.matches || document.documentElement.dataset.motion === 'off'; } };
@@ -147,8 +144,8 @@ const DOORS = {
   team: { title: 'Employee sign-in', line: 'Your shift, your hours, your pay.', other: 'owner', swap: 'I own the shop', forgot: 'Forgotten your password? Ask the owner to set a new one.' },
 };
 const DEMO = [['Pale ale 500ml', 250, 24, 24], ['Merlot 75cl', 899, 9, 12], ['Bag of ice 2kg', 250, 5, 10], ['Salted crisps 150g', 225, 15, 18]].map(([name, price, stock, full]) => ({ name, price, stock, full, sold: 0 }));
-let demoTimer, clockTimer;
-const card = (name, price, left, l, low, badge, extra = '', attrs = '') => `<button class="item" ${attrs} style="--l:${l.toFixed(3)}"><span>${esc(name)}${extra}</span><span class="foot"><b>${gbp(price)}</b><span class="${low ? 'low' : ''}">${left > 0 ? `${left} left` : 'None left'}</span></span>${badge ? `<span class="in" aria-label="${badge} in basket">${badge}</span>` : ''}<i class="level ${low ? 'low' : ''}">${wave('')}</i></button>`;
+let demoTimer, clockTimer, demoSold = 0;
+const card = (name, price, left, l, low, badge, extra = '', attrs = '') => `<button class="item" ${attrs} style="--l:${l.toFixed(3)}"><span>${esc(name)}${extra}</span><span class="foot"><b>${gbp(price)}</b><span class="${low ? 'low' : ''}">${left > 0 ? `${left} left` : 'None left'}</span></span>${badge ? `<span class="in" aria-label="${badge} in basket">${badge}</span>` : ''}<i class="level ${low ? 'low' : ''}"></i></button>`;
 function drawLogin() {
   clearInterval(demoTimer); clearInterval(clockTimer);
   const door = DOORS[location.hash.slice(1)];
@@ -157,22 +154,22 @@ function drawLogin() {
 function drawFront() {
   const ticks = l => `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
   $('#app').innerHTML = `<div class="front"><header><span class="logo" role="img" aria-label="Stokzo">${NAME}</span><a class="btn" href="#team">Employee sign-in</a><a class="btn go" href="#owner">Owner sign-in</a></header>
-    <section class="hero"><div><h1>Watch your stock move as you sell</h1><p>Stokzo is the till, stockroom and staff room for off-licences and corner shops. Every sale lowers the wave on the product, so everyone can see what to reorder.</p><div class="notes"><a class="btn go" href="#owner">I own the shop</a><a class="btn" href="#team">I work here</a></div></div>
-      <div class="demo"><div class="shelf" id="demo" aria-label="Sample products"></div><p>Sample products. Tap one to sell it.</p></div>${wave('back')}${wave('front-wave')}</section>
+    <section class="hero"><div><h1>Watch your stock move as you sell</h1><p>Stokzo is the till, stockroom and staff room for off-licences and corner shops. Every sale shortens the bar on the product, so everyone can see what to reorder.</p><div class="notes"><a class="btn go" href="#owner">I own the shop</a><a class="btn" href="#team">I work here</a></div></div>
+      <div class="demo"><div class="shelf" id="demo" aria-label="Sample products"></div><div class="lead tally"><span>Sold in this demo</span><b>£0.00</b></div><p>Sample products. Tap one to sell it.</p></div></section>
     <section class="doors"><h2>One shop, two ways in</h2>
-      <a class="door" href="#owner"><h3>Owner</h3><p>See and run everything.</p>${ticks(['Live sales, profit and VAT', 'Staff, permissions, hours and pay', 'Reports, records and equipment'])}<span>Owner sign-in</span>${wave('')}</a>
-      <a class="door" href="#team"><h3>Employee</h3><p>Only what you need for your shift.</p>${ticks(['Clock in and out', 'Check your hours and download payslips', 'Extra tools only if the owner allows them'])}<span>Employee sign-in</span>${wave('')}</a>
-      <div class="door both"><h3>Both share</h3><p>The same live shop floor.</p>${ticks(['Till, cash and card payments', 'Stock levels, deliveries and counts', 'Age checks and refused sales'])}${wave('')}</div></section>
+      <a class="door" href="#owner"><h3>Owner</h3><p>See and run everything.</p>${ticks(['Live sales, profit and VAT', 'Staff, permissions, hours and pay', 'Reports, records and equipment'])}<span>Owner sign-in</span></a>
+      <a class="door" href="#team"><h3>Employee</h3><p>Only what you need for your shift.</p>${ticks(['Clock in and out', 'Check your hours and download payslips', 'Extra tools only if the owner allows them'])}<span>Employee sign-in</span></a>
+      <div class="door both"><h3>Both share</h3><p>The same live shop floor.</p>${ticks(['Till, cash and card payments', 'Stock levels, deliveries and counts', 'Age checks and refused sales'])}</div></section>
     <section class="calm"><h2>When something goes wrong, keep selling</h2><dl><div><dt>It will not scan</dt><dd>Pick a category, type the price, tap a reason. Match it to a product later.</dd></div><div><dt>The internet drops</dt><dd>Sales stay safely on the till and send themselves when it is back.</dd></div><div><dt>The drawer will not open</dt><dd>The till says so straight away, while the customer is still there.</dd></div></dl></section></div>`;
   const draw = () => { const b = $('#demo'); if (!b) return clearInterval(demoTimer); if (!b.children.length) b.innerHTML = DEMO.map((p, i) => card(p.name, p.price, p.stock, p.stock / p.full, p.stock <= p.full * .3, p.sold, '', `data-demo="${i}"`)).join('');
     [...b.children].forEach((el, i) => { const p = DEMO[i], low = p.stock <= p.full * .3; el.style.setProperty('--l', (p.stock / p.full).toFixed(3)); const n = el.querySelector('.foot span'); n.textContent = p.stock ? `${p.stock} left` : 'None left'; n.className = low ? 'low' : ''; el.querySelector('.level').classList.toggle('low', low); }); };
-  const sell = i => { const p = DEMO[i]; p.stock = p.stock > 1 ? p.stock - 1 : p.full; const el = $('#demo')?.children[i]; if (!el) return; el.classList.remove('changed'); void el.offsetWidth; el.classList.add('changed'); draw(); };
-  draw(); $('#demo').onclick = e => { const b = e.target.closest('[data-demo]'); if (b) sell(Number(b.dataset.demo)); };
+  const sell = i => { const p = DEMO[i], was = demoSold; demoSold += p.price; count($('.tally b'), was, demoSold); if (calm.matches && $('.tally b')) $('.tally b').textContent = gbp(demoSold); p.stock = p.stock > 1 ? p.stock - 1 : p.full; const el = $('#demo')?.children[i]; if (!el) return; el.classList.remove('changed'); void el.offsetWidth; el.classList.add('changed'); draw(); };
+  demoSold = 0; draw(); $('#demo').onclick = e => { const b = e.target.closest('[data-demo]'); if (b) sell(Number(b.dataset.demo)); };
   let at = 0; demoTimer = setInterval(() => { if (!document.hidden && !calm.matches) sell(at++ % DEMO.length); }, 1700);
 }
 function drawDoor(who, d) {
-  const line = '<svg class="draw" viewBox="0 0 300 90" aria-hidden="true"><path d="M4 78C40 76 48 58 78 60S120 74 146 44s44-6 66-18 34-14 84-20"/></svg>';
-  $('#app').innerHTML = `<div class="login ${who}"><aside><a class="logo" href="#" aria-label="Stokzo home">${NAME}</a><div>${who === 'team' ? '<div class="clock"><b></b><span></span></div>' : line}<p>${d.line}</p></div>${wave('back')}${wave('front-wave')}</aside>
+  const line = '<div class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>';
+  $('#app').innerHTML = `<div class="login ${who}"><aside><a class="logo" href="#" aria-label="Stokzo home">${NAME}</a><div class="lead float">${who === 'team' ? '<div class="clock"><b></b><span></span></div>' : line}<p>${d.line}</p></div></aside>
     <main><form id="login"><h1>${d.title}</h1>${field('Email', 'email', '', 'type="email" autocomplete="username" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<div class="err" role="alert"></div><button class="go">Sign in</button><p>${d.forgot}</p><a href="#${d.other}">${d.swap}</a></form></main></div>`;
   if (who === 'team') { const tick = () => { const c = $('.clock'); if (!c) return clearInterval(clockTimer); const n = new Date(); c.children[0].textContent = n.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); c.children[1].textContent = n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }; tick(); clockTimer = setInterval(tick, 5000); }
   const form = $('#login');
@@ -230,7 +227,7 @@ function shelfHtml() {
 function pour() {
   requestAnimationFrame(() => document.querySelectorAll('.item').forEach(b => {
     const p = byId(b.dataset.id); if (!p) return; const f = level(p, inBasket(p.id));
-    if (shown[p.id] != null && Math.abs(shown[p.id] - f) > .001) b.classList.add('changed');
+    if (shown[p.id] != null && Math.abs(shown[p.id] - f) > .001) { b.classList.add('changed'); if (S.tapAt) { b.style.setProperty('--tx', `${S.tapAt[0] * 100}%`); b.style.setProperty('--ty', `${S.tapAt[1] * 100}%`); } }
     shown[p.id] = f; b.style.setProperty('--l', f.toFixed(3));
   }));
 }
@@ -251,8 +248,8 @@ function drawTill() {
   $('#view').innerHTML = `<div class="till"><section aria-label="Products"><div class="scan"><input id="scan" value="${esc(S.find)}" aria-label="Scan a barcode or type a name" placeholder="Scan, or type a name or number" autocomplete="off" enterkeyhint="done">${'BarcodeDetector' in window ? btn('camera', 'Use camera') : ''}${btn('manual', 'Won’t scan')}</div><div class="taps" role="group" aria-label="Categories"><button data-act="tap" data-id="0" aria-pressed="${!S.tap}">Quick</button>${S.me.categories.filter(c => S.products.some(p => p.categoryId === c.id)).map(c => `<button data-act="tap" data-id="${c.id}" aria-pressed="${S.tap === c.id}">${esc(c.name)}</button>`).join('')}</div><div class="shelf">${shelfHtml()}</div></section>
   <section class="basket" aria-label="Basket"><h2>Basket ${n ? btn('clear', 'Clear', {}, 'plain') : ''}</h2>
   ${S.basket.length ? `<ul class="lines">${S.basket.map((l, i) => `<li class="${i === S.basket.length - 1 && S.basket.length > S.drawn ? 'new' : ''}"><div>${esc(l.name)}<small>${l.manual ? esc(REASONS[l.reason]) : gbp(byId(l.productId)?.price ?? l.price) + ' each'}</small></div><div class="qty"><button data-act="less" data-i="${i}" aria-label="One less ${esc(l.name)}">−</button><span>${l.qty}</span><button data-act="more" data-i="${i}" aria-label="One more ${esc(l.name)}">+</button></div><div class="num">${gbp(priced(l))}</div></li>`).join('')}</ul>` : '<p class="empty">Scan an item to start a sale.</p>'}
-  <div class="total"><span>${n} item${n === 1 ? '' : 's'}</span><b>${gbp(total())}</b></div>
-  <div class="pay"><button class="go" data-act="pay" data-how="cash" ${n ? '' : 'disabled'}>Cash</button><button class="go" data-act="pay" data-how="card" ${n ? '' : 'disabled'}>Card</button></div>
+  <div class="checkout"><div class="total"><span>${n} item${n === 1 ? '' : 's'}</span><b>${gbp(total())}</b></div>
+  <div class="pay"><button class="go" data-act="pay" data-how="cash" ${n ? '' : 'disabled'}>Cash</button><button class="go" data-act="pay" data-how="card" ${n ? '' : 'disabled'}>Card</button></div></div>
   <div class="more">${n ? btn('park', 'Park sale', {}, 'plain') : ''}${S.parked.length ? btn('unpark', `Parked (${S.parked.length})`, {}, 'plain') : ''}${btn('refuse', 'Refuse sale', {}, 'plain')}${can('drawer') ? btn('drawer', 'Open drawer', {}, 'plain') : ''}${btn('recent', 'Recent sales', {}, 'plain')}${S.me.shift ? btn('endShift', 'End shift', {}, 'plain') : btn('startShift', 'Start shift', {}, 'plain')}</div></section></div>${n ? `<button class="jump" data-act="jump"><span>${n} item${n === 1 ? '' : 's'} in basket</span><b>${gbp(total())}</b></button>` : ''}`;
   S.drawn = S.basket.length; pour();
   $('.till').style.setProperty('--top', `${Math.round($('.till').getBoundingClientRect().top + scrollY)}px`);
@@ -418,11 +415,7 @@ const startShift = () => ask({ title: 'Start shift', ok: 'Start shift', body: `<
 const COST = p => (p.cost == null ? '' : gbp(p.cost));
 /** A fine line of takings by hour. Point at an hour to read it. */
 function hourChart(hours, max, now) {
-  const n = hours.length, pt = hours.map((x, i) => [((i + .5) / n) * 1000, 188 - (x.s / max) * 164]);
-  // Flat tangents at each point, so the curve never dips below zero or above a real value.
-  const past = pt.filter((_, i) => hours[i].h <= now || hours[i].s); if (!past.length) past.push(pt[0]); // nothing is drawn for hours still to come
-  const curve = past.map(([x, y], i) => { if (!i) return `M${x} ${y}`; const [a, b] = past[i - 1], m = (a + x) / 2; return `C${m} ${b} ${m} ${y} ${x} ${y}`; }).join('');
-  return `<div class="chart"><svg viewBox="0 0 1000 192" preserveAspectRatio="none" role="img" aria-label="Sales by hour: ${esc(hours.filter(x => x.s).map(x => `${x.h}:00 ${gbp(x.s)}`).join(', ') || 'none yet')}"><path class="rule" d="M0 188H1000"/><path class="under" d="${curve}L${past.at(-1)[0]} 188L${past[0][0]} 188z"/><path class="curve" pathLength="1" d="${curve}"/></svg><div class="hours" aria-hidden="true">${hours.map(x => `<span>${x.h}<em>${gbp(x.s)}</em></span>`).join('')}</div></div>`;
+  return `<div class="chart" role="img" aria-label="Sales by hour: ${esc(hours.filter(x => x.s).map(x => `${x.h}:00 ${gbp(x.s)}`).join(', ') || 'none yet')}"><div class="bars" aria-hidden="true">${hours.map(x => `<i class="${x.h === now ? 'now' : ''}" style="--v:${x.s > 0 ? Math.max(2, Math.round(x.s / max * 100)) : 0}%"></i>`).join('')}</div><div class="hours" aria-hidden="true">${hours.map(x => `<span>${x.h}<em>${gbp(x.s)}</em></span>`).join('')}</div></div>`;
 }
 const SCREENS = {
   async home() {
@@ -431,7 +424,7 @@ const SCREENS = {
     const h = Number(new Date().toLocaleTimeString('en-GB', { timeZone: S.me.shop.timezone, hour: '2-digit', hour12: false }).slice(0, 2)), open = hours.find(x => !x.endedAt), low = S.products.filter(p => p.low).slice(0, 6);
     const week = hours.filter(x => x.minutes != null && Date.parse(x.startedAt) > Date.now() - 7 * 864e5).reduce((t, x) => t + x.minutes, 0);
     const quick = [can('sell') && ['go', 'till', 'Open the till', S.me.shift ? 'Your shift is running' : 'Count the drawer to start', { view: 'till' }], can('deliver') && ['receive', 'truck', 'Book in delivery', 'Add new stock'], can('adjust') && ['adjust', 'count', 'Count or write off', 'Correct a stock level'], ['empty', 'bell', 'Shelf is empty', 'Tell the owner']].filter(Boolean);
-    return `<section class="lead hello"><div><h1>Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}, ${esc(u.name.split(' ')[0])}</h1><p>${open ? `Clocked in since ${new Date(open.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : 'You are not clocked in'}</p></div>${btn('clock', S.me.clockedIn ? 'Clock out' : 'Clock in')}${wave('back')}${wave('front-wave')}</section>
+    return `<section class="lead hello"><div><h1>Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}, ${esc(u.name.split(' ')[0])}</h1><p>${open ? `Clocked in since ${new Date(open.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : 'You are not clocked in'}</p></div>${btn('clock', S.me.clockedIn ? 'Clock out' : 'Clock in')}</section>
       <div class="quick">${quick.map(([a, i, t, w, d = {}]) => `<button data-act="${a}" ${Object.entries(d).map(([k, v]) => `data-${k}="${v}"`).join(' ')}>${icon(i)}<span><b>${t}</b>${w}</span></button>`).join('')}</div>
       <div class="cols"><section class="panel tint"><h2>My last 7 days</h2><div class="big">${hm(week)}</div><p>Paid time, after breaks</p>${btn('go', 'See my hours', { view: 'mine' })}</section>
       <section class="panel"><h2>Running low</h2>${table(['Product', '#Left'], low.map(p => [esc(p.name), `<i class="tube low" style="--f:${Math.round(level(p) * 100)}%"></i>${p.stock}`]), 'Nothing is running low.')}</section>
@@ -450,7 +443,7 @@ const SCREENS = {
     const from = Math.min(8, ...d.hours.map(h => h.hour)), to = Math.max(22, ...d.hours.map(h => h.hour)), low = Object.values(d.order).flat();
     S.sales = d.sales;
     const hours = Array.from({ length: to - from + 1 }, (_, i) => ({ h: from + i, s: Math.max(0, d.hours.find(x => x.hour === from + i)?.sales ?? 0) }));
-    return `<section class="today" aria-label="Takings today"><div><div class="lead"><h1>${gbp(d.sales)}</h1><p>taken today${diff == null ? '' : `, <b class="${diff < 0 ? 'down' : ''}">${diff === 0 ? 'level with' : `${Math.abs(diff)}% ${diff > 0 ? 'up on' : 'down on'}`}</b> ${gbp(d.lastWeek)} this time last week`}</p>${wave('back')}${wave('front-wave')}</div>
+    return `<section class="today" aria-label="Takings today"><div><div class="lead"><h1>${gbp(d.sales)}</h1><p>taken today${diff == null ? '' : `, <b class="${diff < 0 ? 'down' : ''}">${diff === 0 ? 'level with' : `${Math.abs(diff)}% ${diff > 0 ? 'up on' : 'down on'}`}</b> ${gbp(d.lastWeek)} this time last week`}</p></div>
         <dl><div><dt>Gross profit</dt><dd>${gbp(d.profit)}</dd></div><div><dt>VAT in sales</dt><dd>${gbp(d.vat)}</dd></div><div><dt>Sales</dt><dd>${d.transactions}</dd></div></dl></div>${hourChart(hours, max, Number(new Date().toLocaleTimeString('en-GB', { timeZone: S.me.shop.timezone, hour: '2-digit', hour12: false }).slice(0, 2)))}</section>
       ${d.unmatched ? `<p>Profit leaves out ${gbp(d.unmatched)} of manual sales until you match them.</p>` : ''}
       ${d.insights.length ? `<section class="panel"><h2>Worth knowing</h2><ul class="know">${d.insights.map(i => `<li class="${i.level}"><button data-act="go" data-view="${VIEWS[i.view]?.[1](S.me.user) ? i.view : 'dashboard'}"><b>${esc(i.title)}</b><span>${esc(i.why)}</span></button></li>`).join('')}</ul></section>` : ''}
@@ -515,6 +508,10 @@ const SCREENS = {
   },
 };
 
+/* A tap spreads light from the finger; a pointer carries a soft light across the card it is over. */
+document.addEventListener('pointerdown', e => { const c = e.target.closest?.('.item,.quick button'); if (!c) return; const b = c.getBoundingClientRect(); S.tapAt = [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; });
+document.addEventListener('pointermove', e => { const c = e.pointerType === 'mouse' && !calm.matches && e.target.closest?.('.item,.quick button,.door'); if (!c) return; const b = c.getBoundingClientRect(); c.style.setProperty('--x', `${e.clientX - b.left}px`); c.style.setProperty('--y', `${e.clientY - b.top}px`); });
+
 /* Cards on the home page lean towards the pointer. */
 document.addEventListener('pointermove', e => { const d = e.pointerType === 'mouse' && !calm.matches && e.target.closest?.('a.door'); if (!d) return; const b = d.getBoundingClientRect(); d.style.setProperty('--rx', `${((b.top + b.height / 2 - e.clientY) / b.height) * 5}deg`); d.style.setProperty('--ry', `${((e.clientX - b.left - b.width / 2) / b.width) * 5}deg`); });
 
@@ -529,8 +526,8 @@ const A = {
   more_views: async () => { const v = await ask({ title: 'More', ok: null, cancel: 'Close', body: `<div class="stack">${menu().flatMap(g => g[1]).slice(4).map(k => `<button type="button" data-pick="${k}">${VIEWS[k][0]}</button>`).join('')}</div>` }); if (v) A.go({ view: v }); },
   person_menu: async () => {
     const dark = document.documentElement.dataset.theme === 'dark';
-    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: `<div class="stack"><button type="button" data-pick="switch">Switch person</button><button type="button" data-pick="night">${dark ? 'Light mode' : 'Dark mode'}</button><button type="button" data-pick="motion">${document.documentElement.dataset.motion === 'off' ? 'Turn on moving waves' : 'Turn off moving waves'}</button><button type="button" data-pick="logout">Sign out</button></div><div class="accents"><span>Colour</span>${[['blue', '#2f3bff', 'Blue'], ['teal', '#007d88', 'Teal'], ['pink', '#d6137f', 'Pink'], ['black', '#0d1220', 'Black']].map(([k, c, t]) => `<button type="button" data-accent="${k}" aria-label="${t}" aria-pressed="${(document.documentElement.dataset.accent ?? 'blue') === k}" style="--c:${c}"></button>`).join('')}</div>`,
-      ready: f => { f.querySelector('.accents').onclick = e => { const k = e.target.dataset.accent; if (!k) return; accent(k); store.set('accent', k); f.querySelectorAll('[data-accent]').forEach(b => b.setAttribute('aria-pressed', b.dataset.accent === k)); }; } });
+    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: `<div class="stack"><button type="button" data-pick="switch">Switch person</button><button type="button" data-pick="night">${dark ? 'Light mode' : 'Dark mode'}</button><button type="button" data-pick="motion">${document.documentElement.dataset.motion === 'off' ? 'Turn on motion' : 'Turn off motion'}</button><button type="button" data-pick="logout">Sign out</button></div><div class="accents"><span>Colour</span>${[['mint', '#006b58,#3ccfae', 'Mint'], ['orchid', '#6a1bd1,#f06bb5', 'Orchid'], ['graphite', '#111827,#8a97ab', 'Graphite']].map(([k, c, t]) => `<button type="button" data-accent="${k}" aria-label="${t}" aria-pressed="${(document.documentElement.dataset.accent ?? 'mint') === k}" style="--c:linear-gradient(135deg,${c})"></button>`).join('')}</div>`,
+      ready: f => { f.querySelector('.accents').onclick = e => { const k = e.target.dataset.accent; if (!k) return; accent(k); store.set('look', k); f.querySelectorAll('[data-accent]').forEach(b => b.setAttribute('aria-pressed', b.dataset.accent === k)); }; } });
     if (v === 'night') { store.set('night', !dark); night(!dark); } else if (v === 'motion') { const on = document.documentElement.dataset.motion === 'off'; store.set('motion', on); motion(on); } else if (v) await A[v]({});
   },
   find: async () => {

@@ -21,10 +21,10 @@ An owner who forgets their password: `npm run reset -- --email you@example.com` 
 The colours follow the 60-30-10 rule, set at the top of `public/style.css`:
 
 - **60%** `--bg`: white, where people work.
-- **30%** `--second`: a soft tint of the main colour, for the menu, search, basket, chart and waves.
-- **10%** `--accent`: the main colour, for totals, pay buttons and what is selected.
+- **30%** `--second`: a very pale tone, for the menu, search and basket.
+- **10%** `--g`: a linear gradient, for totals, main buttons and what is selected.
 
-Amber (low stock) and red (errors) are signals only, so do not add more colours. The wave in each product card shows stock left against what is needed until a week after the next delivery. Anyone can change the main colour or turn the waves off by tapping their name. The waves also stop for people whose device asks for less motion. The font is Albert Sans, under the open licence in `public/FONT-LICENCES.txt`.
+Amber (low stock) and red (errors) are signals only, so do not add more colours. The bar under each product shows stock left against what is needed until a week after the next delivery. Anyone can switch between the Mint, Orchid and Graphite gradients, or turn motion off, by tapping their name. Motion also stops for people whose device asks for less. The font is Albert Sans, under the open licence in `public/FONT-LICENCES.txt`.
 
 ## Run it
 
