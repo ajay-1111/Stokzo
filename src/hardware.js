@@ -1,0 +1,51 @@
+// Receipts and the cash drawer. The drawer plugs into the printer, and the printer opens it when told to.
+import { gbp, now } from './core.js';
+const ESC = '\x1b', GS = '\x1d';
+// Printers keep the £ sign in different places. The test page prints all three so the owner can pick.
+const PAGES = { cp858: [19, '\x9c'], cp437: [0, '\x9c'], cp1252: [16, '\xa3'] };
+
+/** ESC p: send a pulse to drawer socket pin 2 (0) or pin 5 (1). Times are in 2 ms units. */
+export const kickBytes = ({ pin = 0, pulse = 50 } = {}) => Buffer.from([0x1b, 0x70, pin, Math.round(pulse / 2), 0xfa]);
+
+function encode(s, pound) {
+  const [page, sign] = PAGES[pound];
+  const plain = s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[‘’]/g, "'").replace(/[^\x00-\x7f£]/g, '?').replaceAll('£', sign);
+  return Buffer.concat([Buffer.from([0x1b, 0x74, page]), Buffer.from(plain, 'latin1')]);
+}
+const clean = s => String(s).replace(/[\x00-\x1f\x7f]/g, ' '); // names must not carry printer commands
+const cut = p => (p.cut ? `${GS}V\x01` : '');
+
+export function receiptBytes(shop, cfg, sale, lines, payments) {
+  const W = cfg.printer.width;
+  const row = (l, r) => clean(l).slice(0, W - r.length - 1).padEnd(W - r.length) + r + '\n';
+  let s = `${ESC}a\x01${ESC}E\x01${clean(shop.name)}\n${ESC}E\x00`;
+  if (cfg.receipt.header) s += clean(cfg.receipt.header) + '\n';
+  if (shop.vat_number) s += `VAT No ${clean(shop.vat_number)}\n`;
+  s += `${sale.kind === 'refund' ? 'REFUND\n' : ''}${sale.local_date} ${sale.id.slice(0, 8)}\n\n${ESC}a\x00`;
+  for (const l of lines) s += row(`${l.qty} x ${l.name}`, gbp(l.line_total));
+  s += '-'.repeat(W) + '\n' + row('TOTAL', gbp(sale.total)) + row('VAT included', gbp(sale.vat));
+  for (const p of payments) { s += row(p.method === 'cash' ? 'Cash' : 'Card', gbp(p.tendered ?? p.amount)); if (p.tendered > p.amount) s += row('Change', gbp(p.tendered - p.amount)); }
+  s += `\n${ESC}a\x01${clean(cfg.receipt.footer)}\n\n\n\n${cut(cfg.printer)}`;
+  return Buffer.concat([Buffer.from(`${ESC}@`), encode(s, cfg.printer.pound)]);
+}
+export function testPage(shop, cfg) {
+  const W = cfg.printer.width;
+  return Buffer.concat([Buffer.from(`${ESC}@${clean(shop.name).replace(/[^\x20-\x7e]/g, '?')}\nPrinter test\n\n`),
+    encode('A  £1.23\n', 'cp858'), encode('B  £1.23\n', 'cp437'), encode('C  £1.23\n', 'cp1252'),
+    Buffer.from(`\nChoose the letter whose pound\nsign looks right.\n\nThis line should just fit:\n${'='.repeat(W - 1)}|\n\n\n\n${cut(cfg.printer)}`, 'latin1')]);
+}
+
+/** Queue a print and return its number. Jobs expire so a drawer never opens long after the sale. */
+export function queuePrint(db, shopId, data, kick) {
+  const body = kick ? Buffer.concat([kick, data]) : data;
+  if (!body.length) return null;
+  db.run(`UPDATE print_jobs SET status='expired', data=x'' WHERE status='queued' AND expires_at<?`, now());
+  return Number(db.run('INSERT INTO print_jobs (shop_id,data,kick,expires_at) VALUES (?,?,?,?)', shopId, body, kick ? 1 : 0, new Date(Date.now() + 60_000).toISOString()).lastInsertRowid);
+}
+/** Print and/or open the drawer for a sale, following the shop's settings. */
+export function finishSale(db, shop, cfg, sale, lines, payments, { force = false } = {}) {
+  if (cfg.printer.mode === 'none') return null;
+  const open = !force && payments.some(p => p.method === 'cash' || cfg.drawer.openOnCard);
+  const paper = force || cfg.receipt.print === 'always' ? receiptBytes(shop, cfg, sale, lines, payments) : Buffer.alloc(0);
+  return queuePrint(db, shop.id, paper, open ? kickBytes(cfg.drawer) : null);
+}

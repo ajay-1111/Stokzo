@@ -1,0 +1,17 @@
+{
+  "name": "stokzo",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/server.js",
+    "demo": "node scripts/setup.js --demo && node src/server.js",
+    "setup": "node scripts/setup.js",
+    "reset": "node scripts/reset-password.js",
+    "backup": "node scripts/backup.js",
+    "agent": "node scripts/print-agent.js",
+    "test": "node --test test/*.test.js"
+  },
+  "optionalDependencies": { "nodemailer": "^7.0.0" }
+}
