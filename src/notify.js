@@ -1,14 +1,15 @@
 import { now } from './core.js';
+import { message } from './mail.js';
 
 /** Emails are saved first and sent afterwards, so a mail failure never affects a sale or a payslip. */
-export const queueEmail = (db, shopId, to, subject, body, dedupe = null) =>
-  db.run('INSERT OR IGNORE INTO outbox (shop_id,recipient,subject,body,dedupe_key,created_at) VALUES (?,?,?,?,?,?)', shopId, to, subject.replace(/[\r\n]+/g, ' '), body, dedupe, now());
+export const queueEmail = (db, shopId, to, subject, body, dedupe = null, view = null) =>
+  db.run('INSERT OR IGNORE INTO outbox (shop_id,recipient,subject,body,dedupe_key,created_at,view) VALUES (?,?,?,?,?,?,?)', shopId, to, subject.replace(/[\r\n]+/g, ' '), body, dedupe, now(), view && JSON.stringify(view));
 
-export async function makeSender(env) {
+export async function makeSender(env, appUrl) {
   if (!env.SMTP_URL) return async m => { console.log(`[email not sent: SMTP_URL is not set] to ${m.recipient}: ${m.subject}`); return 'not_sent'; };
   const { default: nodemailer } = await import('nodemailer');
   const transport = nodemailer.createTransport(env.SMTP_URL);
-  return async m => { await transport.sendMail({ from: env.MAIL_FROM, to: m.recipient, subject: m.subject, text: m.body }); return 'sent'; };
+  return async m => { await transport.sendMail(message(m, { from: env.MAIL_FROM, appUrl })); return 'sent'; };
 }
 
 let busy = false;

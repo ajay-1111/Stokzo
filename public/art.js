@@ -18,6 +18,9 @@ const goods = {
   crisps: (c = C.pink, l = C.white) => shape('M-16 -42l4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3v42l-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3z', c) + dot(0, -22, 9.5, l) + shape('M-5 -20a6 5 0 0 1 11 -1c-2 4-9 5-11 1z', C.sun),
   ice: () => shape('M-19 0v-32l9-9h20l9 9v32z', '#f4fbff', `stroke="${C.sky}" stroke-width="1.4"`) + shape('M-7 -41l-4-7h22l-4 7z', C.sky) + [[-14, -13, 6], [-2, -14, -8], [8, -12, 10], [-9, -26, -10], [3, -27, 8]].map(([x, y, r]) => `<rect x="${x}" y="${y}" width="10" height="10" rx="2" fill="${C.ice}" stroke="${C.sky}" stroke-opacity=".7" transform="rotate(${r} ${x + 5} ${y + 5})"/>`).join(''),
   milk: () => shape('M-9 0v-30l5-8h8l5 8v30z', C.white, `stroke="${C.steel}" stroke-width="1"`) + box(-9, -22, 18, 11, C.sky) + box(-4, -43, 8, 6, C.sky, 1),
+  spirit: (c = '#e0a03c', l = C.white) => shape('M-4 -62h8v12c0 3 8 4 8 10v37a3 3 0 0 1-3 3h-18a3 3 0 0 1-3-3v-37c0-6 8-7 8-10z', C.ice, `stroke="${C.steel}" stroke-width="1"`) + shape('M-11 -32h22v28a2 2 0 0 1-2 2h-18a2 2 0 0 1-2-2z', c) + box(-5, -67, 10, 9, C.ink, 2) + box(-8, -26, 16, 15, l, 1) + line('M-4 -20h8M-4 -16h5', C.steel, 1.6),
+  plain: () => box(-13, -38, 26, 38, C.steel, 2) + box(-13, -38, 26, 9, '#939cb6', 2) + line('M-7 -19h14M-7 -13h9', C.white, 2, 'opacity=".7"'),
+  tub: () => shape('M-15 -26h30l-3 26h-24z', C.leaf) + box(-17, -31, 34, 7, C.white, 3, `stroke="${C.steel}" stroke-width="1"`) + dot(0, -12, 6, C.white, 'opacity=".85"'),
   carton: (w = 44, h = 34, c = C.wood) => box(-w / 2, -h, w, h, c, 2) + box(-5, -h, 10, h, '#f0c794') + shade(`M${w / 2 - 9} ${-h}h7a2 2 0 0 1 2 2v${h - 4}a2 2 0 0 1-2 2h-7z`, .09) + line(`M${-w / 2 + 6} -7h9`, C.bark, 2),
 };
 const lineup = (y, list) => list.map(([k, x, ...c]) => at(x, y, goods[k](...c))).join('');
@@ -46,7 +49,7 @@ function person({ skin = 0, hair = 0, style = 'short', top = C.teal, short = fal
 }
 const CAST = {
   owner: { skin: 1, hair: 0, style: 'bob', top: C.sun, pants: C.ink, shoes: C.pink },
-  cashier: { skin: 0, hair: 1, style: 'bun', top: C.white, short: true, apron: C.teal, pants: C.ink },
+  cashier: { skin: 0, hair: 1, style: 'bun', top: '#b9d9f7', short: true, apron: C.teal, pants: C.ink },
   driver: { skin: 2, hair: 0, style: 'cap', top: C.sky, short: true, pants: C.ink, shoes: C.sun },
   shopper: { skin: 3, hair: 2, style: 'tail', top: C.pink, pants: C.plum },
   regular: { skin: 0, hair: 3, style: 'short', beard: true, top: C.leaf, pants: '#7a5a8a', shoes: C.bark },
@@ -164,4 +167,61 @@ const BITS = {
 };
 const bit = k => drawing(96, 72, BITS[k], 'bit');
 
-export { streetArt, storeArt, ownerArt, counterArt, teamArt, moment, trouble, bit };
+/* ---------- More things ---------- */
+const slip = (x, y, k = 1, turn = 0) => at(x, y, box(-22, -30, 44, 60, C.white, 3, `stroke="${C.steel}" stroke-width="1.400"`) + box(-22, -30, 44, 11, C.violet, 3) + line('M-14 -10h28M-14 -2h20M-14 6h24', C.grey, 3.4) + box(-14, 14, 28, 9, C.teal, 3), k, turn);
+const coin = (x, y, k = 1) => at(x, y, dot(0, 0, 11, '#e9a91c') + dot(0, -1.500, 11, C.sun) + line('M3 -6a4 4 0 0 0 -6 3v6l-1.500 2h8M-5 -1h6', '#a86f00', 1.8), k);
+const note = (x, y, c = C.teal, turn = 0) => at(x, y, box(-23, -13, 46, 26, c, 3) + box(-19, -9, 38, 18, C.white, 2, 'opacity=".3"') + dot(0, 0, 6, C.white, 'opacity=".8"'), 1, turn);
+const printer = (x, y, k = 1) => at(x, y, box(-18, -66, 36, 34, C.white, 1, `stroke="${C.steel}" stroke-width="1.300"`) + line('M-11 -58h22M-11 -51h15M-11 -44h20', C.steel, 2) + box(-34, -38, 68, 38, C.ink, 7) + box(-26, -38, 52, 5, '#15132b', 2) + box(-26, -18, 34, 6, C.plum, 3) + dot(22, -15, 3.5, C.teal), k);
+const shield = (x, y, k = 1) => at(x, y, shape('M0 -34c10 7 18 9 28 9 0 28-8 46-28 57-20-11-28-29-28-57 10 0 18-2 28-9z', C.teal) + shape('M0 -34c10 7 18 9 28 9 0 28-8 46-28 57z', '#0f8a80') + line('M-11 -1l8 9 15-17', C.white, 6), k);
+const calendar = (x, y, k = 1, days = 9) => at(x, y, box(-40, -36, 80, 74, C.white, 7, `stroke="${C.grey}" stroke-width="1.500"`) + shape('M-40 -29a7 7 0 0 1 7-7h66a7 7 0 0 1 7 7v10h-80z', C.pink) + [-20, 20].map(a => box(a - 2, -42, 4, 12, C.ink, 2)).join('') + Array.from({ length: 12 }, (_, i) => box(-31 + (i % 4) * 17, -11 + Math.floor(i / 4) * 16, 11, 11, i < days ? [C.mint, C.ice, C.lilac][i % 3] : '#f0f2f8', 3)).join('') + line('M-29 -6l3 3 5-6', C.teal, 2.2), k);
+const magnifier = (x, y, k = 1) => at(x, y, line('M13 13l16 16', C.ink, 8) + dot(0, 0, 20, C.ice, `stroke="${C.ink}" stroke-width="5"`) + line('M-9 -5a11 11 0 0 1 8-7', C.white, 3.5), k);
+const idCard = (x, y, k = 1, turn = 0) => at(x, y, box(-34, -23, 68, 46, C.white, 6, `stroke="${C.steel}" stroke-width="1.400"`) + shape('M-34 -17a6 6 0 0 1 6-6h56a6 6 0 0 1 6 6v3h-68z', C.pink) + box(-28, -9, 22, 26, C.ice, 3) + dot(-17, 0, 5, SKIN[1]) + shape('M-26 17c0-13 18-13 18 0z', C.violet) + line('M1 -4h24M1 4h16M1 12h20', C.steel, 3), k, turn);
+const phone = (x, y, k = 1, turn = 0) => at(x, y, box(-18, -34, 36, 68, C.ink, 7) + box(-15, -29, 30, 56, C.white, 3) + dot(0, -12, 9, C.mint) + line('M-4 -12l3 3 6-6', C.teal, 2.4) + line('M-8 5h16M-8 12h10', C.grey, 3), k, turn);
+const chart = (x, y, k, hs, cols = [C.sky, C.violet, C.teal, C.sun, C.pink]) => at(x, y, hs.map((h, i) => `<rect class="grow" x="${i * 15}" y="${-h}" width="10" height="${h}" rx="2" fill="${cols[i % cols.length]}"/>`).join(''), k);
+const spark = (x, y, c, k = 1) => at(x, y, shape('M0 -7c1 5 2 6 7 7-5 1-6 2-7 7-1-5-2-6-7-7 5-1 6-2 7-7z', c), k);
+const tag = (x, y, t, c = C.sun) => dot(x, y, 14, c) + `<text x="${x}" y="${y + 6.5}" text-anchor="middle" class="sum" style="font-size:19px">${t}</text>`;
+const floor = (w = 330, y = 184) => box(10, y, w - 20, 5, C.grey, 2.5);
+
+/* ---------- One scene for the top of each screen, 330 by 192 ---------- */
+const SCENES = {
+  stock: () => `${floor()}${rack(16, 184)}${lineup(178, [['carton', 44], ['carton', 96, 42, 32, '#e8b27a']])}${lineup(128, [['can', 32, C.pink], ['can', 49, C.sky], ['can', 66, C.teal], ['can', 83, C.sun, C.violet], ['tub', 118]])}${at(34, 78, goods.milk(), .98)}${at(55, 78, goods.milk(), .98)}${at(84, 78, goods.crisps(C.leaf), .95)}${at(120, 78, goods.crisps(C.pink), .95)}
+    ${who(200, 184, 'stocker', { look: -1, L: [-40, -108, -14, -108], R: [38, -112, 8, -100], front: at(-6, -104, box(-17, -24, 34, 44, C.bark, 3) + box(-13, -19, 26, 36, C.white, 1) + box(-7, -27, 14, 7, C.steel, 2) + line('M-9 -11l2 2 4-4M-9 0l2 2 4-4', C.teal, 2) + line('M2 -10h7M2 1h7M-9 10h18', C.steel, 2)) }, .84)}
+    ${at(268, 184, goods.carton(58, 42))}${at(262, 142, goods.carton(44, 32, '#e8b27a'))}${lineup(110, [['wine', 252, C.leaf, C.sun]])}${lineup(110, [['spirit', 276]])}${plant(314, 184, .8)}`,
+  reports: () => `${floor()}${box(126, 8, 190, 118, C.ink, 10)}${box(133, 15, 176, 104, C.white, 5)}${box(143, 24, 44, 6, C.ink, 3)}${line('M143 109h92', C.grey, 2)}${chart(145, 108, 1, [22, 36, 30, 50, 44, 68])}
+    ${at(272, 66, `<circle r="20" fill="none" stroke="${C.mint}" stroke-width="11"/><circle r="20" fill="none" stroke="${C.violet}" stroke-width="11" stroke-dasharray="58 126" transform="rotate(-90)"/><circle r="20" fill="none" stroke="${C.sun}" stroke-width="11" stroke-dasharray="32 126" transform="rotate(76)"/>`)}${line('M252 102h40', C.grey, 4)}${line('M182 126l-10 58M260 126l10 58', C.steel, 5)}
+    ${who(74, 184, 'owner', { look: 1, L: [-40, -112, -16, -100], R: [50, -138, 78, -154] }, .84)}${coin(212, 178, .9)}${coin(212, 171, .9)}${coin(212, 164, .9)}${coin(234, 178, .9)}${coin(234, 171, .9)}${plant(310, 184, .8)}`,
+  match: () => `${floor()}${who(66, 184, 'cashier', { look: 1, L: [-40, -112, -20, -92], R: [44, -118, 52, -138], front: at(56, -122, goods.ale(C.leaf, C.pink), .95) }, .84)}${tag(134, 40, '?')}
+    ${line('M146 92h42M178 82l11 10-11 10', C.violet, 4, 'stroke-dasharray="1 8"')}${line('M178 82l11 10-11 10', C.violet, 4)}
+    ${box(202, 26, 112, 138, C.white, 10, `stroke="${C.grey}" stroke-width="1.500"`)}${box(212, 36, 92, 60, C.mist, 7)}${at(258, 92, goods.ale(C.leaf, C.pink), .92)}${line('M214 108h58', C.ink, 5)}${line('M214 120h34', C.grey, 5)}${line('M216 134v18M221 134v18M225 134v18M231 134v18M235 134v18M242 134v18M246 134v18M253 134v18M258 134v18', C.ink, 2.2)}${dot(292, 142, 13, C.teal)}${line('M286 142l4 4 8-9', C.white, 3)}`,
+  team: () => `${floor()}${who(52, 184, 'driver', { look: 1, L: [-38, -112, -26, -88], R: [36, -114, 26, -88] }, .82)}${who(122, 184, 'owner', { look: 1, L: [-40, -112, -14, -106], R: [40, -114, 14, -104], front: at(0, -104, box(-17, -22, 34, 42, C.ink, 4) + box(-14, -19, 28, 36, C.ice, 2) + line('M-8 -10h16M-8 -2h11M-8 6h14', C.violet, 2.4)) }, .86)}${who(192, 184, 'cashier', { look: -1, L: [-38, -114, -26, -90], R: [42, -146, 42, -184] }, .82)}${calendar(280, 58, .92)}${slip(262, 144, .92, -7)}${coin(300, 176, 1)}${coin(300, 168, 1)}${coin(300, 160, 1)}`,
+  setup: () => `${box(8, 150, 314, 11, C.wood, 4)}${line('M34 161v24M296 161v24', C.bark, 7)}${who(56, 226, 'driver', { look: 1, style: 'curly', top: C.violet, legsOn: false, L: [-36, -108, -14, -100], R: [44, -108, 48, -124] }, .84)}${box(8, 150, 314, 11, C.wood, 4)}
+    ${line('M168 128q20 14 44 14M238 142q18 6 32-2', C.steel, 3)}${till(146, 150, .86)}${printer(232, 150, .82)}${reader(292, 150, 1)}${scanner(98, 128, .7, -12)}${[['M196 40a18 18 0 0 1 26 0'], ['M202 47a10 10 0 0 1 14 0']].map(([d]) => line(d, C.teal, 4)).join('')}${dot(209, 55, 3.4, C.teal)}${dot(292, 84, 12, C.mint)}${line('M286 84l4 4 8-8', C.teal, 3)}`,
+  mine: () => `${floor()}${who(86, 184, 'stocker', { look: 1, L: [-40, -112, -12, -96], R: [46, -122, 60, -142], front: '' }, .86)}${slip(148, 48, .92, 8)}${at(0, 0, '')}${calendar(238, 70, 1.08, 8)}${clock(298, 128, 26, new Date(2026, 0, 1, 9, 0))}${coin(196, 178, 1)}${coin(196, 170, 1)}${coin(218, 178, 1)}${plant(258, 184, .8)}${spark(182, 24, C.sun, 1.1)}`,
+  log: () => `${floor()}${box(148, 62, 74, 122, C.violet, 6)}${[70, 108, 146].map(y => box(155, y, 60, 32, C.plum, 4) + box(174, y + 12, 22, 5, C.sun, 2)).join('')}${box(152, 40, 60, 22, C.white, 2, `stroke="${C.steel}" stroke-width="1.300"`)}${box(158, 34, 26, 7, C.pink, 2)}${box(188, 34, 20, 7, C.teal, 2)}
+    ${who(88, 184, 'regular', { look: 1, L: [-40, -112, -14, -104], R: [42, -112, 14, -102], front: at(0, -100, box(-18, -20, 36, 42, C.bark, 3) + box(-14, -15, 28, 34, C.white, 1) + line('M-8 -7h16M-8 0h16M-8 7h10', C.steel, 2.2)) }, .84)}${shield(274, 78, 1.12)}${at(270, 184, goods.carton(56, 38))}${line('M258 164h24', C.bark, 3)}`,
+};
+SCENES.van = () => `${floor()}${van(4, 184, .86)}${who(258, 184, 'driver', { look: -1, L: [-38, -108, -14, -104], R: [38, -108, 14, -104], front: at(0, -92, goods.carton(54, 42)) }, .84)}${at(306, 184, goods.carton(38, 28, '#e8b27a'))}`;
+SCENES.wages = () => `${floor()}${who(104, 184, 'cashier', { look: 1, L: [-40, -112, -14, -98], R: [44, -124, 56, -142] }, .86)}${phone(160, 52, 1.05, 8)}${[0, 1, 2, 3, 4].map(i => coin(214, 178 - i * 7, 1)).join('')}${[0, 1, 2].map(i => coin(238, 178 - i * 7, 1)).join('')}${coin(262, 178, 1)}${note(232, 112, C.leaf, -10)}${plant(296, 184, .85)}${spark(196, 24, C.sun, 1.1)}${spark(270, 66, C.pink)}`;
+/** The picture at the top of an email, 600 by 210. Mail apps cannot show SVG, so these are saved as PNG files in public/email. */
+const emailArt = (k, wall) => `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="210" viewBox="0 0 600 210">${box(0, 0, 600, 210, wall)}${at(135, 14, SCENES[k]())}</svg>`;
+const scene = k => drawing(330, 192, SCENES[k](), 'top');
+
+/* ---------- More small pictures, 96 by 72 ---------- */
+Object.assign(BITS, {
+  scanner: scanner(50, 66, 1.2) + beam(26, 20, 'l-22 -12v30z'), printer: printer(48, 68, .95), reader: reader(38, 68, 1.3) + line('M66 18a20 20 0 0 1 0 28M75 12a30 30 0 0 1 0 40', C.teal, 4), card: reader(32, 68, 1.2) + at(70, 34, box(-20, -13, 40, 27, C.violet, 4) + box(-20, -7, 40, 6, C.ink) + box(-14, 4, 10, 5, C.sun, 1), 1, -14),
+  hours: clock(48, 37, 30, new Date(2026, 0, 1, 10, 8)), shield: shield(48, 37, .95), cash: note(42, 26, C.leaf, -8) + note(48, 36, C.teal, 6) + coin(28, 58, .95) + coin(50, 60, .95) + coin(72, 57, .95), id: idCard(48, 37, 1.15, -5), find: magnifier(42, 30, 1.15), phone: phone(48, 36, .96), slip: slip(40, 37, 1.02, -5) + coin(74, 58, 1.05), calendar: calendar(48, 38, .8), people: at(48, 74, at(-22, 0, person({ ...CAST.driver, legsOn: false }), .5) + at(22, 0, person({ ...CAST.cashier, legsOn: false }), .5) + at(0, 8, person({ ...CAST.owner, legsOn: false }), .56)).replace(/^/, `<g transform="translate(0 42)">`) + '</g>',
+  refuse: at(44, 68, goods.wine(C.plum), .92) + `<circle cx="44" cy="37" r="29" fill="none" stroke="${C.pink}" stroke-width="6"/>` + line('M24 17l40 40', C.pink, 6), receipt: at(48, 36, shape('M-20 -32h40v62l-7-5-6 5-7-5-7 5-6-5-7 5z', C.white, `stroke="${C.steel}" stroke-width="1.500"`) + line('M-12 -21h24M-12 -12h16M-12 -3h20', C.steel, 3) + box(-12, 6, 24, 8, C.teal, 2)),
+  chart: line('M12 64h72', C.steel, 3) + chart(16, 62, 1, [18, 30, 25, 44, 54]), done: box(8, 34, 80, 5, C.wood, 1) + box(8, 63, 80, 5, C.wood, 1) + lineup(34, [['can', 20, C.pink], ['can', 38, C.sky], ['can', 56, C.leaf], ['can', 74, C.violet]].map(([k, x, c]) => [k, x, c])) + at(24, 63, goods.can(C.teal), .78) + at(40, 63, goods.can(C.sun, C.violet), .78) + dot(70, 50, 15, C.teal) + line('M63 50l5 5 10-10', C.white, 3.6),
+  sold: at(46, 184, person({ ...CAST.shopper, legsOn: false, L: [-34, -120, -26, -96], R: [38, -124, 30, -100] }), .84).replace(/^/, '<g transform="translate(-8 20) scale(.92)">') + '</g>' + bag(74, 32) + spark(12, 14, C.sun) + spark(88, 16, C.teal, .8), warning: shape('M44 10a5 5 0 0 1 8 0l32 50a5 5 0 0 1-4 8h-64a5 5 0 0 1-4-8z', C.sun) + line('M48 28v18M48 56v.200', C.ink, 6), park: at(40, 0, basket(0, 66, .92)) + dot(76, 22, 15, C.violet) + line('M71 16v12M81 16v12', C.white, 4),
+});
+
+/** A small picture for a product, chosen by its category. Tobacco and vapes always get a plain box. */
+const KIND = [[/tobacco|cigar|vape|nicotine/i, 'plain'], [/wine|champagne|prosecco/i, 'wine'], [/spirit|whisk|gin|vodka|rum|liqueur/i, 'spirit'], [/beer|cider|lager|ale/i, 'ale'], [/soft|drink|juice|water|mixer/i, 'can'], [/snack|crisp|sweet|confection|choc/i, 'crisps'], [/house|clean/i, 'tub']];
+const TINT = { wine: ['#8e3b8a', C.leaf, C.plum], ale: [C.bark, C.teal, '#c96b3b'], can: [C.sky, C.pink, C.teal, C.violet], crisps: [C.pink, C.sky, C.leaf, C.violet], spirit: ['#e0a03c', C.sky, '#c96b3b'] };
+function goodsArt(category = '', name = '', id = 0) {
+  const k = /plain/.test((KIND.find(([r]) => r.test(category)) ?? [])[1] ?? '') ? 'plain' : (/\bice\b/i.test(name) ? 'ice' : /\bmilk\b/i.test(name) ? 'milk' : (KIND.find(([r]) => r.test(category)) ?? [0, 'carton'])[1]);
+  const c = TINT[k]?.[id % TINT[k].length], high = { wine: 73, spirit: 67, ale: 58, ice: 48, milk: 43, crisps: 42, plain: 38, can: 31, tub: 31, carton: 34 }[k];
+  return `<svg class="art pic" viewBox="-24 -${high + 2} 48 ${high + 4}" aria-hidden="true">${c ? goods[k](c) : goods[k]()}</svg>`;
+}
+
+export { streetArt, storeArt, ownerArt, counterArt, teamArt, moment, trouble, bit, scene, goodsArt, emailArt };

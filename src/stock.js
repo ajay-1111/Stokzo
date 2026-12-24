@@ -1,6 +1,7 @@
 import { fail, int, text, oneOf, now, local, addDays, audit, gbp } from './core.js';
 import { barcodeForms, normaliseScan, isRealDate } from '../public/rules.js';
 import { queueEmail } from './notify.js';
+import { niceDay } from './mail.js';
 import { settings } from './settings.js';
 
 export const moveStock = (db, shopId, productId, qty, reason, ref, userId, note = null) =>
@@ -132,7 +133,8 @@ export function alertIfLow(db, shop, productId) {
   if (!p.low) return;
   const day = local(shop.timezone).date;
   for (const u of alertPeople(db, shop)) queueEmail(db, shop.id, u.email, `Running out: ${p.name}`,
-    `${p.stock} left at ${shop.name}.\n${p.suggest ? `Suggested order: ${p.suggest}${p.supplier ? ` from ${p.supplier}` : ''}.` : ''}`, `low:${p.id}:${day}:${u.email}`);
+    `${p.stock} left at ${shop.name}.\n${p.suggest ? `Suggested order: ${p.suggest}${p.supplier ? ` from ${p.supplier}` : ''}.` : ''}`, `low:${p.id}:${day}:${u.email}`,
+    { pic: 'low', shop: shop.name, title: `${p.name} is running out`, lead: `There ${p.stock === 1 ? 'is' : 'are'} ${p.stock} left at ${shop.name}.`, stats: [['Left', p.stock], ...(p.suggest ? [['Order', p.suggest]] : []), ...(p.supplier ? [['Supplier', p.supplier]] : [])], button: 'Open stock' });
 }
 export function morningList(db, shop) {
   const groups = orderList({ db, shop }), day = local(shop.timezone).date;
@@ -141,7 +143,10 @@ export function morningList(db, shop) {
   let body = `Stock to order for ${shop.name}\n`;
   for (const [s, items] of Object.entries(groups)) body += `\n${s}\n` + items.map(i => `  ${i.name}: ${i.stock} left${i.suggest ? `, order ${i.suggest}` : ''}`).join('\n') + '\n';
   if (expiring.length) body += '\nExpiring soon\n' + expiring.map(e => `  ${e.name}: ${e.expires_on}`).join('\n');
-  for (const u of alertPeople(db, shop)) queueEmail(db, shop.id, u.email, `Stock list for ${day}`, body, `list:${shop.id}:${day}:${u.email}`);
+  const n = Object.values(groups).flat().length;
+  const view = { pic: 'list', shop: shop.name, title: n ? `${n} product${n === 1 ? '' : 's'} to order` : 'Dates to check', lead: `Your stock list for ${niceDay(day)}.`, button: 'Open stock',
+    groups: [...Object.entries(groups).map(([title, items]) => ({ title, items: items.map(i => [i.name, `${i.stock} left`, i.suggest ? `Order ${i.suggest}` : '']) })), ...(expiring.length ? [{ title: 'Expiring soon', items: expiring.map(e => [e.name, niceDay(e.expires_on)]) }] : [])] };
+  for (const u of alertPeople(db, shop)) queueEmail(db, shop.id, u.email, `Stock list for ${day}`, body, `list:${shop.id}:${day}:${u.email}`, view);
 }
 export const expiringSoon = ({ db, shop }) => db.all(`SELECT b.id,p.name,b.expires_on,b.qty FROM batches b JOIN products p ON p.id=b.product_id
   WHERE b.shop_id=? AND b.cleared=0 AND b.expires_on<=? ORDER BY b.expires_on`, shop.id, addDays(local(shop.timezone).date, 14));

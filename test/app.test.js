@@ -11,6 +11,7 @@ import { kickBytes } from '../src/hardware.js';
 import { totp, verifyRecords, checkSeal } from '../src/vault.js';
 import { settings, secret } from '../src/settings.js';
 import { insights } from '../src/insights.js';
+import { message, renderEmail, PICTURES } from '../src/mail.js';
 import { dailySummary } from '../src/reports.js';
 const DRAWER_KICK = kickBytes();
 
@@ -295,6 +296,18 @@ test('owners and employees have separate doors, and permissions are enforced by 
   assert.equal((await call('staff', '/api/me')).user.perms.deliver, false);
   assert.equal((await call('staff', '/api/staff', { ...u })).status, 403, 'employees cannot give themselves permission');
   await call('owner', '/api/staff', { ...u, perms: {} }); assert.equal((await call('staff', '/api/drawer', { kind: 'no_sale', reason: 'x' })).status !== 403, true);
+});
+
+test('emails carry a picture and a design, stay safe, and never show pay', () => {
+  const shop = db.get('SELECT * FROM shops'), pay = db.all(`SELECT * FROM outbox WHERE dedupe_key LIKE 'payslip:%' OR dedupe_key LIKE 'wages:%'`);
+  assert.ok(pay.length); for (const m of pay) assert.doesNotMatch(m.view + m.body, /£/);
+  const m = message(pay[0], { from: 'shop@example.com', appUrl: 'https://shop.example' });
+  assert.match(m.html, /cid:payslip@stokzo/); assert.match(m.html, /href="https:\/\/shop\.example"/); assert.equal(m.attachments[0].content.subarray(1, 4).toString(), 'PNG'); assert.equal(m.text, pay[0].body);
+  for (const k of PICTURES) assert.ok(message({ view: JSON.stringify({ pic: k, title: 'x', lead: 'x', shop: 'x' }) }, {}).attachments.length, k);
+  const bad = renderEmail({ pic: 'low', shop: '<b>x</b>', title: '<script>1</script>', lead: '"', button: 'Go', groups: [{ title: '<i>', items: [['<img>', 'a', 'b']] }] }, { appUrl: 'javascript:alert(1)' });
+  assert.doesNotMatch(bad, /<script|<img>|<i>|<b>x|javascript:/);
+  assert.equal(message({ recipient: 'a', subject: 's', body: 'b', view: null }, {}).html, undefined, 'older emails still send as text');
+  assert.match(renderEmail(dailySummary(db, shop, '5-abc').view), /Record seal: 5-abc/);
 });
 
 test('wrong passwords are slowed down', async () => {

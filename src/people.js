@@ -1,6 +1,7 @@
 import { fail, int, text, oneOf, now, audit, hashSecret, checkSecret, gbp } from './core.js';
 import { isRealDate } from '../public/rules.js';
 import { queueEmail } from './notify.js';
+import { niceDay } from './mail.js';
 import { textPdf } from './pdf.js';
 import { payslipHash } from './vault.js';
 
@@ -133,7 +134,8 @@ export function issuePayslip({ db, shop, user, appUrl }, b) {
     if (!b.figuresChecked) fail('check', 'Confirm the tax, NI and pension figures came from your payroll software', 409);
     db.run(`UPDATE payslips SET status='issued', issued_at=? WHERE id=?`, now(), p.id);
     const u = db.get('SELECT * FROM users WHERE id=?', p.user_id);
-    queueEmail(db, shop.id, u.email, p.correction_of ? 'Your pay has been corrected' : 'Your payslip is ready', `Hi ${u.name},\n\nSign in to view or download it: ${appUrl}\n\n${shop.name}`, `payslip:${p.id}`);
+    queueEmail(db, shop.id, u.email, p.correction_of ? 'Your pay has been corrected' : 'Your payslip is ready', `Hi ${u.name},\n\nSign in to view or download it: ${appUrl}\n\n${shop.name}`, `payslip:${p.id}`,
+      { pic: 'payslip', shop: shop.name, title: p.correction_of ? 'Your pay has been corrected' : 'Your payslip is ready', lead: `Hi ${u.name.split(' ')[0]}, ${p.correction_of ? 'a corrected payslip' : 'your payslip'} from ${shop.name} is ready to view or download.`, button: 'See my payslip', note: 'To keep your pay private, the amount is only shown after you sign in with your password.' });
     audit(db, shop.id, user.id, 'payslip_issued', p.id, { belowMinimum: row.belowMinimum, hash: payslipHash(db, p.id) });
     return payslipRow(db, p.id);
   });
@@ -144,7 +146,8 @@ export function wagesSent({ db, shop, user }, b) {
     if (p.wages_sent_at) return { ok: true };
     db.run('UPDATE payslips SET wages_sent_at=? WHERE id=?', now(), p.id);
     const u = db.get('SELECT * FROM users WHERE id=?', p.user_id);
-    queueEmail(db, shop.id, u.email, 'Your wages have been sent', `Hi ${u.name},\n\n${shop.name} has sent your wages for pay date ${p.pay_date}. Your bank decides when they show in your account.\n\nThe amount is on your payslip in the app.`, `wages:${p.id}`);
+    queueEmail(db, shop.id, u.email, 'Your wages have been sent', `Hi ${u.name},\n\n${shop.name} has sent your wages for pay date ${p.pay_date}. Your bank decides when they show in your account.\n\nThe amount is on your payslip in the app.`, `wages:${p.id}`,
+      { pic: 'wages', shop: shop.name, title: 'Your wages have been sent', lead: `Hi ${u.name.split(' ')[0]}, ${shop.name} has sent your wages for ${niceDay(p.pay_date)}.`, button: 'See my payslip', note: 'Your bank decides when they show in your account. The amount is on your payslip in the app.' });
     audit(db, shop.id, user.id, 'wages_sent', p.id);
     return { ok: true };
   });

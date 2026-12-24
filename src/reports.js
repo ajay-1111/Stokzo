@@ -3,6 +3,7 @@ import { isRealDate } from '../public/rules.js';
 import { orderList, expiringSoon } from './stock.js';
 import { expectedCash } from './sales.js';
 import { insights } from './insights.js';
+import { niceDay } from './mail.js';
 
 // Sales before VAT, minus the cost of goods. Manual sales have no cost until they are matched.
 const COST = 'COALESCE(l.cost,f.cost)';
@@ -100,5 +101,9 @@ export function dailySummary(db, shop, seal) {
   const tips = insights({ db, shop }).slice(0, 4);
   if (tips.length) s.push('', 'Worth knowing', ...tips.map(i => `- ${i.title}. ${i.why}`));
   if (seal) s.push('', `Record seal: ${seal}`, 'Keep this email. The seal can show later whether records were removed.');
-  return { day, body: s.join('\n') };
+  const change = before ? Math.round(((t.t - before) / before) * 100) : null;
+  const view = { pic: 'daily', shop: shop.name, title: `You took ${gbp(t.t)} yesterday`, lead: `${niceDay(day)}${change == null ? '.' : change === 0 ? ', level with the same day last week.' : `, ${Math.abs(change)}% ${change > 0 ? 'up on' : 'down on'} the same day last week.`}`,
+    stats: [['Sales', t.n], ['Same day last week', before ? gbp(before) : 'None'], ...(cash.n ? [['Drawers', cash.d ? `${gbp(Math.abs(cash.d))} ${cash.d > 0 ? 'over' : 'short'}` : 'Matched']] : [])],
+    tips: tips.map(i => [i.title, i.why]), button: 'Open Stokzo', note: seal ? `Record seal: ${seal}. Keep this email. The seal can show later whether records were removed.` : '' };
+  return { day, body: s.join('\n'), view };
 }

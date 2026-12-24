@@ -14,7 +14,7 @@ export function openDb(path) {
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
   // Columns added since the first version. Existing shops are upgraded in place.
   for (const [t, c, type] of [['audit_log', 'mac', 'TEXT'], ['users', 'totp_secret', 'TEXT'], ['users', 'totp_on', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'totp_last', 'INTEGER'], ['users', 'recovery', 'TEXT'], ['users', 'perms', 'TEXT'],
-    ['card_attempts', 'provider', 'TEXT'], ['print_jobs', 'error', 'TEXT']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some(x => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`);
+    ['card_attempts', 'provider', 'TEXT'], ['print_jobs', 'error', 'TEXT'], ['outbox', 'view', 'TEXT']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some(x => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`);
   const cache = new Map();
   const prep = sql => cache.get(sql) ?? (cache.set(sql, db.prepare(sql)), cache.get(sql));
   let depth = 0;

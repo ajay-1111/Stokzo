@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS payslips (
 CREATE TABLE IF NOT EXISTS outbox (
   id INTEGER PRIMARY KEY, shop_id INTEGER, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,
   dedupe_key TEXT UNIQUE, status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
-  last_error TEXT, created_at TEXT NOT NULL
+  last_error TEXT, created_at TEXT NOT NULL, view TEXT
 );
 CREATE TABLE IF NOT EXISTS print_jobs (
   id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL, data BLOB NOT NULL, kick INTEGER NOT NULL,

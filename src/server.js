@@ -239,7 +239,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openDb(path), port = Number(env.PORT ?? 3000), appUrl = env.APP_URL ?? `http://localhost:${port}`;
   if (!db.get('SELECT 1 FROM shops')) { console.error('No shop yet. Run "npm run demo", or "npm run setup" for a real one.'); process.exit(1); }
-  const send = await makeSender(env), dir = dirname(path), backups = env.BACKUP_DIR ?? join(dir, 'backups');
+  const send = await makeSender(env, appUrl), dir = dirname(path), backups = env.BACKUP_DIR ?? join(dir, 'backups');
   mkdirSync(backups, { recursive: true });
   const kept = () => readdirSync(backups).filter(f => /^auto-.*\.db$/.test(f)).sort();
   const lastBackup = () => { const f = kept().at(-1); return f ? statSync(join(backups, f)).mtimeMs : null; };
@@ -262,7 +262,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         for (const o of db.all(`SELECT email FROM users WHERE shop_id=? AND role='owner' AND active=1`, s.id)) {
           if (db.get('SELECT 1 FROM outbox WHERE dedupe_key=?', `daily:${day}:${o.email}`)) continue;
           const last = db.get('SELECT id,mac FROM audit_log WHERE mac IS NOT NULL ORDER BY id DESC LIMIT 1'), d = reports.dailySummary(db, s, last && sealOf(last));
-          queueEmail(db, s.id, o.email, `Yesterday at ${s.name}`, d.body, `daily:${day}:${o.email}`);
+          queueEmail(db, s.id, o.email, `Yesterday at ${s.name}`, d.body, `daily:${day}:${o.email}`, d.view);
         }
       }
     } catch (e) { console.error('Daily jobs failed:', e); }
