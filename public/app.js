@@ -73,7 +73,7 @@ const ICON = {
 const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const night = v => { document.documentElement.dataset.theme = v ? 'dark' : 'light'; };
 const accent = v => { document.documentElement.dataset.accent = v; };
-night(store.get('night', false)); accent(store.get('look', 'mint'));
+night(store.get('night', false)); accent(store.get('look', 'ember').replace('mint', 'ember'));
 const motion = v => { document.documentElement.dataset.motion = v ? 'on' : 'off'; };
 motion(store.get('motion', true)); // white unless this device chooses otherwise
 const still = matchMedia('(prefers-reduced-motion:reduce)'), calm = { get matches() { return still.matches || document.documentElement.dataset.motion === 'off'; } };
@@ -415,7 +415,7 @@ const startShift = () => ask({ title: 'Start shift', ok: 'Start shift', body: `<
 const COST = p => (p.cost == null ? '' : gbp(p.cost));
 /** A fine line of takings by hour. Point at an hour to read it. */
 function hourChart(hours, max, now) {
-  return `<div class="chart" role="img" aria-label="Sales by hour: ${esc(hours.filter(x => x.s).map(x => `${x.h}:00 ${gbp(x.s)}`).join(', ') || 'none yet')}"><div class="bars" aria-hidden="true">${hours.map(x => `<i class="${x.h === now ? 'now' : ''}" style="--v:${x.s > 0 ? Math.max(2, Math.round(x.s / max * 100)) : 0}%"></i>`).join('')}</div><div class="hours" aria-hidden="true">${hours.map(x => `<span>${x.h}<em>${gbp(x.s)}</em></span>`).join('')}</div></div>`;
+  return `<div class="chart" role="img" aria-label="Sales by hour: ${esc(hours.filter(x => x.s).map(x => `${x.h}:00 ${gbp(x.s)}`).join(', ') || 'none yet')}"><div class="bars" aria-hidden="true">${hours.map(x => `<i style="--v:${x.s > 0 ? Math.max(2, Math.round(x.s / max * 100)) : 0}%"></i>`).join('')}</div><div class="hours" aria-hidden="true">${hours.map(x => `<span class="${x.h === now ? 'now' : ''}">${x.h}<em>${gbp(x.s)}</em></span>`).join('')}</div></div>`;
 }
 const SCREENS = {
   async home() {
@@ -526,7 +526,7 @@ const A = {
   more_views: async () => { const v = await ask({ title: 'More', ok: null, cancel: 'Close', body: `<div class="stack">${menu().flatMap(g => g[1]).slice(4).map(k => `<button type="button" data-pick="${k}">${VIEWS[k][0]}</button>`).join('')}</div>` }); if (v) A.go({ view: v }); },
   person_menu: async () => {
     const dark = document.documentElement.dataset.theme === 'dark';
-    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: `<div class="stack"><button type="button" data-pick="switch">Switch person</button><button type="button" data-pick="night">${dark ? 'Light mode' : 'Dark mode'}</button><button type="button" data-pick="motion">${document.documentElement.dataset.motion === 'off' ? 'Turn on motion' : 'Turn off motion'}</button><button type="button" data-pick="logout">Sign out</button></div><div class="accents"><span>Colour</span>${[['mint', '#006b58,#3ccfae', 'Mint'], ['orchid', '#6a1bd1,#f06bb5', 'Orchid'], ['graphite', '#111827,#8a97ab', 'Graphite']].map(([k, c, t]) => `<button type="button" data-accent="${k}" aria-label="${t}" aria-pressed="${(document.documentElement.dataset.accent ?? 'mint') === k}" style="--c:linear-gradient(135deg,${c})"></button>`).join('')}</div>`,
+    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: `<div class="stack"><button type="button" data-pick="switch">Switch person</button><button type="button" data-pick="night">${dark ? 'Light mode' : 'Dark mode'}</button><button type="button" data-pick="motion">${document.documentElement.dataset.motion === 'off' ? 'Turn on motion' : 'Turn off motion'}</button><button type="button" data-pick="logout">Sign out</button></div><div class="accents"><span>Colour</span>${[['ember', '#560a2b,#9c1433 40%,#cf3f1b 75%,#ffbf47', 'Ember'], ['orchid', '#6a1bd1,#f06bb5', 'Orchid'], ['graphite', '#111827,#8a97ab', 'Graphite']].map(([k, c, t]) => `<button type="button" data-accent="${k}" aria-label="${t}" aria-pressed="${(document.documentElement.dataset.accent ?? 'ember') === k}" style="--c:linear-gradient(135deg,${c})"></button>`).join('')}</div>`,
       ready: f => { f.querySelector('.accents').onclick = e => { const k = e.target.dataset.accent; if (!k) return; accent(k); store.set('look', k); f.querySelectorAll('[data-accent]').forEach(b => b.setAttribute('aria-pressed', b.dataset.accent === k)); }; } });
     if (v === 'night') { store.set('night', !dark); night(!dark); } else if (v === 'motion') { const on = document.documentElement.dataset.motion === 'off'; store.set('motion', on); motion(on); } else if (v) await A[v]({});
   },
