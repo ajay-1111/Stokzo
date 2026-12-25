@@ -50,4 +50,4 @@ jobs:
           envsubst '$DB $PROJECT $IMAGE $ADVICE_IMAGE $APP_URL $MAIL_FROM' < deploy/service.yaml > service.yaml
           gcloud run services replace service.yaml --project "$PROJECT" --region "$REGION"
       - name: Check it answers
-        run: curl --fail --silent --retry 5 --retry-all-errors "$APP_URL/readyz"
+        run: curl --fail --silent --retry 5 --retry-all-errors "$APP_URL/ready" # Cloud Run keeps some addresses ending in z for itself

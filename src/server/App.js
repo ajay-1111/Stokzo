@@ -100,7 +100,7 @@ export class App {
     const url = new URL(req.url, 'http://x'), path = trace.path = url.pathname, { log, appUrl } = this.#o;
     if (!['GET', 'POST', 'HEAD'].includes(req.method)) fail('method', 'Not allowed', 405);
     if (path === '/healthz') return this.#json(res, { ok: true });
-    if (path === '/readyz') { await this.#db.side('SELECT 1'); return this.#json(res, { ok: true }); }
+    if (path === '/readyz' || path === '/ready') { await this.#db.side('SELECT 1'); return this.#json(res, { ok: true }); }
     if (path === '/tasks') { this.#machine(req, this.#o.jobsToken); await this.#o.runJobs(); return this.#json(res, { ok: true }); }
     if (path === '/metrics') { this.#machine(req, this.#o.metricsToken); res.setHeader('Content-Type', 'text/plain; version=0.0.4'); return res.end(this.metrics.page({ db: this.#db.stats(), live: this.live.count })); }
     if (path !== '/api/print-jobs') this.#meter(trace.ip);
