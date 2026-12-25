@@ -1,4 +1,4 @@
-// Starts the server. Settings: DATABASE_URL, SECRET_KEY, APP_URL, and optionally DATABASE_ADMIN_URL, SMTP_URL, MAIL_FROM, LOG_DIR, METRICS_TOKEN, WORKERS, PLUGINS.
+// Starts the server. Settings: DATABASE_URL, SECRET_KEY, APP_URL, and optionally DATABASE_ADMIN_URL, SMTP_URL, MAIL_FROM, LOG_DIR, METRICS_TOKEN, JOBS_TOKEN, WORKERS, PLUGINS.
 import cluster from 'node:cluster';
 import { config } from './shared/Config.js';
 import { Logger } from './shared/Logger.js';
@@ -22,7 +22,9 @@ async function work() {
   const appUrl = (env.APP_URL ?? `http://localhost:${config.server.port}`).replace(/\/$/, ''), db = new Database(env.DATABASE_URL, { vault: new Vault(Vault.loadKeys(env)), log });
   const role = await db.get('SELECT rolsuper OR rolbypassrls AS too_strong FROM pg_roles WHERE rolname=current_user');
   if (role.too_strong) throw new Error('DATABASE_URL uses an administrator. Use the limited role made by "npm run migrate", so shops stay separated.');
-  const app = new App({ db, appUrl, log, mailOn: !!env.SMTP_URL || !!env.EMAIL_PROVIDER, metricsToken: env.METRICS_TOKEN }), jobs = new Jobs({ db, send: await openEmail(env, log), appUrl, log });
+  const jobs = new Jobs({ db, send: await openEmail(env, log), appUrl, log });
+  // POST /tasks lets a scheduler do the waiting work on hosts that put an idle server to sleep.
+  const app = new App({ db, appUrl, log, mailOn: !!env.SMTP_URL || !!env.EMAIL_PROVIDER, metricsToken: env.METRICS_TOKEN, jobsToken: env.JOBS_TOKEN, runJobs: async () => { await jobs.daily(); await jobs.sendWaiting(); } });
   await app.listen(Number(env.PORT ?? config.server.port)); jobs.start(); log({ event: 'started', url: appUrl, worker: cluster.worker?.id });
   let stopping = false;
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, async () => { if (stopping) return; stopping = true; jobs.stop(); await app.close(); await db.close(); log({ event: 'stopped' }); await logger.flush(); process.exit(0); });

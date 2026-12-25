@@ -1,24 +1,32 @@
 {
   "name": "stokzo",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node src/server.js",
-    "demo": "node scripts/setup.js --demo && node src/server.js",
+    "start": "node src/main.js",
+    "demo": "node scripts/setup.js --demo && node src/main.js",
     "setup": "node scripts/setup.js",
+    "migrate": "node scripts/migrate.js",
+    "key": "node scripts/key.js",
+    "rotate": "node scripts/rotate-key.js",
     "reset": "node scripts/reset-password.js",
     "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js",
     "agent": "node scripts/print-agent.js",
-    "test": "node --test test/*.test.js"
+    "check": "node scripts/check-code.js",
+    "load": "node scripts/load-test.js",
+    "test": "node scripts/check-code.js && node --test --test-concurrency=2 \"test/**/*.test.js\"",
+    "coverage": "node --test --test-concurrency=2 --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/rules.js\" \"test/**/*.test.js\""
   },
   "optionalDependencies": {
     "nodemailer": "^11.1.0"
   },
   "dependencies": {
     "pg": "^8.23.1"
-  }
+  },
+  "description": "The till, stock, team and reports platform for off-licences"
 }

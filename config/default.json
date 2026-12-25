@@ -15,6 +15,7 @@
     }
   },
   "retention": { "payYears": 6, "salesYears": 7, "securityDays": 180, "incidentMonths": 12, "logDays": 30, "backupDays": 14 },
+  "backup": { "madeByHost": false },
   "privacy": { "replyDays": 30, "acknowledgeDays": 30, "breachHours": 72, "regulator": "Information Commissioner's Office", "regulatorUrl": "https://ico.org.uk/make-a-complaint/" },
   "tax": { "vatRates": [0, 5, 20] },
   "age": {

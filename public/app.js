@@ -1,99 +1,10 @@
-import { lineTotal, oldEnough, withinHours, validBarcode, normaliseScan, barcodeForms, REASONS } from './rules.js';
-import { streetArt, storeArt, ownerArt, counterArt, teamArt, moment, trouble, bit, scene, goodsArt } from './art.js';
+// The screens people see first: the home page, sign-in, the till, and the shop's everyday screens. More screens are in more.js.
+import { priceLines, oldEnough, withinHours, validBarcode, normaliseScan, barcodeForms } from './rules.js';
+import { streetArt, storeArt, ownerArt, counterArt, teamArt, moment, trouble, bit, goodsArt } from './art.js';
+import { $, accent, api, approverBoxes, ask, btn, byId, calm, cat, check, choices, choices2, daysAgo, download, esc, field, gbp, hm, hooks, icon, level, localTime, many, money, motion, NAME, need, night, nothing, passwordBox, pence, pounds, productPick, progress, rank, S, select, still, store, table, toast, today, top, uuid, when } from './ui.js';
+import { extras, linkPage, noticePage, displayPage, showCustomer, onCustomerOpen } from './more.js';
 
-/* ---------- Helpers ---------- */
-const $ = s => document.querySelector(s);
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const gbp = p => `${p < 0 ? '-' : ''}£${(Math.abs(p) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2 })}`;
-const pounds = p => (p / 100).toFixed(2);
-const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const hm = m => (m == null ? 'Working now' : `${Math.floor(m / 60)}h ${m % 60}m`);
-function pence(v, name = 'Amount', signed = false) {
-  const s = String(v ?? '').trim().replace(/^£/, '');
-  if (!(signed ? /^-?\d{1,6}(\.\d{1,2})?$/ : /^\d{1,6}(\.\d{1,2})?$/).test(s)) throw new Error(`${name} should look like 12.99`);
-  return Math.round(Number(s) * 100);
-}
-const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
-};
-const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
-
-async function api(path, body) {
-  let r;
-  try { r = await fetch('/api' + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(body && path === '/card' ? 120000 : 12000) }); }
-  catch { setOnline(false); throw Object.assign(new Error('No connection to the shop server'), { offline: true }); }
-  setOnline(true);
-  const j = await r.json().catch(() => null);
-  if (!r.ok) {
-    if (r.status === 401 && path !== '/login' && S.me) { S.me = null; draw(); }
-    throw Object.assign(new Error(j?.error ?? 'Something went wrong'), { code: j?.code, status: r.status });
-  }
-  return j;
-}
-let toastTimer;
-function toast(t) { $('#toast').textContent = t; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($('#toast').textContent = ''), 4500); }
-
-/** Show a form. `save` may throw: its message appears in the form and nothing typed is lost. */
-const PIC = { 'Sell without a scan': 'scanner', 'The till needs an age check': 'id', 'Refuse sale': 'refuse', Cash: 'cash', 'Separate card machine': 'card', 'Did the card payment go through?': 'reader', 'Write this sale down': 'receipt', 'Manager approval': 'people', 'Start shift': 'cash', 'End shift': 'cash', 'The drawer matches': 'done', Find: 'find', 'Switch person': 'people', 'Parked sales': 'park', 'Open drawer without a sale': 'till', 'Recent sales': 'receipt', 'Sales waiting to send': 'receipt', 'Sales are waiting to send': 'receipt', 'Point at the barcode': 'scanner', 'Receipt printer': 'printer', 'Did the drawer open?': 'till', 'Print helper': 'printer', 'Start the print helper': 'printer', 'Drawer and receipts': 'till', 'Card machine': 'card', 'Which card machine?': 'card', 'Shop details': 'count', 'Ordering and emails': 'van', 'Sign everyone else out?': 'phone', 'Two-step sign-in': 'phone', 'Turn off two-step sign-in': 'phone', 'Add this to your authenticator app': 'phone', 'Save these recovery codes': 'shield', 'Check all records': 'shield', 'Nothing was altered': 'shield', 'Something was altered': 'warning', 'Search records': 'find', 'Add supplier': 'van', 'Book in delivery': 'van', 'Some costs went up': 'chart', 'Count or write off': 'count', 'Shelf is empty': 'empty', 'Record incident': 'warning', 'Prepare payslip': 'slip', 'Have you sent the wages?': 'cash', 'Correct a payslip': 'slip', 'Clock out': 'hours', 'What is wrong with these hours?': 'hours', 'Change password': 'shield', 'Add product': 'basket', 'Edit product': 'basket', 'Add person': 'people', 'Add category': 'basket' };
-function ask({ title, pic = PIC[title], body = '', ok = 'Save', cancel = 'Cancel', save = async d => d, ready }) {
-  const d = $('#dlg');
-  return new Promise(done => {
-    d.innerHTML = `<form><div class="head"><h1 id="dlg-title">${esc(title)}</h1>${pic ? bit(pic) : ''}</div>${body}<div class="err" role="alert"></div><div class="ends">${cancel ? `<button type="button" data-close>${esc(cancel)}</button>` : ''}${ok ? `<button class="go">${esc(ok)}</button>` : ''}</div></form>`;
-    const f = d.querySelector('form'); let result = null, busy = false;
-    const end = v => { result = v; d.close(); };
-    f.onsubmit = async e => {
-      e.preventDefault(); if (busy) return; busy = true; const b = f.querySelector('.go'); if (b) b.disabled = true;
-      try { end((await save(Object.fromEntries(new FormData(f, e.submitter)), f)) ?? true); }
-      catch (x) { f.querySelector('.err').textContent = x.message; } finally { busy = false; if (b) b.disabled = false; }
-    };
-    f.onclick = e => { if (e.target.closest('[data-close]')) end(null); const p = e.target.closest('[data-pick]'); if (p) end(p.dataset.pick); };
-    d.oncancel = e => { if (busy || !cancel) e.preventDefault(); };
-    d.onclose = () => done(result);
-    d.showModal(); ready?.(f);
-  });
-}
-const field = (label, name, value = '', attrs = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
-const money = (label, name, value, attrs = '') => field(label + ' (£)', name, value == null ? '' : pounds(value), `inputmode="decimal" autocomplete="off" ${attrs}`);
-const select = (label, name, opts, value) => `<label>${label}<select name="${name}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
-const check = (label, name, on) => `<label class="check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}>${label}</label>`;
-const choices = (legend, name, opts) => `<fieldset class="choices"><legend>${legend}</legend>${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" required>${esc(t)}</label>`).join('')}</fieldset>`;
-const choices2 = (legend, opts) => `<fieldset class="choices"><legend>${legend}</legend>${opts.map(([k, t, on]) => `<label><input type="checkbox" name="p_${k}" ${on ? 'checked' : ''}>${t}</label>`).join('')}</fieldset>`;
-const nothing = (text, pic) => `<div class="none">${bit(pic)}<p>${text}</p></div>`;
-const table = (heads, rows, none, pic) => rows.length ? `<div class="scroll"><table><thead><tr>${heads.map(h => `<th class="${h[0] === '#' ? 'num' : ''}">${h.replace('#', '')}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td class="${heads[i][0] === '#' ? 'num' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : pic ? nothing(none, pic) : `<p class="muted">${none}</p>`;
-const btn = (act, label, data = {}, cls = '') => `<button class="${cls}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${label}</button>`;
-
-/** The top of a screen: what it is, one line about right now, the main buttons and a picture. */
-const top = (title, line, pic, actions = '') => `<section class="scene page"><div><h1>${title}</h1><p>${line}</p>${actions ? `<div class="notes">${actions}</div>` : ''}</div>${scene(pic)}</section>`;
-const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
-const progress = (done, all) => `<div class="goal" role="img" aria-label="${done} of ${all} done"><i style="width:${all ? Math.round(done / all * 100) : 100}%"></i></div>`;
-
-/* ---------- The Stokzo look ---------- */
-const NAME = 'stokzo'; // change the app's name here, and in index.html and app.webmanifest
-/** How long the stock bar is: stock against what is needed until a week after the next delivery. */
-const level = (p, taken = 0) => { const full = Math.max(1, p.reorderAt + p.perDay * 7); return Math.max(0, Math.min(1, (p.stock - taken) / full)); };
-const ICON = {
-  home: '<path d="M4 11l8-7 8 7v9H4zM10 20v-5h4v5"/>', truck: '<path d="M2 6h11v10H2zM13 10h4l4 3v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>', count: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/>',
-  till: '<rect x="3" y="10" width="18" height="10" rx="2"/><path d="M6 10V4h9v6M9 15h6"/>', stock: '<path d="M10 2h4v5c0 2 3 3 3 6v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-7c0-3 3-4 3-6zM7 15h10"/>', dashboard: '<path d="M5 3h14l-2 16a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM6 11h12"/>',
-  reports: '<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>', setup: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', fix: '<path d="M4 6v12M8 6v12M11 6v5M15 6v4M19 6v3M12 20l1-4 6-6 3 3-6 6z"/>',
-  team: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-5 3-7 7-7s7 2 7 7M16 4a4 4 0 0 1 0 8M19 14c2 1 3 3 3 7"/>', mine: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>', log: '<path d="M6 3h9l4 4v14H6zM10 12h5M10 16h5"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-};
-const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
-const night = v => { document.documentElement.dataset.theme = v ? 'dark' : 'light'; };
-const accent = v => { document.documentElement.dataset.accent = v; };
-night(store.get('night', false)); accent(store.get('look', 'ember').replace('mint', 'ember'));
-const motion = v => { document.documentElement.dataset.motion = v ? 'on' : 'off'; };
-motion(store.get('motion', true)); // white unless this device chooses otherwise
-const still = matchMedia('(prefers-reduced-motion:reduce)'), calm = { get matches() { return still.matches || document.documentElement.dataset.motion === 'off'; } };
-
-/* ---------- State ---------- */
-const S = { me: null, products: [], view: 'till', online: true, find: '', data: null, basket: store.get('basket', []), parked: store.get('parked', []), queue: store.get('queue', []), age: null, attempt: null, saleId: null, busy: false };
-const byId = id => S.products.find(p => p.id === Number(id));
-const cat = id => S.me.categories.find(c => c.id === Number(id));
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: S.me.shop.timezone }).format(new Date());
-const daysAgo = n => new Date(Date.parse(today()) - n * 864e5).toISOString().slice(0, 10);
-function setOnline(v) { if (S.online !== v) { S.online = v; netBar(); if (v) sync(); } }
-
+/** Get who is signed in and every product, or the last saved copy when offline. */
 async function load() {
   try {
     S.me = await api('/me'); S.products = await api('/products');
@@ -103,24 +14,27 @@ async function load() {
     const c = store.get('cache'); if (c) { S.me = c.me; S.products = c.products; }
   }
 }
+/** Get fresh prices and stock. */
 async function refreshProducts() { S.products = await api('/products'); store.set('cache', { me: S.me, products: S.products }); }
 
 /* ---------- Frame ---------- */
 const can = p => !S.me.user.perms || S.me.user.perms[p];
 const VIEWS = {
+  orders: ['Orders', u => rank(u) > 1], rota: ['Rota', () => true], shops: ['Shops', u => rank(u) > 2], privacy: ['Privacy', u => rank(u) > 2],
   home: ['Home', u => rank(u) < 3], dashboard: ['Today', u => u.reports], till: ['Till', () => can('sell')], stock: ['Stock', () => true], reports: ['Reports', u => u.reports],
   team: ['Team and pay', u => rank(u) > 2], fix: ['Manual sales', u => rank(u) > 1], log: ['Records', u => rank(u) > 1], setup: ['Set up', u => rank(u) > 2], mine: ['My work', () => true],
 };
 /** Owners and employees share the shop floor. The rest of the menu depends on the role. */
 const MENU = {
-  owner: [['', ['dashboard']], ['Shop floor', ['till', 'stock']], ['Owner', ['reports', 'team', 'fix', 'log', 'setup']], ['Me', ['mine']]],
-  team: [['', ['home']], ['Shop floor', ['till', 'stock']], ['Me', ['mine']], ['Manager', ['dashboard', 'reports', 'fix', 'log']]],
+  owner: [['', ['dashboard']], ['Shop floor', ['till', 'stock', 'orders']], ['Owner', ['reports', 'team', 'rota', 'fix', 'log', 'shops', 'privacy', 'setup']], ['Me', ['mine']]],
+  team: [['', ['home']], ['Shop floor', ['till', 'stock']], ['Me', ['rota', 'mine']], ['Manager', ['dashboard', 'orders', 'reports', 'fix', 'log']]],
 };
+/** The menu for this person's role. */
 const menu = () => MENU[rank(S.me.user) > 2 ? 'owner' : 'team'].map(([t, v]) => [t, v.filter(k => VIEWS[k][1](S.me.user))]).filter(g => g[1].length);
 const firstView = () => (rank(S.me.user) > 2 ? 'dashboard' : 'home');
 const roleName = u => (u.auth === 'pin' ? 'Till PIN' : { owner: 'Owner', manager: 'Manager', staff: 'Employee' }[u.role]);
-const rank = u => (u.auth === 'pin' ? 1 : { staff: 1, manager: 2, owner: 3 }[u.role]);
 
+/** Draw the frame around every screen. */
 function draw() {
   if (!S.me) return drawLogin();
   const u = S.me.user;
@@ -132,6 +46,7 @@ function draw() {
     <main id="view" class="${S.view === 'till' ? 'wide' : ''}"></main></div>`;
   netBar(); show();
 }
+/** Say when the till is offline or sales are waiting. */
 function netBar() {
   const n = $('#net'); if (!n) return;
   const stuck = S.queue.filter(q => q.error).length;
@@ -139,6 +54,7 @@ function netBar() {
   n.innerHTML = n.className ? `<span>${S.online ? '' : 'No connection. You can keep selling for cash or on a separate card machine. '}${S.queue.length ? `${S.queue.length} sale${S.queue.length > 1 ? 's' : ''} saved on this till, waiting to send.` : ''}${stuck ? ` ${stuck} need checking.` : ''}</span>${S.queue.length ? btn('queue', 'See them') : ''}` : '';
 }
 let showing = 0;
+/** Draw the current screen. */
 async function show() {
   const v = $('#view'), id = ++showing;
   if (S.view === 'till') return drawTill();
@@ -148,21 +64,26 @@ async function show() {
 }
 /* ---------- Before signing in: the home page and two doors ---------- */
 const DOORS = {
-  owner: { title: 'Owner sign-in', line: 'Your shop, from anywhere.', other: 'team', swap: 'I work here', forgot: 'Forgotten your password? Whoever runs your server can reset it.' },
-  team: { title: 'Employee sign-in', line: 'Your shift, your hours, your pay.', other: 'owner', swap: 'I own the shop', forgot: 'Forgotten your password? Ask the owner to set a new one.' },
+  owner: { title: 'Owner sign-in', line: 'Your shop, from anywhere.', other: 'team', swap: 'I work here' },
+  team: { title: 'Employee sign-in', line: 'Your shift, your hours, your pay.', other: 'owner', swap: 'I own the shop' },
 };
 const DEMO = [['Merlot 75cl', 'Merlot', 899, 9], ['Pale ale 500ml', 'Pale ale', 250, 12], ['Bag of ice 2kg', 'Ice', 250, 3], ['Salted crisps 150g', 'Crisps', 225, 4]].map(([name, short, price, full]) => ({ name, short, price, stock: full, full }));
 /** Greeting for the time at the shop. */
 const greeting = () => { const h = shopHour(); return `Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}, ${esc(S.me.user.name.split(' ')[0])}`; };
 const shopHour = () => Number(new Date().toLocaleTimeString('en-GB', { timeZone: S.me.shop.timezone, hour: '2-digit', hour12: false }).slice(0, 2)) % 24;
 let demoTimer, clockTimer, demoSold = 0;
+/** The picture for a product. */
 const picOf = p => (p ? goodsArt(p.category, p.name, p.id) : bit('basket'));
 const card = (name, price, left, l, low, badge, extra = '', attrs = '', pic = '') => `<button class="item" ${attrs} style="--l:${l.toFixed(3)}">${pic}<span>${esc(name)}${extra}</span><span class="foot"><b>${gbp(price)}</b><span class="${low ? 'low' : ''}">${left > 0 ? `${left} left` : 'None left'}</span></span>${badge ? `<span class="in" aria-label="${badge} in basket">${badge}</span>` : ''}<i class="level ${low ? 'low' : ''}"></i></button>`;
+/** Show the right page to somebody who is not signed in. */
 function drawLogin() {
   clearInterval(demoTimer); clearInterval(clockTimer);
-  const door = DOORS[location.hash.slice(1)];
+  const at = location.hash.slice(1), door = DOORS[at];
+  if (at.startsWith('set=')) return linkPage(at.slice(4), drawLogin);
+  if (at === 'privacy') return void noticePage().catch(e => toast(e.message));
   if (door) drawDoor(location.hash.slice(1), door); else drawFront();
 }
+/** The home page, with a shop you can try. */
 function drawFront() {
   const ticks = l => `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>`, low = p => p.stock <= Math.ceil(p.full * .25);
   DEMO.forEach(p => { p.stock = p.full; }); demoSold = 0;
@@ -174,7 +95,9 @@ function drawFront() {
       <a class="door" href="#owner"><div class="pic">${ownerArt()}</div><h3>Owner</h3><p>See and run everything, from anywhere.</p>${ticks(['Live sales, profit and VAT', 'Staff, permissions, hours and pay', 'Reports, records and equipment'])}<span>Owner sign-in</span></a>
       <a class="door" href="#team"><div class="pic">${counterArt()}</div><h3>Employee</h3><p>Only what you need for your shift.</p>${ticks(['Till, deliveries and stock counts', 'Clock in, clock out and check your hours', 'Download your payslips'])}<span>Employee sign-in</span></a></section>
     <section class="calm"><h2>When something goes wrong, keep selling</h2><dl>${[['scan', 'It will not scan', 'Pick a category, type the price, tap a reason. Match it to a product later.'], ['offline', 'The internet drops', 'Sales stay safely on the till and send themselves when it is back.'], ['drawer', 'The drawer will not open', 'The till says so straight away, while the customer is still there.']].map(([k, t, d]) => `<div>${trouble(k)}<dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl></section>
-    <section class="lead last"><div><h2>Open up with Stokzo</h2><p>Choose how you are signing in.</p><div class="notes"><a class="btn" href="#owner">I own the shop</a><a class="btn clear" href="#team">I work here</a></div></div>${teamArt()}</section></div>`;
+    <section class="lead last"><div><h2>Open up with Stokzo</h2><p>Choose how you are signing in.</p><div class="notes"><a class="btn" href="#owner">I own the shop</a><a class="btn clear" href="#team">I work here</a></div></div>${teamArt()}</section><footer><span>${NAME}</span><a href="#privacy">Privacy notice</a></footer></div>`;
+  // Only shown on servers where anybody may start a new shop.
+  api('/public').then(p => { if (p.signup && $('.hero .notes')) { $('.hero .notes').insertAdjacentHTML('beforeend', '<button class="btn" id="signup">Start a new shop</button>'); $('#signup').onclick = signUp; } }).catch(() => {});
   const shop = $('.demo .street');
   const paint = i => { const p = DEMO[i], t = shop.querySelector(`[data-left="${i}"]`); [...shop.querySelectorAll(`[data-unit="${i}"]`)].forEach((u, k) => u.classList.toggle('gone', k >= p.stock)); t.textContent = p.stock ? `${p.stock} left` : 'Reorder'; t.classList.toggle('low', low(p)); };
   const sell = i => {
@@ -187,11 +110,15 @@ function drawFront() {
   shop.onclick = pick; shop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') pick(e); };
   let turn = 0; demoTimer = setInterval(() => { if (!document.hidden && !calm.matches) sell([0, 1, 3, 1, 2, 0, 1][turn++ % 7]); }, 1900);
 }
+/** Start a new business, on servers that allow it. */
+const signUp = () => ask({ title: 'Start a new shop', pic: 'basket', ok: 'Email me a link', body: `${field('Shop name', 'shop', '', 'required maxlength="80"')}${field('Your name', 'name', '', 'autocomplete="name" required maxlength="80"')}${field('Your email', 'email', '', 'type="email" autocomplete="email" required')}${check('I have read the <a href="#privacy" target="_blank">privacy notice</a>', 'agree', false)}`, save: async f => { await api('/signup', { ...f, agree: !!f.agree }); toast('Check your email to choose a password'); } });
+/** The sign-in page for owners or employees. */
 function drawDoor(who, d) {
   $('#app').innerHTML = `<div class="login ${who}"><aside><a class="logo" href="#" aria-label="Stokzo home">${NAME}</a><div class="view">${who === 'team' ? counterArt() : ownerArt()}<p>${d.line}</p>${who === 'team' ? '<div class="clock"><b></b><span></span></div>' : ''}</div></aside>
-    <main><form id="login"><h1>${d.title}</h1>${field('Email', 'email', '', 'type="email" autocomplete="username" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<div class="err" role="alert"></div><button class="go">Sign in</button><p>${d.forgot}</p><a href="#${d.other}">${d.swap}</a></form></main></div>`;
+    <main><form id="login"><h1>${d.title}</h1>${field('Email', 'email', '', 'type="email" autocomplete="username" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<div class="err" role="alert"></div><button class="go">Sign in</button><div class="ways"><button type="button" class="plain" id="forgot">Forgotten your password?</button><a href="#${d.other}">${d.swap}</a><a href="#privacy">Privacy</a></div></form></main></div>`;
   if (who === 'team') { const tick = () => { const c = $('.clock'); if (!c) return clearInterval(clockTimer); const n = new Date(); c.children[0].textContent = n.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); c.children[1].textContent = n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); const m = n.getMinutes() * 6; $('[data-hand=m]')?.setAttribute('transform', `rotate(${m})`); $('[data-hand=h]')?.setAttribute('transform', `rotate(${(n.getHours() % 12) * 30 + m / 12})`); }; tick(); clockTimer = setInterval(tick, 5000); }
   const form = $('#login');
+  $('#forgot').onclick = () => ask({ title: 'Reset your password', pic: 'phone', ok: 'Email me a link', body: `<p>If that address has an account, a link arrives in a minute or two. It works once.</p>${field('Your email', 'email', form.elements.email.value, 'type="email" autocomplete="username" required')}`, save: async f => { await api('/reset', f); toast('If there is an account, the email is on its way'); } }).catch(x => toast(x.message));
   form.onsubmit = async e => {
     e.preventDefault(); const b = form.querySelector('.go'); b.disabled = true;
     try {
@@ -200,19 +127,27 @@ function drawDoor(who, d) {
         if (!form.elements.code) form.querySelector('.err').insertAdjacentHTML('beforebegin', field('Code from your authenticator app, or a recovery code', 'code', '', 'autocomplete="one-time-code" required'));
         form.elements.code.focus(); return;
       }
-      await load(); S.view = firstView(); clearInterval(clockTimer); draw(); listen(); sync();
+      await load(); S.view = firstView(); clearInterval(clockTimer); draw(); listen(); sync(); if (S.me.user.needsTwoStep) A.twoStep({}).catch(() => {});
     } catch (x) { form.querySelector('.err').textContent = x.message; } finally { b.disabled = false; }
   };
 }
 addEventListener('hashchange', () => { if (!S.me) { drawLogin(); scrollTo(0, 0); } });
 
 /* ---------- Till ---------- */
-const priced = l => (l.manual ? l.price * l.qty : lineTotal(byId(l.productId)?.price ?? l.price, l.qty, byId(l.productId)?.offerQty, byId(l.productId)?.offerPrice));
-const total = () => S.basket.reduce((t, l) => t + priced(l), 0);
+/** Price the whole basket, with every offer, exactly as the server will. */
+const priceBasket = () => { const out = priceLines(S.basket.map(l => { const p = !l.manual && byId(l.productId); return { productId: l.manual ? null : l.productId, qty: l.qty, price: p?.price ?? l.price, offerQty: p?.offerQty, offerPrice: p?.offerPrice }; }), S.me.deals ?? []); S.basket.forEach((l, i) => { l.total = out[i].total; l.deal = out[i].deal; }); return out; };
+/** What one line comes to. */
+const priced = l => l.total ?? (priceBasket(), l.total);
+/** What the basket comes to. */
+const total = () => priceBasket().reduce((t, l) => t + l.total, 0);
 const ruleOf = l => cat(l.manual ? l.categoryId : byId(l.productId)?.categoryId)?.rule ?? 'none';
 const saveBasket = () => store.set('basket', S.basket);
-function basketChanged() { S.saleId = null; S.approver = null; saveBasket(); drawTill(); }
+/** Something in the basket changed, so any earlier check or approval no longer counts. */
+function basketChanged() { S.saleId = null; S.approver = null; saveBasket(); drawTill(); tellCustomer(); }
+/** Show the basket on the customer's screen, if one is open. */
+const tellCustomer = more => showCustomer({ shop: S.me?.shop.name, looksOver: S.me?.rules.looksOver, total: total(), lines: S.basket.map(l => ({ name: l.name, qty: l.qty, total: l.total, deal: l.deal })), ...more });
 
+/** Put a product in the basket. */
 function add(p, qty = 1) {
   if (!canChange()) return;
   if (!S.basket.length) S.age = null; // every customer gets their own age check
@@ -220,6 +155,7 @@ function add(p, qty = 1) {
   if (l) l.qty += qty; else S.basket.push({ productId: p.id, name: p.name, price: p.price, qty });
   S.find = ''; basketChanged();
 }
+/** The basket is locked while a card payment is running. */
 function canChange() { if (S.attempt || S.busy) { toast('Finish the card payment first'); return false; } return true; }
 function scan(raw) {
   if (SC.prefix && raw.startsWith(SC.prefix)) raw = raw.slice(SC.prefix.length);
@@ -231,10 +167,13 @@ function scan(raw) {
   if (!/^\d{8,}$/.test(code) && hits.length) return;
   manual({ barcode: /^\d{8,14}$/.test(code) ? code : '', name: /^\d+$/.test(code) ? '' : raw, misread: /^\d{8,14}$/.test(code) && !validBarcode(code) });
 }
+/** Products whose name or barcode matches. */
 const search = q => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return S.products.filter(p => w.every(x => p.name.toLowerCase().includes(x) || p.codes.some(c => c.includes(x)))); };
 
+/** How many of a product are in the basket. */
 const inBasket = id => S.basket.reduce((t, l) => t + (l.productId === id ? l.qty : 0), 0);
 let shown = {}; // the level each line is drawn at, so changes can move
+/** The product buttons on the till. */
 function shelfHtml() {
   const list = S.find ? search(S.find) : S.tap ? S.products.filter(p => p.categoryId === S.tap) : S.products.filter(p => p.quick);
   return list.slice(0, 40).map(p => {
@@ -253,20 +192,22 @@ function pour() {
 /** Roll a figure to its new value. The final number is always exact. */
 function count(el, from, to) {
   if (!el || from === to || calm.matches) return;
-  const t0 = performance.now(), step = t => { if (!el.isConnected) return; const k = Math.min(1, (t - t0) / 260); el.textContent = gbp(Math.round(from + (to - from) * k)); if (k < 1) requestAnimationFrame(step); };
+  const t0 = performance.now(), step = t => { if (!el.isConnected) return; const k = Math.max(0, Math.min(1, (t - t0) / 260)); el.textContent = gbp(Math.round(from + (to - from) * k)); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+/** Tell the person at the till that it worked, and any change to give. */
 function sold(head, note) {
   $('#sold')?.remove(); const b = document.createElement('button'); b.id = 'sold'; b.setAttribute('aria-live', 'assertive');
   b.innerHTML = `${bit('sold')}<div><span>${esc(note)}</span><b>${esc(head)}</b></div>`; b.onclick = () => b.remove(); document.body.append(b); setTimeout(() => b.remove(), 4200);
 }
 let payWatch;
+/** Draw the till. */
 function drawTill() {
-  if (S.view !== 'till' || !$('#view')) return;
+  if (S.view !== 'till' || !$('#view')) return; priceBasket();
   const n = S.basket.reduce((t, l) => t + l.qty, 0);
   $('#view').innerHTML = `<div class="till"><section aria-label="Products"><div class="scan"><input id="scan" value="${esc(S.find)}" aria-label="Scan a barcode or type a name" placeholder="Scan, or type a name or number" autocomplete="off" enterkeyhint="done">${'BarcodeDetector' in window ? btn('camera', 'Use camera') : ''}${btn('manual', 'Won’t scan')}</div><div class="taps" role="group" aria-label="Categories"><button data-act="tap" data-id="0" aria-pressed="${!S.tap}">Quick</button>${S.me.categories.filter(c => S.products.some(p => p.categoryId === c.id)).map(c => `<button data-act="tap" data-id="${c.id}" aria-pressed="${S.tap === c.id}">${esc(c.name)}</button>`).join('')}</div><div class="shelf">${shelfHtml()}</div></section>
   <section class="basket" aria-label="Basket"><h2>Basket ${n ? btn('clear', 'Clear', {}, 'plain') : ''}</h2>
-  ${S.basket.length ? `<ul class="lines">${S.basket.map((l, i) => `<li class="${i === S.basket.length - 1 && S.basket.length > S.drawn ? 'new' : ''}">${l.manual ? goodsArt(cat(l.categoryId)?.name, l.name, l.categoryId) : picOf(byId(l.productId))}<div>${esc(l.name)}<small>${l.manual ? esc(REASONS[l.reason]) : gbp(byId(l.productId)?.price ?? l.price) + ' each'}</small></div><div class="qty"><button data-act="less" data-i="${i}" aria-label="One less ${esc(l.name)}">−</button><span>${l.qty}</span><button data-act="more" data-i="${i}" aria-label="One more ${esc(l.name)}">+</button></div><div class="num">${gbp(priced(l))}</div></li>`).join('')}</ul>` : `<div class="empty">${bit('basket')}<p>Scan an item to start a sale.</p></div>`}
+  ${S.basket.length ? `<ul class="lines">${S.basket.map((l, i) => `<li class="${i === S.basket.length - 1 && S.basket.length > S.drawn ? 'new' : ''}">${l.manual ? goodsArt(cat(l.categoryId)?.name, l.name, l.categoryId) : picOf(byId(l.productId))}<div>${esc(l.name)}<small>${l.deal ? `<b class="deal">${esc(l.deal)}</b>` : l.manual ? esc(S.me.rules.reasons[l.reason]) : gbp(byId(l.productId)?.price ?? l.price) + ' each'}</small></div><div class="qty"><button data-act="less" data-i="${i}" aria-label="One less ${esc(l.name)}">−</button><span>${l.qty}</span><button data-act="more" data-i="${i}" aria-label="One more ${esc(l.name)}">+</button></div><div class="num">${gbp(priced(l))}</div></li>`).join('')}</ul>` : `<div class="empty">${bit('basket')}<p>Scan an item to start a sale.</p></div>`}
   <div class="checkout"><div class="total"><span>${n} item${n === 1 ? '' : 's'}</span><b>${gbp(total())}</b></div>
   <div class="pay"><button class="go" data-act="pay" data-how="cash" ${n ? '' : 'disabled'}>Cash</button><button class="go" data-act="pay" data-how="card" ${n ? '' : 'disabled'}>Card</button></div></div>
   <div class="more">${n ? btn('park', 'Park sale', {}, 'plain') : ''}${S.parked.length ? btn('unpark', `Parked (${S.parked.length})`, {}, 'plain') : ''}${btn('refuse', 'Refuse sale', {}, 'plain')}${can('drawer') ? btn('drawer', 'Open drawer', {}, 'plain') : ''}${btn('recent', 'Recent sales', {}, 'plain')}${S.me.shift ? btn('endShift', 'End shift', {}, 'plain') : btn('startShift', 'Start shift', {}, 'plain')}</div></section></div>${n ? `<button class="jump" data-act="jump"><span>${n} item${n === 1 ? '' : 's'} in basket</span><b>${gbp(total())}</b></button>` : ''}`;
@@ -299,7 +240,7 @@ const manual = async ({ barcode = '', name = '', misread } = {}) => {
   await ask({ title: 'Sell without a scan', ok: 'Add to basket',
     body: `${barcode ? `<p>${misread ? `The number ${esc(barcode)} looks misread. Check it, or carry on below.` : `${esc(barcode)} is not on the system yet. The owner can match it later.`}</p>` : ''}
       ${choices('What is it?', 'categoryId', S.me.categories.map(c => [c.id, c.name]))}${money('Price each', 'price', null, 'required')}
-      ${choices('Why can’t it scan?', 'reason', Object.entries(REASONS))}<div class="row">${field('Name (optional)', 'name', name, 'maxlength="80"')}${field('Number under barcode (optional)', 'barcode', barcode, 'inputmode="numeric" maxlength="14"')}</div>${field('Note (needed for Other)', 'note', '', 'maxlength="200"')}`,
+      ${choices('Why can’t it scan?', 'reason', Object.entries(S.me.rules.reasons))}<div class="row">${field('Name (optional)', 'name', name, 'maxlength="80"')}${field('Number under barcode (optional)', 'barcode', barcode, 'inputmode="numeric" maxlength="14"')}</div>${field('Note (needed for Other)', 'note', '', 'maxlength="200"')}`,
     ready: f => { if (barcode) f.querySelector('[value=not_found]').checked = true; },
     save: async d => {
       const price = pence(d.price, 'Price'); if (!price) throw new Error('Enter a price');
@@ -312,28 +253,32 @@ const manual = async ({ barcode = '', name = '', misread } = {}) => {
     } });
 };
 
+/** Ask for an age check when the basket needs one. */
 async function ageCheck() {
-  const rules = [...new Set(S.basket.map(ruleOf))].filter(r => r !== 'none');
+  const R = S.me.rules.age, rules = [...new Set(S.basket.map(ruleOf))].filter(r => R[r]?.minimum), over = S.me.rules.looksOver;
   // An ID that was fine for beer may not be fine for tobacco added afterwards.
-  if (S.age?.method === 'id' && !rules.every(x => oldEnough(x, S.age.dob, today()))) S.age = null;
+  if (S.age?.method === 'id' && !rules.every(x => oldEnough(R[x], S.age.dob, today()))) S.age = null;
   if (!rules.length || S.age) return true;
-  if (rules.includes('alcohol') && !withinHours(S.me.shop.alcoholFrom, S.me.shop.alcoholTo, new Date().toLocaleTimeString('en-GB', { timeZone: S.me.shop.timezone, hour: '2-digit', minute: '2-digit' }))) { toast(`Alcohol can only be sold from ${S.me.shop.alcoholFrom} to ${S.me.shop.alcoholTo}`); return false; }
-  const tobacco = rules.includes('tobacco') && today() >= '2027-01-01';
+  if (rules.some(x => R[x].hours) && !withinHours(S.me.shop.alcoholFrom, S.me.shop.alcoholTo, new Date().toLocaleTimeString('en-GB', { timeZone: S.me.shop.timezone, hour: '2-digit', minute: '2-digit' }))) { toast(`Alcohol can only be sold from ${S.me.shop.alcoholFrom} to ${S.me.shop.alcoholTo}`); return false; }
+  const born = rules.map(x => R[x]).find(x => x.neverBornFrom && today() >= x.neverFrom)?.neverBornFrom;
   const r = await ask({ title: 'The till needs an age check', ok: 'Check date of birth', cancel: 'Back',
-    body: `<p>${tobacco ? 'Tobacco cannot be sold to anyone born on or after 1 January 2009. ' : ''}If they look under 25, ask for ID.</p><div class="stack"><button type="button" data-pick="looks25">Clearly 25 or over</button><button type="button" class="stop" data-pick="refuse">No ID, refuse sale</button></div>${field('Date of birth on their ID', 'dob', '', 'type="date" required')}<p class="muted">The date is checked, then forgotten.</p>`,
-    save: async d => { if (!rules.every(x => oldEnough(x, d.dob, today()))) throw new Error('Not old enough. Refuse the sale.'); return { method: 'id', dob: d.dob }; } });
+    body: `<p>${born ? `Something here cannot be sold to anyone born on or after ${new Date(born).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. ` : ''}If they look under ${over}, ask for ID.</p><div class="stack"><button type="button" data-pick="looks25">Clearly ${over} or over</button><button type="button" class="stop" data-pick="refuse">No ID, refuse sale</button></div>${field('Date of birth on their ID', 'dob', '', 'type="date" required')}<p class="muted">The date is checked, then forgotten.</p>`,
+    save: async d => { if (!rules.every(x => oldEnough(R[x], d.dob, today()))) throw new Error('Not old enough. Refuse the sale.'); return { method: 'id', dob: d.dob }; } });
   if (!r) return false;
   if (r === 'refuse') { await refuse(); return false; }
   S.age = r === 'looks25' ? { method: 'looks25' } : r; return true;
 }
+/** Record a refused sale. */
 const refuse = async () => {
   const kinds = [...new Set(S.basket.map(l => cat(l.manual ? l.categoryId : byId(l.productId)?.categoryId)?.name))].join(', ');
   await ask({ title: 'Refuse sale', ok: 'Record refusal', body: `${choices('Why?', 'why', [['No ID', 'No ID'], ['Under age', 'Under age'], ['Fake ID', 'Fake ID'], ['Buying for someone under age', 'Buying for someone under age'], ['Drunk', 'Drunk'], ['Abusive', 'Abusive']])}${field('Note (optional)', 'note', '', 'maxlength="300"')}`,
     save: async d => { await api('/log', { kind: 'refusal', detail: d.why + (kinds ? `: ${kinds}` : ''), note: d.note }); if (!S.attempt) { S.basket = []; S.age = null; basketChanged(); } toast('Refusal recorded'); } });
 };
 
-const saleLines = () => S.basket.map(l => (l.manual ? { manual: true, categoryId: l.categoryId, price: l.price, qty: l.qty, reason: l.reason, name: l.name, note: l.note, barcode: l.barcode } : { productId: l.productId, qty: l.qty, lineTotal: priced(l) }));
+/** The basket as the server wants it. */
+const saleLines = () => (priceBasket(), S.basket).map(l => (l.manual ? { manual: true, categoryId: l.categoryId, price: l.price, qty: l.qty, reason: l.reason, name: l.name, note: l.note, barcode: l.barcode } : { productId: l.productId, qty: l.qty, lineTotal: priced(l) }));
 
+/** Take payment, checking everything first. */
 async function pay(how) {
   if (S.busy || !S.basket.length) return;
   S.busy = true;
@@ -358,6 +303,7 @@ async function pay(how) {
     await finish({ id: S.saleId, lines: saleLines(), age: S.age, payments }, payments);
   } catch (e) { toast(e.message); } finally { S.busy = false; }
 }
+/** Ask for the cash given. */
 const takeCash = due => ask({ title: 'Cash', ok: 'Take cash',
   body: `<div class="big">${gbp(due)}</div>${money('Cash given', 'given', due, 'required')}<div class="notes">${[...new Set([due, Math.ceil(due / 500) * 500, Math.ceil(due / 1000) * 1000, Math.ceil(due / 2000) * 2000, 5000])].filter(n => n >= due).slice(0, 5).map(n => `<button type="button" data-note="${n}">${gbp(n)}</button>`).join('')}</div><p id="change" aria-live="polite">No change to give</p>`,
   ready: f => {
@@ -366,6 +312,7 @@ const takeCash = due => ask({ title: 'Cash', ok: 'Take cash',
   },
   save: async d => { const g = pence(d.given, 'Cash given'); if (!g && due) throw new Error('Enter the cash given'); return [{ method: 'cash', amount: Math.min(g, due), tendered: g }]; } });
 
+/** Take a card payment, and never guess when the result is unclear. */
 async function takeCard(amount) {
   const separate = async why => (await ask({ title: 'Separate card machine', ok: 'Machine says approved', cancel: 'Not approved', body: `<p>${why}Enter this amount on the card machine:</p><div class="big">${gbp(amount)}</div>` })) && { method: 'card_unlinked', amount };
   if (!S.me.shop.linkedCard) return separate('');
@@ -382,6 +329,7 @@ async function takeCard(amount) {
   if (status === 'declined') { S.attempt = null; toast(message ?? 'Card not approved. Try another card or take cash.'); return null; }
   return { method: 'card', amount, attemptId: S.attempt.id };
 }
+/** Record the sale, or keep it safe on this till. */
 async function finish(sale, payments) {
   let done = null, change = payments.reduce((t, p) => t + (p.method === 'cash' ? p.tendered - p.amount : 0), 0), offline = !S.online;
   if (S.online) {
@@ -399,6 +347,7 @@ async function finish(sale, payments) {
   S.basket = []; S.age = S.attempt = S.saleId = S.approver = null; saveBasket(); drawTill(); netBar();
   const cash = payments.some(p => p.method === 'cash');
   const how = offline ? ` Saved on this till.${cash ? ' Open the drawer with its key.' : ''}` : done && !done.printer && cash ? ' Open the drawer by hand.' : '';
+  tellCustomer({ thanks: true, change });
   if (change) sold(gbp(change), `Sold. Give this change.${how}`); else sold('Sold', how.trim() || (cash ? 'Exact cash' : 'Paid by card'));
   watchPrint(done?.printJob, cash);
 }
@@ -413,6 +362,7 @@ async function watchPrint(job, cash) {
   }
 }
 let syncing = false;
+/** Send sales made while offline. */
 async function sync() {
   if (syncing || !S.me) return; syncing = true;
   try {
@@ -423,10 +373,8 @@ async function sync() {
     }
   } finally { syncing = false; netBar(); }
 }
-const askApprover = async why => {
-  const people = S.me.team.filter(t => t.role !== 'staff');
-  return ask({ title: 'Manager approval', ok: 'Approve', body: `<p>${esc(why)}</p>${select('Who is approving?', 'userId', people.map(p => [p.id, p.name]))}${field('Their PIN', 'pin', '', 'type="password" inputmode="numeric" autocomplete="off" required')}`, save: async d => ({ userId: Number(d.userId), pin: d.pin }) });
-};
+/** Ask a manager to approve with their PIN. */
+const askApprover = why => ask({ title: 'Manager approval', ok: 'Approve', body: `<p>${esc(why)}</p>${approverBoxes('Who is approving?')}`, save: async d => ({ userId: Number(d.userId), pin: d.pin }) });
 const startShift = () => ask({ title: 'Start shift', ok: 'Start shift', body: `<p>Count the cash in the drawer before you start.</p>${money('Cash in the drawer', 'float', null, 'required')}`,
   save: async d => { const float = pence(d.float), r = await api('/shift/open', { float }); S.me.shift = { id: r.id }; store.set('cache', { me: S.me, products: S.products }); drawTill(); } });
 
@@ -439,6 +387,7 @@ function hourChart(hours, max, now) {
 }
 const HINT = { stock: 'empty', reports: 'chart', setup: 'scanner', fix: 'scanner', team: 'people', log: 'shield' };
 const SCREENS = {
+  /** The employee's start page. */
   async home() {
     await refreshProducts();
     const u = S.me.user, full = u.auth === 'password', [hours, slips] = await Promise.all([api('/my/hours'), full ? api('/my/payslips') : []]);
@@ -453,15 +402,17 @@ const SCREENS = {
       <section class="panel"><h2>Running low</h2>${table(['Product', '#Left'], low.map(p => [named(p), `<i class="tube low" style="--f:${Math.round(level(p) * 100)}%"></i>${p.stock}`]), 'Nothing is running low.', 'done')}</section>
       <section class="panel"><h2>Latest payslip</h2>${!full ? nothing('Sign in with your password to see your pay.', 'slip') : slips[0] ? `<div class="big">${gbp(slips[0].net)}</div><p>Paid ${slips[0].pay_date}</p><a href="/api/payslips/${slips[0].id}.pdf" download>Download payslip</a>` : nothing('Your payslips will appear here.', 'slip')}</section></div>`;
   },
+  /** Stock, and what to order. */
   async stock() {
     await refreshProducts(); const manager = rank(S.me.user) > 1;
     const [order, exp] = await Promise.all([manager ? api('/stock/order') : {}, api('/stock/expiring')]);
     const low = S.products.filter(p => p.low).length;
-    return `${top('Stock', `${many(S.products.length, 'product')}. ${low ? `${low} running low` : 'Nothing is running low'}${exp.length ? `, and ${many(exp.length, 'batch', 'batches')} to sell or clear soon` : ''}.`, 'stock', `${can('deliver') ? btn('receive', 'Book in delivery', {}, 'go') : ''}${can('adjust') ? btn('adjust', 'Count or write off') : ''}${btn('empty', 'Shelf is empty')}${manager ? btn('product', 'Add product') + btn('supplier', 'Add supplier') : ''}`)}
-      ${manager ? `<section class="panel"><h2>What to order now</h2>${Object.entries(order).map(([s, items]) => `<h3>${esc(s)}</h3>${table(['Product', '#Left', '#Sold a day', '#Order', '#Cost'], items.map(i => [namedBy(i.name), i.stock, i.perDay, i.suggest ? `<b>${i.suggest}</b> (${i.cases} case${i.cases === 1 ? '' : 's'} of ${i.caseSize})` : 'None', gbp(i.cost)]))}`).join('') || nothing('Nothing is running low. The shelves look good.', 'done')}${Object.keys(order).length ? btn('copyOrder', 'Copy order list') : ''}</section>` : ''}
-      ${exp.length ? `<section class="panel"><h2>Expiring within 14 days</h2>${table(['Product', 'Date', '#Booked in', ''], exp.map(e => [namedBy(e.name), e.expires_on, e.qty, btn('clearBatch', 'Dealt with', { id: e.id })]))}</section>` : ''}
+    return `${top('Stock', `${many(S.products.length, 'product')}. ${low ? `${low} running low` : 'Nothing is running low'}${exp.length ? `, and ${many(exp.length, 'batch', 'batches')} to sell or clear soon` : ''}.`, 'stock', `${can('deliver') ? btn('receive', 'Book in delivery', {}, 'go') : ''}${can('adjust') ? btn('adjust', 'Count or write off') : ''}${btn('empty', 'Shelf is empty')}${manager ? btn('product', 'Add product') + btn('importFile', 'Import price file') + btn('supplier', 'Add supplier') : ''}`)}
+      ${manager ? `<section class="panel"><h2>What to order now</h2>${Object.entries(order).map(([s, items]) => `<h3>${esc(s)}</h3>${table(['Product', '#Left', '#Sold a day', '#Order', '#Cost'], items.map(i => [namedBy(i.name), i.stock, i.perDay, i.suggest ? `<b>${i.suggest}</b> (${i.cases} case${i.cases === 1 ? '' : 's'} of ${i.caseSize})` : 'None', gbp(i.cost)]))}`).join('') || nothing('Nothing is running low. The shelves look good.', 'done')}${Object.keys(order).length ? `${btn('orderAuto', 'Make these orders', {}, 'go')} ${btn('copyOrder', 'Copy list')} ${btn('orderFile', 'Download list')}` : ''}</section>` : ''}
+      ${exp.length ? `<section class="panel"><h2>Expiring soon</h2>${table(['Product', 'Date', '#Booked in', ''], exp.map(e => [namedBy(e.name), e.expires_on, e.qty, btn('clearBatch', 'Dealt with', { id: e.id })]))}</section>` : ''}
       <section class="panel"><h2>All products</h2>${table(['Product', 'Category', '#Price', ...(manager ? ['#Cost'] : []), '#In stock', '#Reorder at'], S.products.map(p => [manager ? `<span class="named">${picOf(p)}${btn('product', esc(p.name), { id: p.id }, 'plain')}</span>` : named(p), esc(p.category), gbp(p.price), ...(manager ? [COST(p)] : []), `${p.low ? '<span class="tag">Low</span> ' : ''}<i class="tube ${p.low ? 'low' : ''}" style="--f:${Math.round(level(p) * 100)}%"></i>${p.stock}`, p.reorderAt]), 'No products yet. Add the first one.', 'empty')}</section>`;
   },
+  /** The owner's live view of today. */
   async dashboard() {
     const d = await api('/dashboard'), max = Math.max(1, ...d.hours.map(h => h.sales)), diff = d.lastWeek ? Math.round(((d.sales - d.lastWeek) / d.lastWeek) * 100) : null;
     const from = Math.min(8, ...d.hours.map(h => h.hour)), to = Math.max(22, ...d.hours.map(h => h.hour)), low = Object.values(d.order).flat();
@@ -479,6 +430,7 @@ const SCREENS = {
       <section class="panel"><h2>Working now</h2>${table(['Name', 'Since'], d.working.map(w => [esc(w.name), when(w.since)]), 'Nobody is clocked in.', 'hours')}</section>
       <section class="panel"><h2>Cash that should be in drawers</h2>${table(['Shift', '#Expected'], d.drawers.map(s => [`${esc(s.name)}, since ${when(s.openedAt)}`, gbp(s.expected)]), 'No shift is open.', 'cash')}</section></div>`;
   },
+  /** Sales by any grouping. */
   async reports() {
     const q = (S.report ??= { from: daysAgo(27), to: today(), group: 'day' }), r = await api('/reports?' + new URLSearchParams(q)), t = r.totals, pay = q.group === 'payment';
     const opts = [['day', 'By day'], ['week', 'By week'], ['month', 'By month'], ['year', 'By year'], ['hour', 'By hour of day'], ['category', 'By category'], ['product', 'By product'], ['staff', 'By person'], ['payment', 'By payment type']];
@@ -490,22 +442,25 @@ const SCREENS = {
       <section class="panel"><div class="bar"><h2>${opts.find(o => o[0] === q.group)[1]}</h2><a href="/api/reports?${esc(new URLSearchParams({ ...q, format: 'csv' }))}" download>Download spreadsheet (CSV)</a></div>
       ${pay ? table(['Paid by', '#Payments', '#Taken'], r.rows.map(x => [esc(x.label), x.count, gbp(x.sales)]), 'No sales in these dates.', 'chart') : table(['', '#Items', '#Revenue', '#VAT', '#Gross profit'], r.rows.map(x => [q.group === 'product' ? namedBy(x.label) : label(x.label), x.items, gbp(x.sales), gbp(x.vat), gbp(x.profit)]), 'No sales in these dates.', 'chart')}</section>`;
   },
+  /** Manual sales waiting to be matched. */
   async fix() {
     const list = (S.data = await api('/manual'));
-    return `${top('Manual sales to match', list.length ? `${many(list.length, 'sale')} to match. Each match corrects your stock and profit, and teaches the till any new barcode.` : 'When something is sold without a scan, match it to its product here.', 'match')}<section class="panel">${table(['When', 'Sold as', '#Price', 'Why', ''], list.map(l => [when(l.created_at) + `<br><span class="muted">${esc(l.seller)}</span>`, `${l.qty} x ${esc(l.name)}<br><span class="muted">${esc(l.category)}${l.barcode ? ', ' + esc(l.barcode) : ''}</span>`, gbp(l.unit_price), esc(REASONS[l.manual_reason]) + (l.note ? `: ${esc(l.note)}` : ''), btn('match', 'Match', { id: l.id }, 'go')]), 'All matched. Your stock figures are up to date.', 'done')}</section>`;
+    return `${top('Manual sales to match', list.length ? `${many(list.length, 'sale')} to match. Each match corrects your stock and profit, and teaches the till any new barcode.` : 'When something is sold without a scan, match it to its product here.', 'match')}<section class="panel">${table(['When', 'Sold as', '#Price', 'Why', ''], list.map(l => [when(l.created_at) + `<br><span class="muted">${esc(l.seller)}</span>`, `${l.qty} x ${esc(l.name)}<br><span class="muted">${esc(l.category)}${l.barcode ? ', ' + esc(l.barcode) : ''}</span>`, gbp(l.unit_price), esc(S.me.rules.reasons[l.manual_reason] ?? l.manual_reason) + (l.note ? `: ${esc(l.note)}` : ''), btn('match', 'Match', { id: l.id }, 'go')]), 'All matched. Your stock figures are up to date.', 'done')}</section>`;
   },
+  /** People, hours and payslips. */
   async team() {
     const [staff, hours, slips] = await Promise.all([api('/staff'), api('/hours'), api('/payslips')]); S.data = { staff, hours, slips };
     const people = staff.filter(u => u.active).length, check = hours.filter(h => h.endedAt && !h.approved).length, drafts = slips.filter(p => p.status === 'draft').length;
     return `${top('Team and pay', `${people === 1 ? '1 person' : `${people} people`} on the team. ${check ? `${many(check, 'shift')} to approve${drafts ? `, ${many(drafts, 'payslip')} to finish` : ''}.` : drafts ? `${many(drafts, 'payslip')} to finish.` : 'Hours and pay are up to date.'}`, 'team', `${btn('draft', 'Prepare payslip', {}, 'go')}${btn('person', 'Add person')}`)}
-      <section class="panel"><h2>People</h2>${table(['Name', 'Role', '#Pay', ''], staff.map(u => [btn('person', esc(u.name), { id: u.id }, 'plain') + (u.active ? '' : ' (left)'), u.role, u.payRate ? `${gbp(u.payRate)} ${u.payType === 'hourly' ? 'an hour' : 'a year'}` : 'Not set', u.belowMinimum ? '<span class="bad">Below minimum wage</span>' : '']))}</section>
+      <section class="panel"><h2>People</h2>${table(['Name', 'Role', '#Pay', ''], staff.map(u => [btn('person', esc(u.name), { id: u.id }, 'plain') + (u.erased ? ' (removed)' : u.active ? '' : ' (left)') + (u.waiting && u.active ? '<br><span class="tag">Invited</span>' : ''), u.visiting ? `${u.role}, visiting` : u.role, u.payRate ? `${gbp(u.payRate)} ${u.payType === 'hourly' ? 'an hour' : 'a year'}` : 'Not set', u.belowMinimum ? '<span class="bad">Below minimum wage</span>' : u.waiting && u.active ? btn('inviteAgain', 'Invite again', { id: u.id }) : !u.active && !u.erased ? btn('erase', 'Remove details', { id: u.id }, 'plain') : '']))}</section>
       <section class="panel"><h2>Hours to approve and pay</h2>${table(['Name', 'Started', 'Finished', '#Paid time', ''], hours.map(h => [esc(h.name) + (h.query ? `<br><span class="bad">Asked: ${esc(h.query)}</span>` : ''), when(h.startedAt), h.endedAt ? when(h.endedAt) : 'Working now', hm(h.minutes), h.endedAt ? btn('hours', h.approved ? 'Approved, edit' : 'Check and approve', { id: h.id }) : '']), 'No unpaid hours.', 'hours')}</section>
       <section class="panel"><h2>Payslips</h2>${table(['Name', 'Period', '#Net pay', 'Status', ''], slips.map(p => [esc(p.name) + (p.correction_of ? '<br><span class="muted">Correction</span>' : ''), `${p.period_from} to ${p.period_to}`, gbp(p.net), p.status === 'draft' ? '<span class="tag">Draft</span>' : p.wages_sent_at ? 'Wages sent' : 'Issued', `<div class="notes">${p.status === 'draft' ? btn('slip', 'Edit and issue', { id: p.id }, 'go') : `<a href="/api/payslips/${p.id}.pdf" download>Download</a>${p.wages_sent_at ? '' : btn('sent', 'Mark wages sent', { id: p.id })}${btn('correct', 'Correct', { id: p.id })}`}</div>`]), 'No payslips yet. Approve some hours, then prepare one.', 'slip')}</section>`;
   },
+  /** Equipment, connections, rules and safety. */
   async setup() {
     const [c, safe] = await Promise.all([api('/settings'), api('/safety')]); S.data = c;
     const P = { none: 'Not connected', network: `Network printer at ${esc(c.printer.address)}`, windows: `Windows printer "${esc(c.printer.name)}"`, cups: `Mac or Linux printer "${esc(c.printer.name)}"`, device: esc(c.printer.name) };
-    const C = { separate: 'Separate card machine', simulator: 'Practice only', stripe: `Stripe: ${esc(c.card.readerName)}${c.card.live ? '' : ' (test mode, no real money)'}` };
+    const plug = kind => { const i = c.integrations.find(x => x.kind === kind); return `<b>${esc(i.plugins.find(p => p.name === i.chosen).title)}${i.label ? `: ${esc(i.label)}` : ''}</b>${kind === 'payments' && !i.live && i.chosen !== 'separate' ? ' (practice, no real money)' : ''}`; }, testable = kind => { const i = c.integrations.find(x => x.kind === kind); return i.plugins.find(p => p.name === i.chosen).canTest; };
     const ready = safe.filter(x => x.ok).length;
     return `${top('Set up', ready === safe.length ? 'Every safety check is done. Your shop is ready.' : `${ready} of ${safe.length} safety checks done.`, 'setup').replace('</p>', `</p>${progress(ready, safe.length)}`)}
       <section class="panel pictured">${bit('scanner')}<h2>1. Scanner</h2><p>A scanner is a very fast keyboard. It reads the bars, types the number, then usually presses Enter. Plug it in, click the box and scan any product.</p>
@@ -514,17 +469,24 @@ const SCREENS = {
         <p><b>${P[c.printer.mode]}</b>. ${c.printer.mode === 'none' ? 'You can still sell. Staff open the drawer by hand.' : c.agent.online ? 'The print helper is running.' : `<span class="bad">The print helper is not running${c.agent.seenAt ? `. Last seen ${when(c.agent.seenAt)}` : ''}.</span>`}${c.lastJob?.status === 'failed' ? ` <span class="bad">The last print failed: ${esc(c.lastJob.error)}</span>` : ''}</p>
         <div class="notes">${btn('printer', 'Choose printer', {}, 'go')}${btn('agent', 'Get print helper token')}${btn('test', 'Print test page', { what: 'page' })}${btn('test', 'Open drawer, socket 1', { what: 'drawer0' })}${btn('test', 'Open drawer, socket 2', { what: 'drawer1' })}${btn('drawerSet', 'Drawer and receipt options')}</div></section>
       <section class="panel pictured">${bit('card')}<h2>3. Card machine</h2><p>The app sends the amount to the card machine, the customer taps, and the bank says yes or no. This app never sees the card number. With a separate machine from any company, staff type the amount in themselves.</p>
-        <p><b>${C[c.card.provider]}</b></p>${btn('cardSet', 'Choose card machine', {}, 'go')}</section>
-      <section class="panel pictured">${bit('count')}<h2>4. Shop rules</h2><p>${esc(c.shop.name)}. Alcohol sold ${c.shop.alcoholFrom} to ${c.shop.alcoholTo}. Orders last ${c.stock.coverDays} days. Stock email from ${c.stock.alertHour}:00.</p><div class="notes">${btn('shopSet', 'Shop details and hours')}${btn('stockSet', 'Ordering and emails')}${btn('category', 'Add category')}</div></section>
-      <section class="panel pictured">${bit('shield')}<h2>5. Safety check</h2><ul class="safe">${safe.map(x => `<li class="${x.ok ? '' : 'todo-safe'}"><b>${x.ok ? 'Done' : 'To do'}</b><span>${esc(x.text)}${x.ok ? '' : `. ${esc(x.fix)}.`}</span></li>`).join('')}</ul><div class="notes">${btn('twoStep', 'Two-step sign-in', {}, 'go')}${btn('everyoneOut', 'Sign everyone else out')}</div></section>`;
+        <p>${plug('payments')}</p>${btn('connect', 'Choose card machine', { kind: 'payments' }, 'go')}</section>
+      <section class="panel pictured">${bit('chart')}<h2>4. Other systems</h2><p>Look new barcodes up in a product database, tell another system about every sale, or give one a key to read this shop.</p><p>Product lookup: ${plug('catalogue')}<br>Events: ${plug('events')}</p>
+        <div class="notes">${btn('connect', 'Product lookup', { kind: 'catalogue' })}${btn('connect', 'Send events', { kind: 'events' })}${testable('events') ? btn('connectTest', 'Send a test event', { kind: 'events' }) : ''}${btn('keyNew', 'Make a key')}</div>${c.keys.length ? table(['Key', 'It may', 'Last used', ''], c.keys.map(k => [esc(k.name), k.scopes.split(' ').map(x => esc(S.me.rules.scopes[x])).join(', '), k.last_used_at ? when(k.last_used_at) : 'Never', btn('keyStop', 'Switch off', { id: k.id }, 'plain')])) : ''}</section>
+      <section class="panel pictured">${bit('count')}<h2>5. Shop rules</h2><p>${esc(c.shop.name)}. Alcohol sold ${c.shop.alcoholFrom} to ${c.shop.alcoholTo}. Orders last ${c.stock.coverDays} days. Stock email from ${c.stock.alertHour}:00.</p><div class="notes">${btn('shopSet', 'Shop details and hours')}${btn('stockSet', 'Ordering and emails')}${btn('category', 'Add category')}</div></section>
+      <section class="panel pictured">${bit('shield')}<h2>6. Safety check</h2><ul class="safe">${safe.map(x => `<li class="${x.ok ? '' : 'todo-safe'}"><b>${x.ok ? 'Done' : 'To do'}</b><span>${esc(x.text)}${x.ok ? '' : `. ${esc(x.fix)}.`}</span></li>`).join('')}</ul><div class="notes">${btn('twoStep', 'Two-step sign-in', {}, 'go')}${btn('securityLog', 'Sign-ins and blocked attempts')}${btn('everyoneOut', 'Sign everyone else out')}</div></section>`;
   },
+  /** Your own shifts, hours, holidays, pay and data. */
   async mine() {
-    const full = S.me.user.auth === 'password', [hours, slips] = await Promise.all([api('/my/hours'), full ? api('/my/payslips') : []]);
+    const full = S.me.user.auth === 'password', [hours, slips, shifts, leave] = await Promise.all([api('/my/hours'), full ? api('/my/payslips') : [], api('/my/shifts'), api('/my/leave')]);
     const week = hours.filter(x => x.minutes != null && Date.parse(x.startedAt) > Date.now() - 7 * 864e5).reduce((t, x) => t + x.minutes, 0);
-    return `${top('My work', week ? `You have worked ${hm(week)} in the last 7 days.` : 'Your hours and payslips, in one place.', 'mine', `${btn('clock', S.me.clockedIn ? 'Clock out' : 'Clock in', {}, 'go')}${full ? btn('password', 'Change password') + btn('twoStep', 'Two-step sign-in') : ''}`)}
+    return `${top('My work', week ? `You have worked ${hm(week)} in the last 7 days.` : 'Your hours and payslips, in one place.', 'mine', `${btn('clock', S.me.clockedIn ? 'Clock out' : 'Clock in', {}, 'go')}${full ? btn('password', 'Change password') + btn('pinChange', 'Change PIN') + btn('twoStep', 'Two-step sign-in') + btn('devices', 'My devices') : ''}`)}
       <section class="panel"><h2>My payslips</h2>${full ? table(['Pay date', 'Period', '#Net pay', ''], slips.map(p => [p.pay_date, `${p.period_from} to ${p.period_to}${p.correction_of ? ' (correction)' : ''}`, gbp(p.net), `<a href="/api/payslips/${p.id}.pdf" download>Download</a>`]), 'Your payslips will appear here.', 'slip') : nothing('Sign in with your password to see your payslips. A PIN is not enough on a shared till.', 'slip')}</section>
-      <section class="panel"><h2>My hours</h2>${table(['Started', 'Finished', '#Paid time', 'Status', ''], hours.map(h => [when(h.startedAt), h.endedAt ? when(h.endedAt) : 'Working now', hm(h.minutes), h.paid ? 'On a payslip' : h.query ? 'Query sent' : h.approved ? 'Approved' : 'To be checked', h.endedAt && !h.paid ? btn('query', 'Something wrong?', { id: h.id }, 'plain') : '']), 'Clock in to start recording your hours.', 'hours')}</section>`;
+      <div class="cols"><section class="panel"><h2>My next shifts</h2>${table(['When', 'Time'], shifts.slice(0, 6).map(x => [new Date(x.startsAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }), `${new Date(x.startsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} to ${new Date(x.endsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`]), 'No shifts planned yet.', 'calendar')}</section>
+      <section class="panel"><h2>My holidays</h2><p><b>${leave.left}</b> of ${leave.allowance} days left this year.</p>${table(['Dates', '#Days', 'Status', ''], leave.list.slice(0, 6).map(l => [`${l.from} to ${l.to}`, l.days, esc({ asked: 'Waiting', approved: 'Approved', declined: 'Declined', cancelled: 'Withdrawn' }[l.status]), ['asked', 'approved'].includes(l.status) && l.from > today() ? btn('leaveStop', 'Withdraw', { id: l.id }, 'plain') : '']), 'No time off booked.', 'calendar')}${btn('leaveAsk', 'Ask for time off')}</section></div>
+      <section class="panel"><h2>My hours</h2>${table(['Started', 'Finished', '#Paid time', 'Status', ''], hours.map(h => [when(h.startedAt), h.endedAt ? when(h.endedAt) : 'Working now', hm(h.minutes), h.paid ? 'On a payslip' : h.query ? 'Query sent' : h.approved ? 'Approved' : 'To be checked', h.endedAt && !h.paid ? btn('query', 'Something wrong?', { id: h.id }, 'plain') : '']), 'Clock in to start recording your hours.', 'hours')}</section>
+      <section class="panel pictured">${bit('shield')}<h2>My data</h2><p>You can see everything held about you, and ask for anything to be fixed or removed.</p><div class="notes">${full ? '<a class="btn" href="/api/my/data" download>Download my data</a>' : ''}${btn('myRequest', 'Ask about my data')}</div></section>`;
   },
+  /** Refusals, drawer counts and changes. */
   async log() {
     const l = await api('/logs'), FL = { over_limit: 'Over manual limit', price_changed: 'Old price', no_shift: 'No open shift', synced_by_other: 'Sent by someone else', check_time: 'Check the time', hours: 'Outside licensed hours', age_needed: 'No age check recorded', below_floor: 'Below duty plus VAT', inactive: 'Product withdrawn' };
     const K = { refusal: 'Refused sale', incident: 'Incident', empty_shelf: 'Empty shelf', no_sale: 'No sale', pay_in: 'Cash in', pay_out: 'Cash out', safe_drop: 'Moved to safe' };
@@ -547,9 +509,6 @@ document.addEventListener('pointermove', e => { const c = e.pointerType === 'mou
 document.addEventListener('pointermove', e => { const d = e.pointerType === 'mouse' && !calm.matches && e.target.closest?.('a.door'); if (!d) return; const b = d.getBoundingClientRect(); d.style.setProperty('--rx', `${((b.top + b.height / 2 - e.clientY) / b.height) * 5}deg`); d.style.setProperty('--ry', `${((e.clientX - b.left - b.width / 2) / b.width) * 5}deg`); });
 
 /* ---------- Actions ---------- */
-const productPick = (label = 'Product') => select(label, 'productId', [['', 'Choose'], ...S.products.map(p => [p.id, p.name])]);
-const need = (v, m) => { if (!v) throw new Error(m); return Number(v); };
-const localTime = t => { const d = new Date(t); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 
 const A = {
   go: d => { const move = () => { S.view = d.view; draw(); scrollTo(0, 0); }; if (document.startViewTransition && !calm.matches) document.startViewTransition(move); else move(); },
@@ -557,7 +516,7 @@ const A = {
   more_views: async () => { const v = await ask({ title: 'More', ok: null, cancel: 'Close', body: `<div class="stack">${menu().flatMap(g => g[1]).slice(4).map(k => `<button type="button" data-pick="${k}">${VIEWS[k][0]}</button>`).join('')}</div>` }); if (v) A.go({ view: v }); },
   person_menu: async () => {
     const dark = document.documentElement.dataset.theme === 'dark';
-    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: `<div class="stack"><button type="button" data-pick="switch">Switch person</button><button type="button" data-pick="night">${dark ? 'Light mode' : 'Dark mode'}</button><button type="button" data-pick="motion">${document.documentElement.dataset.motion === 'off' ? 'Turn on motion' : 'Turn off motion'}</button><button type="button" data-pick="logout">Sign out</button></div><div class="accents"><span>Colour</span>${[['ember', '#560a2b,#9c1433 40%,#cf3f1b 75%,#ffbf47', 'Ember'], ['orchid', '#6a1bd1,#f06bb5', 'Orchid'], ['graphite', '#111827,#8a97ab', 'Graphite']].map(([k, c, t]) => `<button type="button" data-accent="${k}" aria-label="${t}" aria-pressed="${(document.documentElement.dataset.accent ?? 'ember') === k}" style="--c:linear-gradient(135deg,${c})"></button>`).join('')}</div>`,
+    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: `<div class="stack"><button type="button" data-pick="switch">Switch person</button>${S.me.shops.length > 1 ? '<button type="button" data-pick="shopPick">Switch shop</button>' : ''}<button type="button" data-pick="customer">Customer screen</button><button type="button" data-pick="night">${dark ? 'Light mode' : 'Dark mode'}</button><button type="button" data-pick="motion">${document.documentElement.dataset.motion === 'off' ? 'Turn on motion' : 'Turn off motion'}</button><button type="button" data-pick="logout">Sign out</button></div><div class="accents"><span>Colour</span>${[['ember', '#560a2b,#9c1433 40%,#cf3f1b 75%,#ffbf47', 'Ember'], ['orchid', '#6a1bd1,#f06bb5', 'Orchid'], ['graphite', '#111827,#8a97ab', 'Graphite']].map(([k, c, t]) => `<button type="button" data-accent="${k}" aria-label="${t}" aria-pressed="${(document.documentElement.dataset.accent ?? 'ember') === k}" style="--c:linear-gradient(135deg,${c})"></button>`).join('')}</div>`,
       ready: f => { f.querySelector('.accents').onclick = e => { const k = e.target.dataset.accent; if (!k) return; accent(k); store.set('look', k); f.querySelectorAll('[data-accent]').forEach(b => b.setAttribute('aria-pressed', b.dataset.accent === k)); }; } });
     if (v === 'night') { store.set('night', !dark); night(!dark); } else if (v === 'motion') { const on = document.documentElement.dataset.motion === 'off'; store.set('motion', on); motion(on); } else if (v) await A[v]({});
   },
@@ -572,7 +531,7 @@ const A = {
     if (kind === 'v') A.go({ view: id }); else { S.view = 'till'; draw(); add(byId(id)); }
   }, reload: () => show(),
   logout: async () => { if (S.queue.length && !(await ask({ title: 'Sales are waiting to send', ok: 'Sign out anyway', body: '<p>They stay safely on this till and send after the next sign-in.</p>' }))) return; await api('/logout', {}).catch(() => {}); S.me = null; S.basket = []; S.age = S.approver = null; saveBasket(); localStorage.removeItem('cache'); events?.close(); history.replaceState(null, '', location.pathname); draw(); },
-  switch: async () => { if (!canChange()) return; await ask({ title: 'Switch person', ok: 'Switch', body: `${select('Who is taking over?', 'userId', S.me.team.map(t => [t.id, t.name]))}${field('Their PIN', 'pin', '', 'type="password" inputmode="numeric" autocomplete="off" required')}`, save: async d => { await api('/switch', { userId: Number(d.userId), pin: d.pin }); await load(); S.view = 'till'; S.lastSales = null; events?.close(); draw(); } }); },
+  switch: async () => { if (!canChange()) return; await ask({ title: 'Switch person', ok: 'Switch', body: `${select('Who is taking over?', 'userId', S.me.team.map(t => [t.id, t.name]))}${field('Their PIN', 'pin', '', 'type="password" inputmode="numeric" autocomplete="off" required')}`, save: async d => { await api('/switch', { userId: Number(d.userId), pin: d.pin }); await load(); S.view = can('sell') ? 'till' : 'home'; S.lastSales = null; events?.close(); draw(); } }); },
   jump: () => $('.basket').scrollIntoView({ block: 'start' }),
   add: d => { const p = byId(d.id); if (p) add(p); }, manual: () => manual(),
   more: d => { if (canChange()) { S.basket[d.i].qty++; basketChanged(); } },
@@ -593,7 +552,7 @@ const A = {
     if (!id) return; const r = await api('/sales/' + id), can = r.sale.kind === 'sale' && r.lines.some(l => l.refundable > 0), refundId = uuid(), linked = r.payments.some(p => p.method === 'card');
     await ask({ title: `${r.sale.kind === 'refund' ? 'Refund' : 'Sale'} ${id.slice(0, 8)}`, ok: can ? 'Refund' : null, cancel: 'Close',
       body: `${S.me.shop.printer ? '<button type="button" data-print>Print receipt</button>' : ''}${table(['Item', '#Qty', '#Total', ...(can ? ['Refund'] : [])], r.lines.map(l => [esc(l.name), l.qty, gbp(l.line_total), ...(can ? [`<input type="number" name="l${l.id}" aria-label="How many ${esc(l.name)} to refund" min="0" max="${l.refundable}" value="0">`] : [])]))}
-        ${can ? `${select('Give money back by', 'method', [...(linked ? [['card', 'Back to their card']] : []), ['cash', 'Cash'], ['card_unlinked', 'Separate card machine']])}${check('Put it back in stock', 'restock', true)}${field('Reason', 'reason', '', 'required')}${select('Approved by', 'userId', S.me.team.filter(t => t.role !== 'staff').map(t => [t.id, t.name]))}${field('Their PIN', 'pin', '', 'type="password" inputmode="numeric" autocomplete="off" required')}` : ''}`,
+        ${can ? `${select('Give money back by', 'method', [...(linked ? [['card', 'Back to their card']] : []), ['cash', 'Cash'], ['card_unlinked', 'Separate card machine']])}${check('Put it back in stock', 'restock', true)}${field('Reason', 'reason', '', 'required')}${approverBoxes('Approved by')}` : ''}`,
       save: async d => { const lines = r.lines.map(l => ({ lineId: l.id, qty: Number(d['l' + l.id]) })).filter(l => l.qty); if (!lines.length) throw new Error('Choose how many to refund'); const x = await api('/refunds', { id: refundId, saleId: id, lines, method: d.method, restock: !!d.restock, reason: d.reason, approver: { userId: Number(d.userId), pin: d.pin } }); toast(`Refund ${gbp(-x.total)}${{ cash: ' in cash', card: ' sent back to their card', card_unlinked: ' on the card machine now' }[d.method]}`); },
       ready: f => { const b = f.querySelector('[data-print]'); if (b) b.onclick = async () => { try { watchPrint((await api(`/sales/${id}/print`, {})).printJob); toast('Printing receipt'); } catch (e) { toast(e.message); } }; } });
   },
@@ -631,20 +590,9 @@ const A = {
     if (r) await ask({ title: 'Start the print helper', ok: 'Done', cancel: null, body: `<p>On that computer, open the project folder and run the command for its system. The token is shown only once.</p><label>Mac or Linux<textarea readonly rows="3">SERVER_URL=${esc(location.origin)} AGENT_TOKEN=${esc(r.token)} npm run agent</textarea></label><label>Windows PowerShell<textarea readonly rows="4">$env:SERVER_URL="${esc(location.origin)}"; $env:AGENT_TOKEN="${esc(r.token)}"; npm run agent</textarea></label>` });
   },
   drawerSet: async () => { const { drawer: w, receipt: c } = S.data; await ask({ title: 'Drawer and receipts', body: `${check('Also open the drawer for card sales', 'openOnCard', w.openOnCard)}<p class="muted">Most shops leave this off, so the drawer opens less often.</p>${select('Drawer signal', 'pulse', [[50, 'Normal'], [100, 'Longer, if it does not always open'], [200, 'Longest']], w.pulse)}${select('Receipts', 'print', [['always', 'Print every time'], ['ask', 'Only when asked, from Recent sales']], c.print)}${field('Top line', 'header', c.header, 'maxlength="160"')}${field('Bottom line', 'footer', c.footer, 'maxlength="160"')}`, save: async d => { await api('/settings', { key: 'drawer', value: { openOnCard: !!d.openOnCard, pin: w.pin, pulse: Number(d.pulse) } }); await api('/settings', { key: 'receipt', value: { print: d.print, header: d.header, footer: d.footer } }); toast('Saved'); show(); } }); },
-  cardSet: async () => {
-    const c = S.data; let readers = null, kept = {};
-    for (;;) {
-      const r = await ask({ title: readers ? 'Which card machine?' : 'Card machine', ok: readers ? 'Use this machine' : 'Continue', body: readers ? (readers.length ? choices('Found on your Stripe account', 'readerId', readers.map(x => [x.id, `${x.name}${x.online ? '' : ' (switched off)'}`])) : '<p>No card machines are on this Stripe account yet. Add one in Stripe under Terminal, then come back.</p>')
-        : `${choices('What will you use?', 'provider', [['separate', 'Any separate machine'], ['stripe', 'Stripe, linked'], ['simulator', 'Practice only']])}<div data-stripe hidden><p>In Stripe, make a restricted key with write access to PaymentIntents, Refunds and Terminal. It is stored encrypted and never shown again.</p>${field(c.stripeKey ? `New Stripe key (saved: ${esc(c.stripeKey)})` : 'Stripe key', 'key', '', 'type="password" autocomplete="off"')}</div>${field('Your password', 'password', '', 'type="password" autocomplete="current-password" required')}`,
-        ready: f => { if (readers) return; f.querySelector(`[value=${c.card.provider}]`).checked = true; const see = () => (f.querySelector('[data-stripe]').hidden = f.elements.provider.value !== 'stripe'); f.addEventListener('change', see); see(); },
-        save: async d => { if (readers && !readers.length) return { ok: true, none: true }; kept = { ...kept, ...d }; return api('/settings/card', kept); } });
-      if (!r) return; if (r.chooseReader) { readers = r.chooseReader; continue; }
-      if (!r.none) { S.me = await api('/me'); toast('Card machine saved'); } return draw();
-    }
-  },
-  shopSet: async () => { const s = S.data.shop; await ask({ title: 'Shop details', body: `${field('Shop name', 'name', s.name, 'required')}${field('VAT number (optional)', 'vatNumber', s.vatNumber)}<p>Copy the alcohol hours from your premises licence.</p><div class="row">${field('Alcohol from', 'alcoholFrom', s.alcoholFrom, 'type="time" required')}${field('Alcohol until', 'alcoholTo', s.alcoholTo, 'type="time" required')}</div>`, save: async d => { await api('/settings', { key: 'shop', value: d }); S.me = await api('/me'); toast('Saved'); draw(); } }); },
+  shopSet: async () => { const s = S.data.shop; await ask({ title: 'Shop details', body: `${field('Shop name', 'name', s.name, 'required')}${field('VAT number (optional)', 'vatNumber', s.vatNumber)}<p>Copy the alcohol hours from your premises licence.</p>${select('Where is the shop?', 'nation', S.me.rules.nations.map(n => [n, n.replace('_', ' ').replace(/\b\w/g, x => x.toUpperCase())]), s.nation)}<div class="row">${field('Alcohol from', 'alcoholFrom', s.alcoholFrom, 'type="time" required')}${field('Alcohol until', 'alcoholTo', s.alcoholTo, 'type="time" required')}</div>`, save: async d => { await api('/settings', { key: 'shop', value: d }); S.me = await api('/me'); toast('Saved'); draw(); } }); },
   stockSet: async () => { const s = S.data.stock; await ask({ title: 'Ordering and emails', body: `${field('Days each order should last', 'coverDays', s.coverDays, 'type="number" min="1" max="60" required')}${field('Send stock and daily emails from (hour, 0 to 23)', 'alertHour', s.alertHour, 'type="number" min="0" max="23" required')}${check('Email owners a summary of yesterday', 'summary', S.data.daily.summary)}`, save: async d => { await api('/settings', { key: 'stock', value: { coverDays: Number(d.coverDays), alertHour: Number(d.alertHour) } }); await api('/settings', { key: 'daily', value: { summary: !!d.summary } }); toast('Saved'); show(); } }); },
-  category: () => ask({ title: 'Add category', body: `${field('Name', 'name', '', 'required maxlength="40"')}${select('VAT', 'vatRate', [[20, '20%'], [5, '5%'], [0, 'No VAT']], 20)}${select('Age check', 'rule', [['none', 'None'], ['alcohol', 'Alcohol, 18+'], ['tobacco', 'Tobacco, born before 2009'], ['nicotine', 'Vapes and nicotine, 18+']], 'none')}`, save: async d => { await api('/categories', { name: d.name, rule: d.rule, vatRate: Number(d.vatRate) }); S.me = await api('/me'); toast('Category added'); } }),
+  category: () => ask({ title: 'Add category', body: `${field('Name', 'name', '', 'required maxlength="40"')}${select('VAT', 'vatRate', S.me.rules.vatRates.map(v => [v, v ? `${v}%` : 'No VAT']), S.me.rules.vatRates.at(-1))}${select('Age check', 'rule', Object.entries(S.me.rules.age).map(([k, v]) => [k, v.label]), 'none')}`, save: async d => { await api('/categories', { name: d.name, rule: d.rule, vatRate: Number(d.vatRate) }); S.me = await api('/me'); toast('Category added'); } }),
   everyoneOut: async () => { if (await ask({ title: 'Sign everyone else out?', ok: 'Sign them out', body: '<p>Use this if a phone or tablet is lost. Everyone, including the tills, must sign in again. Unsent offline sales stay on their till.</p>' })) { const r = await api('/sign-out-everyone', {}); toast(`${r.count} signed out`); } },
   twoStep: async () => {
     const pw = field('Your password', 'password', '', 'type="password" autocomplete="current-password" required'); let kept;
@@ -673,7 +621,8 @@ const A = {
     await ask({ title: p.id ? 'Edit product' : 'Add product', body: `${field('Name', 'name', p.name, 'required maxlength="80"')}<div class="row">${select('Category', 'categoryId', S.me.categories.map(c => [c.id, c.name]), p.categoryId)}${select('Supplier', 'supplierId', [['', 'None'], ...S.me.suppliers.map(s => [s.id, s.name])], p.supplierId)}</div>
       <div class="row">${money('Selling price, with VAT', 'price', p.price, 'required')}${money('Cost, before VAT', 'cost', p.cost ?? 0, 'required')}</div><div class="row">${field('Offer: how many', 'offerQty', p.offerQty ?? '', 'type="number" min="2"')}${money('Offer price', 'offerPrice', p.offerPrice)}</div>
       <div class="row">${field('Sold to you in cases of', 'caseSize', p.caseSize ?? 1, 'type="number" min="1" required')}${field('Spare stock to keep', 'safety', p.safety ?? 0, 'type="number" min="0" required')}</div><div class="row">${money('Duty plus VAT floor (alcohol)', 'floor', p.floor ?? 0)}${p.id ? '' : field('In stock now', 'openingStock', 0, 'type="number" min="0"')}</div>
-      ${field('Barcodes, separated by spaces', 'codes', (p.codes ?? []).join(' '))}${check('Show as a quick item on the till', 'quick', p.quick)}${check('Alert straight away when low', 'keyItem', p.keyItem)}${p.id ? check('Still on sale', 'active', true) : ''}`,
+      <div class="with">${field('Barcodes, separated by spaces', 'codes', (p.codes ?? []).join(' '))}<button type="button" data-look>Look up</button></div>${check('Show as a quick item on the till', 'quick', p.quick)}${check('Alert straight away when low', 'keyItem', p.keyItem)}${p.id ? check('Still on sale', 'active', true) : ''}`,
+      ready: f => { f.querySelector('[data-look]').onclick = async () => { const err = f.querySelector('.err'); err.textContent = ''; try { const code = f.elements.codes.value.split(/\s+/)[0]; if (!code) throw new Error('Scan or type the barcode first'); const r = await api('/products/lookup', { code }); if (r.productId && r.productId !== p.id) throw new Error(`That barcode is already on ${byId(r.productId)?.name ?? 'another product'}`); if (r.found) { f.elements.name.value ||= r.found.name; if (r.found.price && !f.elements.price.value) f.elements.price.value = pounds(r.found.price); toast(`Found: ${r.found.name}`); } else if (!r.productId) toast(r.source ? 'Not found. Type the details in.' : 'Choose a product database in Set up first'); } catch (x) { err.textContent = x.message; } }; },
       save: async f => { await api('/products', { id: p.id, name: f.name, categoryId: Number(f.categoryId), supplierId: Number(f.supplierId) || null, price: pence(f.price, 'Price'), cost: pence(f.cost, 'Cost'), floor: pence(f.floor || '0'), offerQty: Number(f.offerQty) || null, offerPrice: f.offerQty ? pence(f.offerPrice, 'Offer price') : null, caseSize: Number(f.caseSize), safety: Number(f.safety), openingStock: Number(f.openingStock ?? 0), codes: f.codes.split(/\s+/).filter(Boolean), quick: !!f.quick, keyItem: !!f.keyItem, active: p.id ? !!f.active : true }); toast('Product saved'); show(); } });
   },
   supplier: () => ask({ title: 'Add supplier', body: `${field('Name', 'name', '', 'required')}${field('Email (optional)', 'email', '', 'type="email"')}${field('Days from order to delivery', 'leadDays', 2, 'type="number" min="0" max="60" required')}`, save: async d => { await api('/suppliers', { ...d, leadDays: Number(d.leadDays) }); S.me = await api('/me'); toast('Supplier saved'); } }),
@@ -696,10 +645,10 @@ const A = {
 
   person: async d => {
     const u = S.data.staff.find(x => x.id === Number(d.id)) ?? {};
-    await ask({ title: u.id ? u.name : 'Add person', body: `<div class="row">${field('Name', 'name', u.name, 'required')}${field('Email', 'email', u.email, 'type="email" required')}</div><div class="row">${select('Role', 'role', [['staff', 'Staff'], ['manager', 'Manager'], ['owner', 'Owner']], u.role)}${money('Manual sale limit', 'manualLimit', u.manualLimit ?? 2500, 'required')}</div>
+    await ask({ title: u.id ? u.name : 'Add person', ok: u.id ? 'Save' : 'Send invitation', body: `${u.id ? '' : '<p>They get an email with a link to choose their own password.</p>'}<div class="row">${field('Name', 'name', u.name, 'required')}${field('Email', 'email', u.email, 'type="email" required')}</div><div class="row">${select('Role', 'role', [['staff', 'Staff'], ['manager', 'Manager'], ['owner', 'Owner']], u.role)}${money('Manual sale limit', 'manualLimit', u.manualLimit ?? S.me.rules.manualLimit, 'required')}</div>
       <div class="row">${select('Paid', 'payType', [['hourly', 'By the hour'], ['salaried', 'Yearly salary']], u.payType)}${money('Hourly rate or yearly salary', 'payRate', u.payRate ?? 0, 'required')}</div>${select('Minimum wage group', 'wageBand', [['21+', '21 or over'], ['18-20', '18 to 20'], ['under18', 'Under 18'], ['apprentice', 'Apprentice']], u.wageBand)}
-      <div class="row">${field(u.id ? 'New password (optional)' : 'Password, 10+ characters', 'password', '', `type="password" autocomplete="new-password" ${u.id ? '' : 'required'}`)}${field(u.id ? 'New till PIN (optional)' : 'Till PIN, 4 to 8 digits', 'pin', '', `type="password" inputmode="numeric" autocomplete="off" ${u.id ? '' : 'required'}`)}</div>${choices2('This employee can', [['sell', 'Use the till'], ['drawer', 'Open the drawer without a sale'], ['deliver', 'Book in deliveries'], ['adjust', 'Count and write off stock']].map(([k, t]) => [k, t, u.perms?.[k] ?? true]))}<p class="muted">Managers and owners can always do these. Only owners see staff pay and settings.</p>${check('Can also see sales and profit', 'canReports', u.canReports)}${check('Gets stock alerts by email', 'stockAlerts', u.stockAlerts ?? true)}${u.id ? check('Works here', 'active', u.active) : ''}`,
-      save: async f => { await api('/staff', { ...f, id: u.id, manualLimit: pence(f.manualLimit, 'Limit'), payRate: pence(f.payRate, 'Pay'), canReports: !!f.canReports, stockAlerts: !!f.stockAlerts, active: u.id ? !!f.active : true, perms: { sell: !!f.p_sell, drawer: !!f.p_drawer, deliver: !!f.p_deliver, adjust: !!f.p_adjust }, password: f.password || undefined, pin: f.pin || undefined }); toast('Saved'); show(); } });
+      <div class="row">${field('Holiday days a year', 'leaveDays', u.leaveDays ?? 28, 'type="number" min="0" max="60" required')}${field(u.id ? 'New till PIN (optional)' : 'Till PIN (optional, they can choose it)', 'pin', '', 'type="password" inputmode="numeric" autocomplete="off"')}</div>${choices2('This employee can', [['sell', 'Use the till'], ['drawer', 'Open the drawer without a sale'], ['deliver', 'Book in deliveries'], ['adjust', 'Count and write off stock']].map(([k, t]) => [k, t, u.perms?.[k] ?? true]))}<p class="muted">Managers and owners can always do these. Only owners see staff pay and settings.</p>${check('Can also see sales and profit', 'canReports', u.canReports)}${check('Gets stock alerts by email', 'stockAlerts', u.stockAlerts ?? true)}${u.id ? check('Works here', 'active', u.active) : ''}`,
+      save: async f => { await api('/staff', { ...f, id: u.id, manualLimit: pence(f.manualLimit, 'Limit'), payRate: pence(f.payRate, 'Pay'), leaveDays: Number(f.leaveDays), canReports: !!f.canReports, stockAlerts: !!f.stockAlerts, active: u.id ? !!f.active : true, perms: { sell: !!f.p_sell, drawer: !!f.p_drawer, deliver: !!f.p_deliver, adjust: !!f.p_adjust }, pin: f.pin || undefined }); toast(u.id ? 'Saved' : 'Invitation sent'); show(); } });
   },
   hours: async d => { const h = S.data.hours.find(x => x.id === Number(d.id)); await ask({ title: `${h.name}'s hours`, ok: 'Approve hours', body: `${h.query ? `<p class="bad">They asked: ${esc(h.query)}</p>` : ''}${field('Started', 'startedAt', localTime(h.startedAt), 'type="datetime-local" required')}${field('Finished', 'endedAt', localTime(h.endedAt), 'type="datetime-local" required')}${field('Unpaid break, minutes', 'breakMinutes', h.breakMinutes, 'type="number" min="0" required')}`, save: async f => { await api('/hours', { id: h.id, startedAt: new Date(f.startedAt).toISOString(), endedAt: new Date(f.endedAt).toISOString(), breakMinutes: Number(f.breakMinutes), approve: true }); toast('Hours approved'); show(); } }); },
   draft: async () => { const p = await ask({ title: 'Prepare payslip', ok: 'Work out gross pay', body: `<p>Uses approved hours that have not been paid yet.</p>${select('Employee', 'userId', S.data.staff.filter(u => u.payRate).map(u => [u.id, u.name]))}<div class="row">${field('From', 'from', daysAgo(27), 'type="date" required')}${field('To', 'to', today(), 'type="date" required')}</div>${field('Pay date', 'payDate', today(), 'type="date" required')}`, save: f => api('/payslips/draft', { ...f, userId: Number(f.userId) }) }); if (p) { S.data.slips.unshift(p); await A.slip({ id: p.id }); show(); } },
@@ -715,8 +664,10 @@ const A = {
   correct: async d => { const p = await ask({ title: 'Correct a payslip', ok: 'Continue', body: `<p>The original stays as it is. This adds a separate correction.</p>${field('What was wrong?', 'note', '', 'required maxlength="200"')}`, save: f => api('/payslips/correct', { id: Number(d.id), note: f.note }) }); if (p) { S.data.slips.unshift(p); await A.slip({ id: p.id }); } },
   clock: async () => { const out = S.me.clockedIn, r = out ? await ask({ title: 'Clock out', ok: 'Clock out', body: field('Unpaid break, minutes', 'breakMinutes', 0, 'type="number" min="0" required'), save: d => api('/clock', { breakMinutes: Number(d.breakMinutes) }) }) : await api('/clock', {}); if (r) { S.me.clockedIn = !out; toast(out ? 'Clocked out' : 'Clocked in'); show(); } },
   query: async d => { await ask({ title: 'What is wrong with these hours?', ok: 'Send', body: field('Message to the owner', 'query', '', 'required maxlength="200"'), save: async f => { await api('/my/hours/query', { id: Number(d.id), query: f.query }); toast('Sent to the owner'); show(); } }); },
-  password: () => ask({ title: 'Change password', body: `${field('Current password', 'current', '', 'type="password" autocomplete="current-password" required')}${field('New password, 10+ characters', 'next', '', 'type="password" autocomplete="new-password" required')}`, save: async d => { await api('/password', d); S.me = null; draw(); toast('Password changed. Sign in again.'); } }),
+  password: () => ask({ title: 'Change password', body: `${field('Current password', 'current', '', 'type="password" autocomplete="current-password" required')}${field('New password, ${S.me.rules.passwordMin}+ characters', 'next', '', 'type="password" autocomplete="new-password" required')}`, save: async d => { await api('/password', d); S.me = null; draw(); toast('Password changed. Sign in again.'); } }),
 };
+// The rest of the screens, in more.js, use the same buttons and menu.
+const extra = extras({ show, draw, load, refreshProducts }); Object.assign(SCREENS, extra.screens); Object.assign(A, extra.actions); Object.assign(hooks, { draw, netBar, sync });
 document.addEventListener('click', async e => {
   const b = e.target.closest('#app [data-act]'); if (!b) return;
   try { await A[b.dataset.act](b.dataset); } catch (x) { toast(x.message); }
@@ -730,6 +681,7 @@ document.addEventListener('keydown', e => {
   if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Tab') burst.push([e.key, e.timeStamp]);
   clearTimeout(burstTimer); burstTimer = setTimeout(learnScanner, 400);
 });
+/** Work out how this scanner behaves. */
 function learnScanner() {
   const keys = burst; burst = []; const box = $('#scantest'), out = $('#scanresult'); if (!box) return; box.value = '';
   const lastKey = keys.at(-1)?.[0], end = ['Enter', 'Tab'].includes(lastKey) ? lastKey : 'none', raw = keys.filter(k => k[0].length === 1).map(k => k[0]).join('');
@@ -745,6 +697,7 @@ document.addEventListener('submit', e => { if (e.target.id === 'rep') { e.preven
 
 /* ---------- Live updates ---------- */
 let events, soon;
+/** Listen for live changes. */
 function listen() {
   events?.close(); if (!S.me?.user.reports) return;
   events = new EventSource('/api/events');
@@ -754,5 +707,5 @@ setInterval(() => { if (S.me && (!S.online || S.queue.length)) api('/me').then(s
 setInterval(() => { if (S.me && S.online && S.view === 'till') refreshProducts().then(() => { if (S.view === 'till' && !$('#dlg').open && !S.find) { $('.shelf').innerHTML = shelfHtml(); pour(); } }).catch(() => {}); }, 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-await load(); if (S.me) S.view = firstView();
-draw(); listen(); sync();
+onCustomerOpen(() => { if (S.me) tellCustomer(); });
+if (location.hash === '#display') displayPage(); else { await load(); if (S.me) S.view = firstView(); draw(); listen(); sync(); }

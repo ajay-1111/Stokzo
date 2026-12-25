@@ -7,13 +7,14 @@ import { writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { printerProblem } from '../src/settings.js';
+import { printerProblem } from '../src/modules/printer-check.js';
 const run = promisify(execFile), wait = ms => new Promise(r => setTimeout(r, ms));
 const { SERVER_URL = 'http://localhost:3000', AGENT_TOKEN } = process.env;
 if (!AGENT_TOKEN) { console.error('Set AGENT_TOKEN. The owner can make one on the Set up screen.'); process.exit(1); }
 if (!/^https:|^http:\/\/(localhost|127\.0\.0\.1)[:/]?/.test(SERVER_URL)) console.warn('Warning: this connection is not encrypted. Use https:// outside this computer.');
 const headers = { Authorization: `Bearer ${AGENT_TOKEN}`, 'Content-Type': 'application/json' };
 
+/** Write the job to a private file, use it, then delete it. */
 const viaFile = async (data, fn) => { const dir = await mkdtemp(join(tmpdir(), 'till-')); try { const f = join(dir, 'job.bin'); await writeFile(f, data, { mode: 0o600 }); return await fn(f); } finally { await rm(dir, { recursive: true, force: true }); } };
 const SEND = {
   none: async () => { throw new Error('No printer is set up'); },

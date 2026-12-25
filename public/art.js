@@ -23,6 +23,7 @@ const goods = {
   tub: () => shape('M-15 -26h30l-3 26h-24z', C.leaf) + box(-17, -31, 34, 7, C.white, 3, `stroke="${C.steel}" stroke-width="1"`) + dot(0, -12, 6, C.white, 'opacity=".85"'),
   carton: (w = 44, h = 34, c = C.wood) => box(-w / 2, -h, w, h, c, 2) + box(-5, -h, 10, h, '#f0c794') + shade(`M${w / 2 - 9} ${-h}h7a2 2 0 0 1 2 2v${h - 4}a2 2 0 0 1-2 2h-7z`, .09) + line(`M${-w / 2 + 6} -7h9`, C.bark, 2),
 };
+/** A row of goods on a shelf. */
 const lineup = (y, list) => list.map(([k, x, ...c]) => at(x, y, goods[k](...c))).join('');
 
 /* ---------- People ---------- */
@@ -65,8 +66,10 @@ const tree = (x, y, k = 1) => at(x, y, line('M0 0v-110M0 -62l18-20M0 -76l-16-16'
 const till = (x, y, k = 1) => at(x, y, box(-58, -30, 116, 30, C.ink, 5) + box(-50, -22, 100, 14, C.plum, 3) + box(-10, -17, 20, 4, C.sun, 2) + box(-8, -44, 16, 16, C.steel) + box(-52, -112, 104, 72, C.ink, 8) + box(-46, -106, 92, 60, C.white, 4) + box(-40, -100, 24, 16, C.mint, 3) + box(-13, -100, 24, 16, C.rose, 3) + box(-40, -81, 24, 16, C.ice, 3) + box(-13, -81, 24, 16, C.lilac, 3) + box(-40, -61, 51, 9, C.teal, 3) + box(16, -100, 25, 48, C.mist, 3) + line('M20 -92h16M20 -84h11M20 -76h14', C.steel, 2.4) + box(20, -65, 17, 7, C.violet, 2), k);
 const reader = (x, y, k = 1) => at(x, y, box(-14, -44, 28, 44, C.ink, 5) + box(-10, -40, 20, 13, C.mint, 2) + [-7, 0, 7].map(a => [-21, -14, -7].map(b => dot(a, b, 2.1, b === -7 && a === 7 ? C.teal : C.steel)).join('')).join(''), k);
 const scanner = (x, y, k = 1, turn = 0) => at(x, y, shape('M-5 0l5-32h13l-6 32c-1 5-11 5-12 0z', C.ink) + shape('M-20 -48h38a8 8 0 0 1 8 8v5a7 7 0 0 1-7 7h-29z', C.violet) + shape('M-20 -48h7l-3 20h-14z', C.ink) + box(4, -43, 12, 4, C.white, 2, 'opacity=".5"'), k, turn);
+/** Light from a scanner. */
 const beam = (x, y, d) => shape(`M${x} ${y}${d}`, '#ff3d6e', 'opacity=".4" class="beam"');
 const basket = (x, y, k = 1) => at(x, y, line('M-20 -30l10-22h20l10 22', C.ink, 4) + goods.milk().replace(/^/, '<g transform="translate(-13 -14)">') + '</g>' + at(4, -16, goods.wine(C.leaf), .62) + at(18, -14, goods.can(C.pink), .8) + shape('M-34 -32h68l-7 32h-54z', C.sky) + box(-37, -36, 74, 8, '#2f93d1', 4) + line('M-17 -22l2 14M0 -22v14M17 -22l-2 14', C.white, 3, 'opacity=".6"'), k);
+/** A clock face. */
 const clock = (x, y, r, now) => { const m = now.getMinutes() * 6, h = (now.getHours() % 12) * 30 + m / 12; return at(x, y, dot(0, 0, 40, C.ink) + dot(0, 0, 34, C.white) + Array.from({ length: 12 }, (_, i) => `<path d="M0 -30v${i % 3 ? 3 : 6}" stroke="${C.steel}" stroke-width="2.400" transform="rotate(${i * 30})"/>`).join('') + `<path data-hand="h" d="M0 2v-17" stroke="${C.ink}" stroke-width="4.500" stroke-linecap="round" transform="rotate(${h})"/><path data-hand="m" d="M0 2v-26" stroke="${C.violet}" stroke-width="3" stroke-linecap="round" transform="rotate(${m})"/>` + dot(0, 0, 3.5, C.sun), r / 40); };
 /** The delivery van, facing left with its back doors open. 250 wide. */
 const van = (x, y, k = 1) => at(x, y, shade('M-6 -2h262v6h-262z', .12) + shape('M8 -44c0-12 4-18 12-22l22-44c4-8 9-11 18-11h34v103h-86z', C.white) + shape('M88 -136h150a10 10 0 0 1 10 10v108h-160z', C.white) + shape('M88 -136h150a10 10 0 0 1 10 10v6h-160z', C.grey) + shape('M34 -70l17-34c2-4 5-6 10-6h19v40z', C.ice) + shape('M52 -70l16-40h9l-16 40z', C.white, 'opacity=".7"') + shape('M8 -44h240v26h-240z', C.teal) + shape('M88 -44h160v-12h-160z', C.sun) + box(100, -118, 92, 54, C.mist, 6) + at(126, -68, goods.wine(C.violet), .6) + at(145, -68, goods.ale(C.bark), .7) + at(165, -68, goods.can(C.teal), .95) + line('M84 -112v92', C.grey, 2) + box(66, -60, 12, 4, C.steel, 2) + box(4, -44, 10, 12, C.sun, 3) + box(0, -24, 30, 9, C.ink, 4) + box(204, -118, 44, 74, C.ink, 3) + at(226, -46, goods.carton(34, 26)) + at(224, -72, goods.carton(26, 20, '#e8b27a')) + [58, 200].map(w => dot(w, -16, 22, C.ink) + dot(w, -16, 11, C.grey) + dot(w, -16, 4, C.steel)).join(''), k);
@@ -146,6 +149,7 @@ const MOMENTS = {
   stock: `${rack(20, 178)}${lineup(172, [['carton', 48], ['carton', 100, 40, 30, '#e8b27a']])}${lineup(122, [['can', 38, C.pink], ['can', 56, C.sky], ['can', 74, C.teal], ['can', 134, C.sun, C.violet]])}${line('M92 116v-20h28v20', C.steel, 1.8, 'stroke-dasharray="4 4"')}${at(38, 72, goods.milk(), .98)}${at(60, 72, goods.milk(), .98)}${at(92, 72, goods.crisps(C.leaf), .95)}${at(128, 72, goods.crisps(C.pink), .95)}${who(214, 178, 'stocker', { look: -1, L: [-40, -108, -14, -108], R: [38, -112, 8, -100], front: at(-6, -104, box(-17, -24, 34, 44, C.bark, 3) + box(-13, -19, 26, 36, C.white, 1) + box(-7, -27, 14, 7, C.steel, 2) + line('M-9 -11l2 2 4-4M-9 0l2 2 4-4', C.teal, 2) + line('M2 -10h7M2 1h7M-9 10h18', C.steel, 2)) }, .8)}`,
   close: `${box(26, 22, 84, 74, C.ink, 6)}${shape('M74 34a19 19 0 1 0 17 28a16 16 0 0 1-17-28z', C.sun)}${dot(42, 38, 1.6, C.white)}${dot(98, 34, 1.6, C.white)}${dot(94, 82, 1.6, C.white)}${box(66, 22, 4, 74, C.white, 0, 'opacity=".14"')}${who(142, 228, 'owner', { look: 1, legsOn: false, L: [-36, -106, -12, -98], R: [40, -106, 34, -98] }, .84)}${box(0, 150, 280, 12, C.wood, 3)}${box(10, 162, 260, 28, C.white)}${at(56, 150, box(-38, -16, 76, 16, C.ink, 4) + [-24, -8, 8, 24].map((x, i) => box(x - 7, -24, 14, 12, [C.mint, C.sky, C.pink, C.sun][i], 2)).join(''))}${at(218, 150, shape('M-44 0h88l-7-7h-74z', C.steel) + box(-34, -58, 68, 52, C.ink, 5) + box(-29, -53, 58, 42, C.white, 2) + [14, 22, 18, 30].map((h, i) => box(-22 + i * 12, -15 - h, 8, h, [C.sky, C.violet, C.teal, C.pink][i], 1)).join(''))}`,
 };
+/** A picture for one part of the day. */
 const moment = k => drawing(280, 190, MOMENTS[k], 'moment');
 
 /* ---------- When something goes wrong, 200 by 150 ---------- */
@@ -154,6 +158,7 @@ const TROUBLES = {
   offline: `${till(74, 142, .95)}${at(150, 52, shape('M-26 14a13 13 0 0 1 3-25 20 20 0 0 1 37-5 16 16 0 0 1 14 30z', C.ice, `stroke="${C.sky}" stroke-width="2"`) + line('M-16 -20l34 36', C.pink, 5))}${[0, 1, 2].map(i => at(146 + i * 7, 128 - i * 6, box(-16, -28, 34, 40, C.white, 2, `stroke="${C.steel}" stroke-width="1.300"`) + line('M-9 -19h20M-9 -12h13', C.steel, 2) + box(-9, -2, 20, 6, [C.teal, C.violet, C.pink][i], 2))).join('')}${box(0, 142, 200, 8, C.wood, 2)}`,
   drawer: `${who(152, 217, 'regular', { look: -1, beard: false, style: 'curly', hair: 0, skin: 2, top: C.sky, legsOn: false, L: [-42, -118, -46, -112], R: [38, -112, 22, -98] }, .82)}${at(66, 142, box(-56, -52, 112, 30, C.ink, 6) + box(-46, -44, 92, 14, C.plum, 3) + shape('M-52 -24h104l8 24h-120z', C.steel) + shape('M-46 -21h92l5 15h-102z', C.white) + [-34, -12, 10, 32].map((x, i) => box(x - 8, -19, 18, 9, [C.mint, C.rose, C.ice, '#ffe9a8'][i], 1)).join('') + box(-60, -6, 120, 8, C.ink, 3))}${box(0, 142, 200, 8, C.wood, 2)}`,
 };
+/** A picture for something going wrong. */
 const trouble = k => drawing(200, 150, TROUBLES[k], 'trouble');
 
 /** Three of the people who use it. */
@@ -165,6 +170,7 @@ const BITS = {
   count: box(14, 8, 44, 60, C.bark, 5) + box(19, 15, 34, 48, C.white, 2) + box(26, 4, 20, 9, C.steel, 3) + line('M24 26l3 3 5-6M24 38l3 3 5-6M24 50l3 3 5-6', C.teal, 2.5) + line('M37 27h11M37 39h11M37 51h11', C.grey, 3.4) + at(74, 68, goods.ale(C.leaf), .95),
   empty: box(6, 4, 4, 64, C.ink, 1) + box(86, 4, 4, 64, C.ink, 1) + box(6, 34, 84, 5, C.wood, 1) + box(6, 62, 84, 5, C.wood, 1) + at(20, 34, goods.can(C.sky), .85) + at(76, 34, goods.can(C.pink), .85) + line('M38 34v-19h19v19', C.steel, 1.8, 'stroke-dasharray="3 3.500"') + at(22, 62, goods.can(C.teal), .75) + dot(66, 50, 10, C.sun) + line('M66 45v5.500M66 54.500v.100', C.ink, 2.8),
 };
+/** A small picture by name. */
 const bit = k => drawing(96, 72, BITS[k], 'bit');
 
 /* ---------- More things ---------- */
@@ -219,6 +225,7 @@ Object.assign(BITS, {
 /** A small picture for a product, chosen by its category. Tobacco and vapes always get a plain box. */
 const KIND = [[/tobacco|cigar|vape|nicotine/i, 'plain'], [/wine|champagne|prosecco/i, 'wine'], [/spirit|whisk|gin|vodka|rum|liqueur/i, 'spirit'], [/beer|cider|lager|ale/i, 'ale'], [/soft|drink|juice|water|mixer/i, 'can'], [/snack|crisp|sweet|confection|choc/i, 'crisps'], [/house|clean/i, 'tub']];
 const TINT = { wine: ['#8e3b8a', C.leaf, C.plum], ale: [C.bark, C.teal, '#c96b3b'], can: [C.sky, C.pink, C.teal, C.violet], crisps: [C.pink, C.sky, C.leaf, C.violet], spirit: ['#e0a03c', C.sky, '#c96b3b'] };
+/** A picture of a product, chosen from its category and name. */
 function goodsArt(category = '', name = '', id = 0) {
   const k = /plain/.test((KIND.find(([r]) => r.test(category)) ?? [])[1] ?? '') ? 'plain' : (/\bice\b/i.test(name) ? 'ice' : /\bmilk\b/i.test(name) ? 'milk' : (KIND.find(([r]) => r.test(category)) ?? [0, 'carton'])[1]);
   const c = TINT[k]?.[id % TINT[k].length], high = { wine: 73, spirit: 67, ale: 58, ice: 48, milk: 43, crisps: 42, plain: 38, can: 31, tub: 31, carton: 34 }[k];

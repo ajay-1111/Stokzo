@@ -1,4 +1,5 @@
 // A plain list of what is and is not safe yet, for the owner.
+import { config } from '../shared/Config.js';
 import { settings } from './settings.js';
 import { KINDS } from '../integrations/index.js';
 import { addressOf } from './notify.js';
@@ -11,7 +12,7 @@ export async function safetyCheck({ db, shop, appUrl, mailOn }) {
     { ok: owners.every(o => o.totp_on), text: 'Every owner uses two-step sign-in', fix: 'Turn it on below' },
     { ok: appUrl.startsWith('https:'), text: 'The connection is encrypted (HTTPS)', fix: 'Ask your developer to put the server behind HTTPS and set APP_URL' },
     { ok: mailOn, text: 'Emails can be sent', fix: 'Ask your developer to set SMTP_URL and MAIL_FROM' },
-    { ok: !!backup && Date.now() - Date.parse(backup.at) < 36 * 36e5, text: 'A backup was made in the last day and a half', fix: 'Ask your developer to schedule backups' },
+    { ok: config.backup.madeByHost || !!backup && Date.now() - Date.parse(backup.at) < 36 * 36e5, text: 'A backup was made in the last day and a half', fix: 'Ask your developer to schedule backups' },
     { ok: !KINDS.payments.registry.get(s.payments.provider).linked || s.payments.live, text: 'Card payments are real, not practice', fix: 'Choose your real card machine above' },
     { ok: !!s.privacy.contact, text: 'The privacy notice says who to contact', fix: 'Add a contact on the Privacy screen' },
     { ok: !late, text: 'No data protection request is overdue', fix: 'Answer it on the Privacy screen' },

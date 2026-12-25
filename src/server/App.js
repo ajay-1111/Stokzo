@@ -26,8 +26,8 @@ const HEADERS = {
 export class App {
   #db; #o; #static = new StaticFiles(); #rates = new Map(); #exact = new Map(); #patterns = []; #partners; #cookieName;
   /** options: { db, appUrl, log, mailOn, http, cardTiming, metricsToken }. The last few exist so tests can stand in for the outside world. */
-  constructor({ db, appUrl = `http://localhost:${config.server.port}`, log = () => {}, mailOn = false, http: outbound, cardTiming, metricsToken = '' }) {
-    this.#db = db; this.#o = { appUrl, log, mailOn, http: outbound, cardTiming, metricsToken, secure: appUrl.startsWith('https:'), origin: new URL(appUrl).origin };
+  constructor({ db, appUrl = `http://localhost:${config.server.port}`, log = () => {}, mailOn = false, http: outbound, cardTiming, metricsToken = '', jobsToken = '', runJobs = null }) {
+    this.#db = db; this.#o = { appUrl, log, mailOn, http: outbound, cardTiming, metricsToken, jobsToken, runJobs, secure: appUrl.startsWith('https:'), origin: new URL(appUrl).origin };
     this.#cookieName = this.#o.secure ? '__Host-sid' : 'sid';
     this.live = new Live(db); this.metrics = new Metrics(); this.#partners = new Partners(db);
     for (const r of routes({ live: this.live, cookies: { set: (res, t) => this.#setCookie(res, t), clear: res => this.#setCookie(res, '', 0) } })) if (typeof r[1] === 'string') this.#exact.set(`${r[0]} ${r[1]}`, r); else this.#patterns.push(r);
@@ -91,13 +91,16 @@ export class App {
     fail('invalid', 'That request could not be read');
   }
 
+  /** Addresses for other machines: they need their own token, and look like a missing page without it. */
+  #machine(req, token) { const want = Buffer.from(sha(token)), got = Buffer.from(sha(req.headers.authorization?.replace(/^Bearer /, '') ?? '')); if (!token || !timingSafeEqual(want, got)) fail('missing', 'Page not found', 404); }
   /** Decide what a request is for. */
   async #handle(req, res, trace) {
     const url = new URL(req.url, 'http://x'), path = trace.path = url.pathname, { log, appUrl } = this.#o;
     if (!['GET', 'POST', 'HEAD'].includes(req.method)) fail('method', 'Not allowed', 405);
     if (path === '/healthz') return this.#json(res, { ok: true });
     if (path === '/readyz') { await this.#db.side('SELECT 1'); return this.#json(res, { ok: true }); }
-    if (path === '/metrics') { const want = Buffer.from(sha(this.#o.metricsToken)), got = Buffer.from(sha(req.headers.authorization?.replace(/^Bearer /, '') ?? '')); if (!this.#o.metricsToken || !timingSafeEqual(want, got)) fail('missing', 'Page not found', 404); res.setHeader('Content-Type', 'text/plain; version=0.0.4'); return res.end(this.metrics.page({ db: this.#db.stats(), live: this.live.count })); }
+    if (path === '/tasks') { this.#machine(req, this.#o.jobsToken); await this.#o.runJobs(); return this.#json(res, { ok: true }); }
+    if (path === '/metrics') { this.#machine(req, this.#o.metricsToken); res.setHeader('Content-Type', 'text/plain; version=0.0.4'); return res.end(this.metrics.page({ db: this.#db.stats(), live: this.live.count })); }
     if (path !== '/api/print-jobs') this.#meter(trace.ip);
     if (!path.startsWith('/api/')) { if (req.method === 'POST' || !this.#static.send(req, res, path)) fail('missing', 'Page not found', 404); return; }
     res.setHeader('Cache-Control', 'no-store');
