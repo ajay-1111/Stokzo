@@ -193,3 +193,4 @@ main { width:100%; margin-inline:auto; } main:not(.wide) { max-width:92rem; }
 @media (max-width:400px) { .front > header { gap:.35rem; padding-inline:.6rem; } .front > header .btn { padding-inline:.4rem; font-size:.82rem; } .front > header .logo { gap:.3rem; font-size:1.05rem; } }
 @media (max-height:480px) { .rail nav { position:static; } .login aside .art { width:min(180px,60%); } dialog { max-height:100dvh; } }
 @media (max-width:560px) { .page p:last-child { margin-bottom:.9rem; } }
+.line { white-space:nowrap; } .under { margin:.7rem 0 0; }

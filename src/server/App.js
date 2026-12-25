@@ -12,6 +12,7 @@ import { routes, NEEDS, RANK, STREAM } from './routes.js';
 import { signIn, startSession, askReset, useLink, deviceName } from '../modules/account.js';
 import { signUp } from '../modules/business.js';
 import { permsOf } from '../modules/people.js';
+import { useAdvice } from '../modules/advice.js';
 import { notice } from '../modules/privacy.js';
 
 /** Problems worth remembering in the security log. */
@@ -26,8 +27,9 @@ const HEADERS = {
 export class App {
   #db; #o; #static = new StaticFiles(); #rates = new Map(); #exact = new Map(); #patterns = []; #partners; #cookieName;
   /** options: { db, appUrl, log, mailOn, http, cardTiming, metricsToken }. The last few exist so tests can stand in for the outside world. */
-  constructor({ db, appUrl = `http://localhost:${config.server.port}`, log = () => {}, mailOn = false, http: outbound, cardTiming, metricsToken = '', jobsToken = '', runJobs = null }) {
+  constructor({ db, appUrl = `http://localhost:${config.server.port}`, log = () => {}, mailOn = false, http: outbound, cardTiming, metricsToken = '', jobsToken = '', runJobs = null, advice = {} }) {
     this.#db = db; this.#o = { appUrl, log, mailOn, http: outbound, cardTiming, metricsToken, jobsToken, runJobs, secure: appUrl.startsWith('https:'), origin: new URL(appUrl).origin };
+    useAdvice({ ...advice, log });
     this.#cookieName = this.#o.secure ? '__Host-sid' : 'sid';
     this.live = new Live(db); this.metrics = new Metrics(); this.#partners = new Partners(db);
     for (const r of routes({ live: this.live, cookies: { set: (res, t) => this.#setCookie(res, t), clear: res => this.#setCookie(res, '', 0) } })) if (typeof r[1] === 'string') this.#exact.set(`${r[0]} ${r[1]}`, r); else this.#patterns.push(r);

@@ -1,0 +1,5 @@
+-r ../advice/requirements.in
+httpx
+playwright
+pytest
+ruff

@@ -66,7 +66,7 @@ export async function demo(db, { name = 'Corner Cellar (demo)', mail = 'demo.tes
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { values: a } = parseArgs({ options: { demo: { type: 'boolean' }, shop: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' }, link: { type: 'boolean' } } }), env = process.env;
-  if (env.DATABASE_ADMIN_URL) await Migrator.migrate(env.DATABASE_ADMIN_URL, { app: env.DATABASE_APP_ROLE });
+  if (env.DATABASE_ADMIN_URL) await Migrator.migrate(env.DATABASE_ADMIN_URL);
   const db = new Database(env.DATABASE_URL, { vault: new Vault(Vault.loadKeys()) });
   if ((await db.all('SELECT * FROM all_shops()')).length) console.log('This database already has a shop; nothing was changed.');
   else if (a.demo) { const m = await demo(db); console.log(`Demo shop ready. Sign-ins:\n  owner@demo.test / demo-owner-1 (PIN 1111)\n  manager@demo.test / demo-manager-1 (PIN 2222)\n  staff@demo.test / demo-staff-1 (PIN 3333)\nPrint helper token: ${m.agent}`); }

@@ -14,4 +14,5 @@ web/dist/
 __pycache__/
 .venv/
 .pytest_cache/
-.browser-test.log
+.test-*.log
+.ruff_cache/

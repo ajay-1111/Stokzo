@@ -1,6 +1,6 @@
 {
   "name": "stokzo",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -19,10 +19,14 @@
     "agent": "node scripts/print-agent.js",
     "check": "node scripts/check-code.js",
     "load": "node scripts/load-test.js",
-    "test": "node scripts/check-code.js && node scripts/build-docs.js --check && node --test --test-concurrency=2 \"test/**/*.test.js\"",
-    "coverage": "node --test --test-concurrency=2 --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/rules.js\" \"test/**/*.test.js\"",
+    "test": "npm run build && npm run check && node scripts/build-docs.js --check && node --test --test-concurrency=2 \"test/**/*.test.js\"",
+    "test:python": "python3 -m ruff check advice test && python3 -m pytest test/advice",
+    "test:browser": "npm run build && python3 -m pytest test/browser",
+    "test:all": "npm test && npm run test:python && npm run test:browser",
+    "advice": "python3 -m advice",
+    "coverage": "node --test --test-concurrency=2 --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"shared/**\" \"test/**/*.test.js\"",
     "docs": "node scripts/build-docs.js",
-    "build": "vite build",
+    "build": "vite build --logLevel warn",
     "dev": "vite"
   },
   "optionalDependencies": {

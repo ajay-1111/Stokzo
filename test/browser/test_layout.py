@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 MEASURE = (Path(__file__).parent / "measure.js").read_text(encoding="utf8")
 TOUCH = {  # phones, tablets and touch tills
@@ -74,7 +75,7 @@ def test_every_screen_and_popup(person, touch, sizes, who):
             page.click(f".app [data-act={act}] >> visible=true")
             try:
                 page.wait_for_selector("dialog[open]", timeout=2500)
-            except Exception:
+            except PlaywrightTimeout:
                 continue
             page.wait_for_timeout(120)
             wrong += check(page, touch, sizes, f"{view}, {act}")

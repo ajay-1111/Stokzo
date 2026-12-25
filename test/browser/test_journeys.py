@@ -3,7 +3,7 @@ import hashlib
 import json
 from datetime import date, timedelta
 
-from conftest import money
+from running import money
 
 
 def empty_basket(page) -> None:
@@ -102,6 +102,20 @@ def test_the_owner_sees_sales_as_they_happen(person):
             break
         owner.page.wait_for_timeout(100)
     assert money(owner.page.inner_text(".lead h1")) == before + 145
+
+
+def test_advice_and_the_week_ahead(person):
+    """The owner sees a tip and seven days, and the screen still works when the advice service stops."""
+    one = person("owner")
+    p = one.page
+    p.wait_for_selector(".know :text('margin')")
+    assert p.locator(".panel:has-text('The week ahead') tbody tr").count() == 7
+    one.shop.advice.terminate()
+    one.shop.advice.wait(15)
+    one.go("stock")
+    one.go("dashboard")
+    p.wait_for_selector(":text('Advice is not available right now')")
+    assert p.is_visible(".lead h1")
 
 
 def test_ordering_from_running_low_to_the_shelf(person):

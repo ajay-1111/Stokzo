@@ -3,7 +3,7 @@
 Sign up for Google's Free Trial first and do not press **Upgrade**. Open Gemini Cloud Assist in the Google Cloud console and paste this. If it answers with a script, read it, then run it in Cloud Shell. What to do next is in [google-cloud.md](google-cloud.md).
 
 ```text
-You are setting up Google Cloud for a production web app called Stokzo (Node.js container + PostgreSQL). It holds UK staff data, so everything must stay in London (europe-west2).
+You are setting up Google Cloud for a production web app called Stokzo (a Node.js container, a small Python container beside it, and PostgreSQL). It holds UK staff data, so everything must stay in London (europe-west2).
 
 Write ONE bash script for Cloud Shell that I can safely run twice (skip anything that already exists). Stop at the first error. Show me the plan and wait for my approval before changing anything. Never print a password, key or secret value. Never create a service account key file. Do not upgrade my billing account.
 
@@ -20,15 +20,17 @@ PROJECT_ID="stokzo-" plus 6 random characters, saved to ~/stokzo.env and reused 
 
 5. SECRETS in Secret Manager, replicated only in europe-west2. Pipe values straight in, never echo them, and never replace a secret that already exists:
 - stokzo-secret-key: openssl rand -base64 32
-- stokzo-app-db-password: openssl rand -hex 24
+- stokzo-app-db-password and stokzo-advice-db-password: openssl rand -hex 24 each
+- stokzo-advice-key: openssl rand -hex 24
 - stokzo-metrics-token and stokzo-jobs-token: openssl rand -hex 32 each
 - stokzo-database-admin-url: postgres://stokzo_admin:PASSWORD@localhost/stokzo?host=/cloudsql/CONNECTION_NAME
 - stokzo-database-url: postgres://stokzo_app:APP_DB_PASSWORD@localhost/stokzo?host=/cloudsql/CONNECTION_NAME
-Do NOT create the stokzo_app database user. The app's own migration creates it with limited rights.
+- stokzo-advice-database-url: postgres://stokzo_advice:ADVICE_DB_PASSWORD@localhost/stokzo?host=/cloudsql/CONNECTION_NAME
+Do NOT create the stokzo_app or stokzo_advice database users. The app's own migration creates them with limited rights.
 
 6. SERVICE ACCOUNTS, with no other roles than these:
-- stokzo-run (the app): roles/cloudsql.client on the project; secretAccessor ONLY on stokzo-secret-key, stokzo-database-url, stokzo-metrics-token, stokzo-jobs-token.
-- stokzo-migrate (updates tables): roles/cloudsql.client on the project; secretAccessor ONLY on stokzo-database-admin-url and stokzo-app-db-password.
+- stokzo-run (the app): roles/cloudsql.client on the project; secretAccessor ONLY on stokzo-secret-key, stokzo-database-url, stokzo-metrics-token, stokzo-jobs-token, stokzo-advice-key, stokzo-advice-database-url.
+- stokzo-migrate (updates tables): roles/cloudsql.client on the project; secretAccessor ONLY on stokzo-database-admin-url, stokzo-app-db-password and stokzo-advice-db-password.
 - stokzo-deploy (GitHub): roles/run.developer on the project; roles/artifactregistry.writer ONLY on the "stokzo" repository; roles/iam.serviceAccountUser ONLY on stokzo-run and stokzo-migrate.
 Give nobody Owner or Editor except me. Remove Editor from the default compute service account if it has it.
 

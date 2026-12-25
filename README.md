@@ -1,7 +1,7 @@
 <h1 align="center">Stokzo</h1>
 <p align="center"><b>The till, stockroom and staff room for off-licences.</b><br>One screen for a single corner shop. The same app for a business with many.</p>
 <p align="center">
-  <img alt="Node 22" src="https://img.shields.io/badge/Node.js-22-560a2b"> <img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-9c1433"> <img alt="One required package" src="https://img.shields.io/badge/required_packages-1-cf3f1b">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-560a2b"> <img alt="Node 22" src="https://img.shields.io/badge/Node.js-22-7a1030"> <img alt="Python 3.13" src="https://img.shields.io/badge/Python-3.13-9c1433"> <img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-cf3f1b">
 </p>
 
 ![The Stokzo home page](docs/home.png)
@@ -14,19 +14,29 @@
 
 - **Sell:** scan, tap or type. Cash, card or both, offers, age checks, licensing hours, parked sales, refunds, and a screen for the customer. It keeps selling with no internet.
 - **Stock:** deliveries, use-by dates, counts, low-stock alerts, supplier orders, price-file import, and moves between shops.
-- **See:** a live dashboard, nine kinds of report, and advice worked out from the shop's own numbers.
+- **See:** a live dashboard, nine kinds of report, and advice and a week-ahead forecast worked out from the shop's own numbers.
 - **Team:** invitations, permissions, clocking in, rota, holidays and payslips.
 - **Trust:** sealed records that show any tampering, privacy tools for UK GDPR, two-step sign-in, and encrypted backups.
+- **Fit:** the same screens on phones, tills, laptops and large monitors. Tests measure every one at 23 sizes in three kinds of browser.
 - **Connect:** card machines, barcode databases, stock systems and email, all chosen on a screen.
 
 **[Open the design document](docs/lld.html)** for every feature with its flow diagram, steps, rules, refusals and tests, plus the data dictionary, role matrix and traceability. GitHub shows it as code, so download it and open it in a browser.
+
+## What it is made of
+
+| Part | Written in | Its job |
+| --- | --- | --- |
+| Screens | React | Everything people see and touch |
+| Server | Node.js | Sign-in, rules, sales, stock, pay, printing, emails |
+| Advice | Python (FastAPI) | Tips and the week ahead. It can only read, and the shop carries on if it stops |
+| Database | PostgreSQL | Every record, kept apart shop by shop |
 
 ## Try it in two minutes
 
 With Docker:
 
 ```sh
-cp .env.example .env      # fill in SECRET_KEY, DB_ADMIN_PASSWORD and DB_APP_PASSWORD
+cp .env.example .env      # fill in the five empty values at the top
 docker compose up --build
 docker compose run --rm app node scripts/setup.js --demo
 ```
@@ -34,12 +44,20 @@ docker compose run --rm app node scripts/setup.js --demo
 Without Docker, you need Node 22.13 or later and PostgreSQL 16:
 
 ```sh
-npm ci
+npm ci && npm run build
 export SECRET_KEY=$(npm run --silent key)
 export DATABASE_ADMIN_URL=postgres://postgres:password@localhost/stokzo      # an empty database
 export DATABASE_URL=postgres://stokzo_app:choose-one@localhost/stokzo
-DATABASE_APP_PASSWORD=choose-one npm run migrate
+DATABASE_APP_PASSWORD=choose-one DATABASE_ADVICE_PASSWORD=choose-two npm run migrate
 npm run demo
+```
+
+For advice as well (Python 3.11 or later), before `npm run demo` set `ADVICE_KEY` to any 32 characters or more, then in a second window with the same `ADVICE_KEY`:
+
+```sh
+pip install -r advice/requirements.txt
+export ADVICE_DATABASE_URL=postgres://stokzo_advice:choose-two@localhost/stokzo
+npm run advice
 ```
 
 Open http://localhost:3000 and sign in:
@@ -65,20 +83,27 @@ A new card company or stock system is one small file. See [docs/integrations.md]
 ## How the code is laid out
 
 ```
-public/             screens, pictures and offline selling
+web/                React screens, pictures and offline selling
+shared/             prices, ages and barcodes, used by the screens and the server
 src/server/         requests, live updates, jobs, keys for other systems
 src/modules/        one file for each feature
 src/integrations/   plug-ins: cards, barcodes, events, email
 src/shared/         classes that everything else uses
+advice/             the Python service: tips and the week ahead
 migrations/         the database
 config/             every rule and limit
-test/               unit, feature and security tests
+test/               server, Python and browser tests
+deploy/             the Google Cloud service
 ```
 
 ## Tests
 
 ```sh
-TEST_DATABASE_ADMIN_URL=postgres://postgres:password@localhost:5432 npm test
+export TEST_DATABASE_ADMIN_URL=postgres://postgres:password@localhost:5432
+npm test                       # the server
+pip install -r test/requirements.txt && python3 -m playwright install
+npm run test:python            # the advice service
+npm run test:browser           # every screen; STOKZO_BROWSER=firefox or webkit for the others
 ```
 
 They run against a real PostgreSQL that is made and thrown away. `npm test` also fails if a function has no comment, is copied, or holds a value that belongs in configuration, or if the design document no longer matches the code. How changes are made and released is in [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -96,10 +121,10 @@ They run against a real PostgreSQL that is made and thrown away. `npm test` also
 
 ## Before a real shop relies on it
 
-- Try it with the shop's own scanner, printer, drawer and card machine. It has only been tested with stand-ins so far.
+- Try it with the shop's own scanner, printer, drawer and card machine, and on its own till screen and phones. It has only been tested with stand-ins and copied screen sizes so far.
 - Turn on two-step sign-in for every owner, and set up email and daily backups. The Set up screen lists what is missing.
 - Register with the ICO, and copy the alcohol hours from the premises licence.
 - Have an independent security test, and ask a lawyer and an accountant to check the wording, tax and wage settings.
 - It does not calculate tax or National Insurance and does not replace payroll software.
 
-The font is Albert Sans, under the open licence in [`public/FONT-LICENCES.txt`](public/FONT-LICENCES.txt). The drawings are our own.
+The font is Albert Sans, under the open licence in [`web/public/FONT-LICENCES.txt`](web/public/FONT-LICENCES.txt). The drawings are our own.

@@ -10,15 +10,25 @@ services:
   migrate:
     build: .
     command: ["node", "scripts/migrate.js"]
-    environment: { DATABASE_ADMIN_URL: "postgres://stokzo_admin:${DB_ADMIN_PASSWORD}@db/stokzo", DATABASE_APP_PASSWORD: "${DB_APP_PASSWORD:?Set it in .env}" }
+    environment: { DATABASE_ADMIN_URL: "postgres://stokzo_admin:${DB_ADMIN_PASSWORD}@db/stokzo", DATABASE_APP_PASSWORD: "${DB_APP_PASSWORD:?Set it in .env}", DATABASE_ADVICE_PASSWORD: "${DB_ADVICE_PASSWORD:?Set it in .env}" }
     depends_on: { db: { condition: service_healthy } }
+    networks: [inside]
+  advice:                       # Python: tips and the week ahead. It can only read, and only the app can reach it
+    build: { context: ., dockerfile: advice/Dockerfile }
+    restart: unless-stopped
+    environment: { ADVICE_DATABASE_URL: "postgres://stokzo_advice:${DB_ADVICE_PASSWORD}@db/stokzo", ADVICE_KEY: "${ADVICE_KEY:?Set it in .env}", ADVICE_HOST: "0.0.0.0" }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
     networks: [inside]
   app:
     build: .
     restart: unless-stopped
     ports: ["127.0.0.1:3000:3000"]      # put an HTTPS proxy such as Caddy in front of this
     env_file: .env
-    environment: { DATABASE_URL: "postgres://stokzo_app:${DB_APP_PASSWORD}@db/stokzo" }
+    environment: { DATABASE_URL: "postgres://stokzo_app:${DB_APP_PASSWORD}@db/stokzo", ADVICE_URL: "http://advice:8100" }
     depends_on: { migrate: { condition: service_completed_successfully } }
     read_only: true
     tmpfs: ["/tmp"]

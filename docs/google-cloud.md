@@ -1,6 +1,6 @@
 # Putting Stokzo on Google Cloud
 
-Everything runs in London (`europe-west2`): Cloud Run for the app, Cloud SQL for PostgreSQL, and Secret Manager for keys.
+Everything runs in London (`europe-west2`): Cloud Run for the app with its advice service beside it, Cloud SQL for PostgreSQL, and Secret Manager for keys.
 
 ## What it costs
 
@@ -25,7 +25,7 @@ In the repository: **Settings > Secrets and variables > Actions > Variables**. T
 | `APP_URL` | CLOUD_RUN_URL, with no slash at the end |
 | `MAIL_FROM` | `Stokzo <hello@your-domain>` |
 
-Then merge into `main`, or press **Actions > deploy > Run workflow**. It tests, builds, updates the tables and switches over. Until `GCP_PROJECT_ID` exists, it does nothing.
+Then merge into `main`, or press **Actions > deploy > Run workflow**. It tests, builds both images, updates the tables and switches over to what [deploy/service.yaml](../deploy/service.yaml) describes. Until `GCP_PROJECT_ID` exists, it does nothing.
 
 ## 3. Make the first shop
 

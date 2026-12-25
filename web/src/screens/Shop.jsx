@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api, refreshProducts } from '../lib/api.js';
 import { S, can, daysAgo, greeting, level, rank, refresh, shopHour, today } from '../lib/store.js';
-import { clockTime, gbp, hm, many, when } from '../lib/format.js';
+import { clockTime, day, gbp, hm, many, when } from '../lib/format.js';
 import { counterArt, storeArt } from '../art.js';
 import { Art, Bit, inSvg } from '../ui/Art.jsx';
 import { Act, Buttons, Named, NamedBy, Nothing, Panel, Progress, Roll, Table, Top, Tube } from '../ui/controls.jsx';
@@ -38,6 +38,16 @@ export const Stock = loaded(async () => { await refreshProducts(); const [order,
 const HourChart = ({ hours, max, now }) => <div className="chart" role="img" aria-label={`Sales by hour: ${hours.filter(x => x.s).map(x => `${x.h}:00 ${gbp(x.s)}`).join(', ') || 'none yet'}`}><div className="bars" aria-hidden="true">{hours.map(x => <i key={x.h} style={{ '--v': `${x.s > 0 ? Math.max(2, Math.round(x.s / max * 100)) : 0}%` }} />)}</div><div className="hours" aria-hidden="true">{hours.map(x => <span key={x.h} className={x.h === now ? 'now' : ''}>{x.h}<em>{gbp(x.s)}</em></span>)}</div></div>;
 /** Which picture goes with a piece of advice. */
 const HINT = { stock: 'empty', reports: 'chart', setup: 'scanner', fix: 'scanner', team: 'people', log: 'shield' };
+/** Whole pounds, because a forecast is never exact to the penny. */
+const about = p => `£${Math.round(p / 100).toLocaleString('en-GB')}`;
+/** Tips and the week ahead, from the advice service. If it is resting, the rest of the screen carries on. */
+function Advice({ on, advice, open }) {
+  if (!on) return null;
+  if (!advice) return <p className="muted">Advice is not available right now. Sales and stock are not affected.</p>;
+  const { days, off } = advice.forecast, known = days.some(x => x.expected != null);
+  return <>{advice.tips.length > 0 && <Panel title="Worth knowing"><ul className="know">{advice.tips.map(i => <li key={i.title} className={i.level}><Act act="go" view={open(i.view)}><Bit name={HINT[i.view] ?? 'chart'} /><span><b>{i.title}</b><span>{i.why}</span></span></Act></li>)}</ul></Panel>}
+    {known && <Panel title="The week ahead"><Table heads={['Day', '#Expect', '#Range']} rows={days.map(x => [<span className="line">{day(x.date)}</span>, x.expected != null ? about(x.expected) : x.quiet ? 'Holiday' : 'Too new', x.expected == null ? '' : `${about(x.low)} to ${about(x.high)}`])} /><p className="muted under">The average of the same weekday in recent weeks, with the lowest and highest{off != null && `. Lately it has been about ${off}% out`}. Weather and events are not included.</p></Panel>}</>;
+}
 /** The owner's live view of today. */
 export const Dashboard = loaded(async () => { const d = await api('/dashboard'), was = S.lastSales ?? 0; S.lastSales = d.sales; return { d, was }; }, ({ d, was }) => {
   const max = Math.max(1, ...d.hours.map(h => h.sales)), diff = d.lastWeek ? Math.round(((d.sales - d.lastWeek) / d.lastWeek) * 100) : null, from = Math.min(8, ...d.hours.map(h => h.hour)), to = Math.max(22, ...d.hours.map(h => h.hour)), low = Object.values(d.order).flat(), on = d.working.length;
@@ -46,7 +56,7 @@ export const Dashboard = loaded(async () => { const d = await api('/dashboard'),
     <section className="today" aria-label="Takings today"><div><div className="lead"><h1><Roll value={d.sales} from={was} /></h1><p>taken today{diff != null && <>, <b className={diff < 0 ? 'down' : ''}>{diff === 0 ? 'level with' : `${Math.abs(diff)}% ${diff > 0 ? 'up on' : 'down on'}`}</b> {gbp(d.lastWeek)} this time last week</>}</p></div>
       <dl><div><dt>Gross profit</dt><dd>{gbp(d.profit)}</dd></div><div><dt>VAT in sales</dt><dd>{gbp(d.vat)}</dd></div><div><dt>Sales</dt><dd>{d.transactions}</dd></div></dl></div><HourChart hours={hours} max={max} now={shopHour()} /></section>
     {d.unmatched ? <p>Profit leaves out {gbp(d.unmatched)} of manual sales until you match them.</p> : null}
-    {d.insights.length > 0 && <Panel title="Worth knowing"><ul className="know">{d.insights.map(i => <li key={i.title} className={i.level}><Act act="go" view={open(i.view)}><Bit name={HINT[i.view] ?? 'chart'} /><span><b>{i.title}</b><span>{i.why}</span></span></Act></li>)}</ul></Panel>}
+    <Advice on={d.adviceOn} advice={d.advice} open={open} />
     <div className="cols"><Panel title="Needs your attention">{d.attention.length ? <ul className="todo">{d.attention.map(a => <li key={a.text}><Act act="go" view={open(a.view)}><span>{a.text[0].toUpperCase() + a.text.slice(1)}</span><b>{a.count}</b></Act></li>)}</ul> : <Nothing pic="shield">All clear. Nothing needs you right now.</Nothing>}</Panel>
       <Panel title="Best sellers today"><Table heads={['Product', '#Sold', '#Taken']} rows={d.top.map(t => [<NamedBy name={t.name} />, t.qty, gbp(t.sales)])} none="No sales yet today." pic="till" /></Panel>
       <Panel title="Running low"><Table heads={['Product', '#Left', '#Order']} rows={low.slice(0, 8).map(i => [<NamedBy name={i.name} />, i.stock, i.suggest])} none="Nothing is running low." pic="done" />{low.length > 8 && <p>{low.length - 8} more in Stock.</p>}</Panel>

@@ -33,8 +33,13 @@ export const tables = (() => { const s = read('migrations/001_base.sql'); return
 export const refusals = ['src/modules', 'src/server', 'src/shared', 'src/integrations'].flatMap(js).flatMap(f => [...read(f).matchAll(/(?:(?:fail|broken)\(|new AppError\((\d{3}), )'(\w+)', (['`])((?:(?!\3)[^\\]|\\.)*)\3(?:, (\d{3}))?/g)].map(m => ({ code: m[2], file: f, status: Number(m[1] ?? m[5] ?? 400), message: m[4].replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, '…') })));
 /** Every setting, flattened, with its starting value. */
 export const settings = (() => { const out = [], walk = (o, p) => { for (const [k, v] of Object.entries(o)) if (k !== '//') { if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, [...p, k]); else out.push([[...p, k].join('.'), Array.isArray(v) ? JSON.stringify(v) : String(v)]); } }; walk(JSON.parse(read('config/default.json')), []); return out; })();
-/** Every test, by file. */
-export const tests = ['test/unit', 'test/features', 'test/security'].flatMap(js).map(f => ({ file: f, names: [...read(f).matchAll(/^test\((['"`])(.+?)\1, /gm)].map(m => m[2].replaceAll("\\'", "'")) }));
+/** The advice service, written in Python: each file, what it is for, and its functions. */
+export const python = readdirSync(root + 'advice').filter(f => f.endsWith('.py')).map(f => { const s = read(`advice/${f}`); return { file: `advice/${f}`, about: s.match(/^"{3}([^\n]*?)(?:"{3})?\n/)?.[1] ?? '', functions: [...s.matchAll(/^ {0,4}(?:async )?def (\w+)\([\s\S]*?\n {4,8}"{3}([\s\S]*?)"{3}/gm)].filter(m => !m[1].startsWith('_')).map(m => ({ name: m[1], about: m[2].replace(/\s+/g, ' ') })) }; });
+/** The screens, written in React: each file, what it is for, and its components and functions. */
+export const screens = ['web/src', 'web/src/screens', 'web/src/ui', 'web/src/lib', 'web/src/actions'].flatMap(d => readdirSync(root + d).filter(f => /\.jsx?$/.test(f)).map(f => `${d}/${f}`)).map(f => { const s = read(f); return { file: f, about: s.match(/^\/\/ (.*)/)?.[1] ?? '', functions: [...s.matchAll(/^(?:export )?(?:async )?(?:function|const) ([A-Z]?\w+)/gm)].map(m => ({ name: m[1], about: above(s, m.index) })).filter(x => x.about) }; });
+/** Every test, by file: Node.js, then Python. */
+const node = ['test/unit', 'test/features', 'test/security'].flatMap(js).map(f => ({ file: f, names: [...read(f).matchAll(/^test\((['"`])(.+?)\1, /gm)].map(m => m[2].replaceAll("\\'", "'")) }));
+export const tests = [...node, ...['test/advice', 'test/browser'].flatMap(d => readdirSync(root + d).filter(f => /^test_.*\.py$/.test(f)).map(f => ({ file: `${d}/${f}`, names: [...read(`${d}/${f}`).matchAll(/^def test_\w+\([\s\S]*?\n {4}"{3}([\s\S]*?)"{3}/gm)].map(m => m[1].replace(/\s+/g, ' ').replace(/\.$/, '')) })))];
 /** The version being described. */
 export const version = JSON.parse(read('package.json')).version;
 export { read };

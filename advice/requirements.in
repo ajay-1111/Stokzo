@@ -1,0 +1,4 @@
+fastapi
+psycopg[binary,pool]
+tzdata
+uvicorn

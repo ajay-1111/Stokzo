@@ -8,7 +8,7 @@ import { Csv } from '../shared/Csv.js';
 import { config } from '../shared/Config.js';
 import { orderList, expiringSoon } from './stock.js';
 import { expectedCash } from './sales.js';
-import { insights } from './insights.js';
+import { adviceOn, askAdvice } from './advice.js';
 
 // Sales before VAT, minus the cost of goods. Manual sales have no cost until they are matched.
 const COST = 'COALESCE(l.cost,f.cost)';
@@ -49,7 +49,7 @@ export function toCsv(r) {
 
 /** Everything on the owner's Today screen. */
 export async function dashboard({ db, shop }) {
-  const today = local(shop.timezone).date, last = addDays(today, -7);
+  const advice = askAdvice(shop), today = local(shop.timezone).date, last = addDays(today, -7);
   const t = await db.get(`SELECT ${SUMS}, COUNT(DISTINCT CASE WHEN s.kind='sale' THEN s.id END) AS transactions ${FROM} WHERE s.local_date=?`, today);
   const before = (await db.get('SELECT COALESCE(SUM(total),0) t FROM sales WHERE local_date=? AND created_at<=?', last, fromNow({ days: -7 }))).t;
   const shifts = await db.all('SELECT s.*, u.name FROM shifts s JOIN users u ON u.id=s.user_id WHERE s.closed_at IS NULL');
@@ -69,7 +69,7 @@ export async function dashboard({ db, shop }) {
     top: await db.all(`SELECT COALESCE(p.name,l.name) AS name, SUM(l.qty) AS qty, SUM(l.line_total) AS sales ${FROM} WHERE s.local_date=? GROUP BY 1 HAVING SUM(l.qty)>0 ORDER BY 3 DESC LIMIT 6`, today),
     drawers: await Promise.all(shifts.map(async s => ({ name: s.name, openedAt: s.opened_at, expected: await expectedCash(db, s) }))),
     working: await db.all('SELECT u.name, t.started_at AS since FROM time_entries t JOIN users u ON u.id=t.user_id WHERE t.ended_at IS NULL'),
-    order: groups, attention, insights: await insights({ db, shop }),
+    order: groups, attention, adviceOn: adviceOn(), advice: await advice,
   };
 }
 
@@ -109,7 +109,7 @@ export async function dailySummary(db, shop, seal) {
   const cash = await db.get('SELECT COUNT(*) n, COALESCE(SUM(counted-expected),0) d FROM shifts WHERE (closed_at AT TIME ZONE ?)::date=?', shop.timezone, day);
   const s = [`${shop.name}, ${day}`, '', `You took ${gbp(t.t)} from ${t.n} sales${before ? `, ${Math.abs(Math.round(((t.t - before) / before) * 100))}% ${t.t >= before ? 'up on' : 'down on'} the same day last week` : ''}.`];
   if (cash.n) s.push(cash.d ? `Drawers were ${gbp(Math.abs(cash.d))} ${cash.d > 0 ? 'over' : 'short'} in total.` : 'Every drawer matched.');
-  const tips = (await insights({ db, shop })).slice(0, 4);
+  const tips = ((await askAdvice(shop))?.tips ?? []).slice(0, 4);
   if (tips.length) s.push('', 'Worth knowing', ...tips.map(i => `- ${i.title}. ${i.why}`));
   if (seal) s.push('', `Record seal: ${seal}`, 'Keep this email. The seal can show later whether records were removed.');
   const change = before ? Math.round(((t.t - before) / before) * 100) : null;

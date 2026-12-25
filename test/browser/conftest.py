@@ -1,99 +1,15 @@
-"""Starts a real server on a real PostgreSQL with a sample shop, and opens a real browser on it.
+"""Opens real browsers on a real, running Stokzo.
 
 STOKZO_BROWSER picks the engine: chromium (Chrome, Edge, Android tills), firefox, or webkit (Safari, iPhone, iPad).
 """
-import base64
 import os
-import re
-import secrets
-import socket
-import subprocess
-import time
-from pathlib import Path
-from urllib.error import URLError
-from urllib.parse import urlsplit
-from urllib.request import urlopen
 
-import psycopg
 import pytest
 from playwright.sync_api import Page, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from running import Shop
 
-ROOT = Path(__file__).resolve().parents[2]
-ADMIN = os.environ.get("TEST_DATABASE_ADMIN_URL", "postgres://postgres@localhost:5432")
 ENGINE = os.environ.get("STOKZO_BROWSER", "chromium")
-
-
-def free_port() -> int:
-    """Ask the computer for a port nothing else is using."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-class Shop:
-    """One running copy of Stokzo with its own database."""
-
-    def __init__(self) -> None:
-        """Make the database, fill it with the sample shop and start the server."""
-        self.name = f"browser_{os.getpid()}_{secrets.token_hex(3)}"
-        self.admin = f"{ADMIN}/{self.name}"
-        with psycopg.connect(f"{ADMIN}/postgres", autocommit=True) as db:
-            db.execute(f"CREATE DATABASE {self.name}")
-        at, port = urlsplit(ADMIN), free_port()
-        password = os.environ.get("TEST_APP_PASSWORD", "")
-        login = f"stokzo_app:{password}" if password else "stokzo_app"
-        self.url = f"http://localhost:{port}"
-        env = {
-            **os.environ,
-            "DATABASE_ADMIN_URL": self.admin,
-            "DATABASE_URL": f"postgres://{login}@{at.hostname}:{at.port}/{self.name}",
-            "SECRET_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
-            "PORT": str(port),
-            "APP_URL": self.url,
-            "STOKZO__security__checkBreachedPasswords": "false",
-            "STOKZO__server__maxRequestsPerMinute": "100000",
-            "STOKZO__app__signup": "true",
-        }
-        subprocess.run(["node", "scripts/setup.js", "--demo"], cwd=ROOT, env=env, check=True, capture_output=True)
-        self.sql("UPDATE shops SET alcohol_from='00:00', alcohol_to='00:00'")  # tests can run at any hour
-        self.env = env
-        self.log = open(ROOT / ".browser-test.log", "w+", encoding="utf8")
-        self.start()
-
-    def start(self) -> None:
-        """Switch the server on and wait until it answers."""
-        self.server = subprocess.Popen(["node", "src/main.js"], cwd=ROOT, env=self.env, stdout=self.log, stderr=self.log)
-        for _ in range(100):
-            try:
-                urlopen(self.url + "/healthz", timeout=1)
-                return
-            except (URLError, ConnectionError):
-                time.sleep(0.2)
-        raise RuntimeError("The server did not start. See .browser-test.log")
-
-    def stop(self) -> None:
-        """Switch the server off, as a power cut or lost connection would."""
-        self.server.terminate()
-        self.server.wait(15)
-
-    def sql(self, text: str, *values):
-        """Run SQL as the administrator and return the rows, if there are any."""
-        with psycopg.connect(self.admin, autocommit=True) as db:
-            done = db.execute(text, values or None)
-            return done.fetchall() if done.description else []
-
-    def errors(self) -> list[str]:
-        """Every error the server wrote to its log."""
-        self.log.flush()
-        return [line for line in Path(self.log.name).read_text(encoding="utf8").splitlines() if '"level":"error"' in line]
-
-    def close(self) -> None:
-        """Stop the server and remove the database."""
-        self.stop()
-        self.log.close()
-        with psycopg.connect(f"{ADMIN}/postgres", autocommit=True) as db:
-            db.execute(f"DROP DATABASE {self.name} WITH (FORCE)")
 
 
 class Person:
@@ -181,6 +97,9 @@ def browser(engines):
 def shop():
     """A fresh shop for each file of tests. At the end, no error may be in the server's log."""
     s = Shop()
+    s.sql("UPDATE products SET cost=price WHERE name='Tonic water 1L'")  # something for the advice service to notice
+    s.start_advice()
+    s.start()
     yield s
     errors = s.errors()
     s.close()
@@ -203,8 +122,3 @@ def person(browser, shop):
     for one in opened:
         one.context.close()
     assert not troubles, troubles
-
-
-def money(text: str) -> int:
-    """'£1,234.50' as pence."""
-    return round(float(re.sub(r"[^\d.]", "", text)) * 100)
