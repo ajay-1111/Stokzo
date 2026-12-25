@@ -24,7 +24,7 @@ Object.assign(A, {
   /** Change somebody's details. */
   customerEdit: async d => { if (await join(pickOne('people', d))) { toast('Saved'); refresh(); } },
   /** The things done less often for one customer. */
-  customerMore: async d => { const c = pickOne('people', d), next = await ask({ title: c.name, pic: 'people', ok: null, cancel: 'Close', body: <div className="stack"><Pick value="points">Add or take away points</Pick><a className="btn" href={`/api/customers/${c.id}/data`} download>Download everything kept about them</a><Pick value="erase">Remove their details</Pick></div> }); if (next) await (next === 'points' ? points : erase)(c); },
+  customerMore: async d => { const c = pickOne('people', d), next = await ask({ title: c.name, pic: 'people', ok: null, cancel: 'Close', body: <div className="stack"><Pick value="points">Add or take away points</Pick><a className="btn" href={`/api/customers/${c.id}/data`} download>Download their data</a><Pick value="erase">Remove their details</Pick></div> }); if (next) await (next === 'points' ? points : erase)(c); },
   /** What happened to one gift card. */
   giftStory: async d => { const g = pickOne('gifts', d), W = { sold: 'Sold', topped_up: 'Topped up', spent: 'Spent', refund: 'Refund put back', taken_back: 'Taken back' }, rows = await api(`/gifts/history?id=${g.id}`); await ask({ title: `Gift card ending ${g.last4}`, pic: 'card', ok: null, cancel: 'Close', body: <Table heads={['When', 'What', '#Amount', 'Who']} rows={rows.map(r => [when(r.at), W[r.reason], gbp(r.amount), r.name])} /> }); },
   /** Stop a lost card, or allow it again. */

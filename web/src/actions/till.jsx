@@ -221,7 +221,7 @@ function SalesList({ first }) {
 
 /** How much a gift card is for, and its number. A new number is made here, by the till, so nothing is lost if the connection drops after paying. */
 function GiftForm({ code }) {
-  const [text, set] = useState(code ?? ''), R = S.me.rules.gifts; return <><p>{code ? 'Money goes on the card when this sale is paid.' : 'Scan a card from your own pack, or press the button to print a new one on the receipt.'}</p><div className="with"><label className="field"><span>Gift card number</span><input name="code" value={text} onChange={e => set(e.target.value)} autoComplete="off" required /></label><button type="button" data-new="" onClick={() => set(R.starts + [...crypto.getRandomValues(new Uint32Array(R.digits - R.starts.length))].map(n => n % 10).join(''))}>Make a number</button></div>
+  const [text, set] = useState(code ?? ''), R = S.me.rules.gifts; return <><p>{code ? 'Money goes on the card when this sale is paid.' : 'Scan a card from your own pack, or press the button to print a new one on the receipt.'}</p><div className="with"><label className="field"><span>Gift card number</span><input name="code" value={text} onChange={e => set(e.target.value)} autoComplete="off" required /></label><button type="button" data-new="" onClick={() => set(R.starts + [...crypto.getRandomValues(new Uint8Array(256))].map(n => n >> 4).filter(n => n < 10).slice(0, R.digits - R.starts.length).join(''))}>Make a number</button></div>
     <Money label="How much" name="amount" required /><Buttons>{[1000, 2000, 5000].map(n => <button type="button" key={n} data-note={n} onClick={e => { e.target.form.elements.amount.value = pounds(n); }}>{gbp(n)}</button>)}</Buttons></>;
 }
 /** Sell or top up a gift card. */
