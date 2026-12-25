@@ -51,7 +51,7 @@ export function Till() {
   useEffect(catchScans, []);
   useEffect(() => { const t = setInterval(() => { if (S.online && !S.find && !S.dialog) refreshProducts().catch(() => {}); }, 60000); return () => clearInterval(t); }, []);
   // The basket fills the space under whatever is above it, however tall that is.
-  useEffect(() => { const fit = () => till.current?.style.setProperty('--top', `${Math.round(till.current.getBoundingClientRect().top + scrollY)}px`), eye = new ResizeObserver(fit); fit(); eye.observe(document.body); addEventListener('resize', fit); return () => { eye.disconnect(); removeEventListener('resize', fit); }; }, []);
+  useEffect(() => { let was, soon; const fit = () => { cancelAnimationFrame(soon); soon = requestAnimationFrame(() => { const top = till.current && `${Math.round(till.current.getBoundingClientRect().top + scrollY)}px`; if (top && top !== was) till.current.style.setProperty('--top', was = top); }); }, eye = new ResizeObserver(fit); fit(); eye.observe(document.body); addEventListener('resize', fit); return () => { cancelAnimationFrame(soon); eye.disconnect(); removeEventListener('resize', fit); }; }, []);
   // On a phone, the shortcut to the basket hides once the pay buttons are on screen.
   useEffect(() => { if (!n) return; const eye = new IntersectionObserver(e => jump.current?.classList.toggle('away', e[0].intersectionRatio > .98), { rootMargin: '0px 0px -60px', threshold: [0, .5, 1] }); eye.observe(pay.current); return () => eye.disconnect(); }, [n > 0]);
   return <><div className="till" ref={till}><section aria-label="Products"><ScanBox />

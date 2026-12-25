@@ -24,7 +24,8 @@ export function noteMove() {
   const first = here === null || history.state?.at === at; here = at; history[first ? 'replaceState' : 'pushState']({ at }, '', `#/${at}`);
 }
 /** Scroll back to where somebody was, as soon as the screen is long enough, unless they have already moved. */
-function settle(y) { let tries = 40, stop = false; const quit = () => { stop = true; }; addEventListener('wheel', quit, { once: true }); addEventListener('touchstart', quit, { once: true }); const step = () => { if (stop || !tries--) return; scrollTo(0, y); if (Math.abs(scrollY - y) > 2) setTimeout(step, 50); }; step(); }
+function settle(y) { let tries = 40, held = 0, stop = false; const quit = () => { stop = true; }; addEventListener('wheel', quit, { once: true }); addEventListener('touchstart', quit, { once: true }); addEventListener('keydown', quit, { once: true }); const step = () => { if (stop || !tries--) return; scrollTo(0, y); held = Math.abs(scrollY - y) > 2 ? 0 : held + 1; if (held < 8) setTimeout(step, 50); }; // Safari may scroll by itself a moment later, so hold it briefly
+  step(); }
 /** Follow Back and Forward while somebody is signed in. Returns a function that stops. */
 export function follow() {
   history.scrollRestoration = 'manual';
