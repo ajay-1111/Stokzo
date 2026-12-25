@@ -27,7 +27,7 @@ async function work() {
   const app = new App({ db, appUrl, log, mailOn: !!env.SMTP_URL || !!env.EMAIL_PROVIDER, advice: { key: env.ADVICE_KEY, url: env.ADVICE_URL }, metricsToken: env.METRICS_TOKEN, jobsToken: env.JOBS_TOKEN, runJobs: async () => { await jobs.daily(); await jobs.sendWaiting(); } });
   await app.listen(Number(env.PORT ?? config.server.port)); jobs.start(); log({ event: 'started', url: appUrl, worker: cluster.worker?.id });
   let stopping = false;
-  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, async () => { if (stopping) return; stopping = true; jobs.stop(); await app.close(); await db.close(); log({ event: 'stopped' }); await logger.flush(); process.exit(0); });
+  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, async () => { if (stopping) return; stopping = true; await Promise.all([jobs.stop(), app.close()]); await db.close(); log({ event: 'stopped' }); await logger.flush(); process.exit(0); });
 }
 if (cluster.isPrimary && env.DATABASE_ADMIN_URL) await Migrator.migrate(env.DATABASE_ADMIN_URL, { log });
 const workers = Number(env.WORKERS ?? 1);

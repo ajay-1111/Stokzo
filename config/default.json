@@ -1,7 +1,7 @@
 {
   "//": "Every business rule and limit lives here. To change one, copy it into config/local.json or a file named by CONFIG_FILE, or set STOKZO__section__name in the environment. Nothing in the code needs to change.",
   "app": { "name": "stokzo", "title": "Stokzo", "currency": "GBP", "currencySign": "£", "locale": "en-GB", "timezone": "Europe/London", "nation": "england", "signup": false, "privacyEmail": "" },
-  "server": { "port": 3000, "host": "0.0.0.0", "bodyLimit": 2000000, "requestTimeoutMs": 90000, "headersTimeoutMs": 10000, "maxRequestsPerMinute": 600, "liveHeartbeatMs": 20000, "trustProxy": false },
+  "server": { "port": 3000, "host": "0.0.0.0", "bodyLimit": 2000000, "requestTimeoutMs": 90000, "headersTimeoutMs": 10000, "maxRequestsPerMinute": 600, "liveHeartbeatMs": 20000, "stopSeconds": 5, "trustProxy": false },
   "database": { "poolSize": 10, "sideConnections": 2, "statementTimeoutMs": 15000, "lockTimeoutMs": 8000, "slowQueryMs": 500, "retries": 5 },
   "security": {
     "passwordMin": 12, "passwordMax": 200, "pinMin": 4, "managerPinMin": 6, "pinMax": 8,

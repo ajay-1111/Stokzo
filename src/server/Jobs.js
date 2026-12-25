@@ -10,11 +10,13 @@ import { sealOf } from '../modules/records.js';
 
 /** Work that happens by itself: sending emails and events, morning emails, and deleting what is past its date. Safe to run on several servers. */
 export class Jobs {
-  #timers = []; #db; #send; #appUrl; #log; #busy = false;
+  #timers = []; #db; #send; #appUrl; #log; #busy = false; #running = new Set();
   /** `send` hands an email to the chosen provider. */
   constructor({ db, send, appUrl, log }) { this.#db = db; this.#send = send; this.#appUrl = appUrl; this.#log = log; }
   /** Begin, and repeat. */
-  start() { this.#timers = [setInterval(() => this.sendWaiting(), config.email.everyMs), setInterval(() => this.everyMinute(), 60_000)]; this.everyMinute(); }
+  start() { this.#timers = [setInterval(() => this.#track(this.sendWaiting()), config.email.everyMs), setInterval(() => this.#track(this.everyMinute()), 60_000)]; this.#track(this.everyMinute()); }
+  /** Remember work until it is done, so the server never closes the database under it. */
+  #track(work) { this.#running.add(work); work.finally(() => this.#running.delete(work)); }
   /** The jobs that look for work once a minute. */
   async everyMinute() { await this.tellPeople().catch(e => this.#log({ level: 'error', event: 'notices_failed', reason: String(e.stack) })); await this.daily(); }
   /** Send what is waiting, one batch at a time. */
@@ -54,6 +56,6 @@ export class Jobs {
     await db.run(`INSERT INTO system_state (key,value) VALUES ('last_tidy',?) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, at=now()`, today);
     this.#log({ event: 'tidied', gone });
   }
-  /** Stop repeating. */
-  stop() { this.#timers.forEach(clearInterval); }
+  /** Stop repeating, and let work that has begun finish, for a few seconds at most. */
+  async stop() { this.#timers.forEach(clearInterval); await Promise.race([Promise.allSettled(this.#running), new Promise(r => setTimeout(r, config.server.stopSeconds * 1000).unref())]); }
 }
