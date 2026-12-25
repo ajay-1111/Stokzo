@@ -534,8 +534,9 @@ def test_back_and_forward(person):
     p.wait_for_function("() => document.documentElement.scrollHeight > innerHeight + 20")
     p.evaluate("() => scrollTo(0, 15)")
     p.wait_for_timeout(200)
-    was = p.evaluate("() => scrollY")
-    p.click("nav [data-view=reports]")
+    # Pressed from inside the page, because the test driver scrolls to the top before it clicks.
+    was = p.evaluate("() => { const at = scrollY; document.querySelector('nav [data-view=reports]').click(); return at; }")
+    assert was > 10
     p.wait_for_selector("nav [data-view=reports][aria-current]", state="attached")
     p.go_back()
     p.wait_for_selector("nav [data-view=log][aria-current]", state="attached")
