@@ -1,6 +1,7 @@
 // Prints from this till itself, when the receipt printer is plugged into it. Chrome and Edge show their own list to pick from, like pairing headphones.
 import { api } from './api.js';
 import { S, memory } from './store.js';
+import { findPort, rememberPort } from './scale.js';
 
 /** The two ways a browser can reach a printer. */
 const WAYS = {
@@ -23,9 +24,9 @@ const WAYS = {
     /** Can this browser do it? */
     can: () => !!navigator.serial,
     /** Show the browser's list of Bluetooth and serial printers. */
-    pick: () => navigator.serial.requestPort(),
+    pick: async () => rememberPort('serialPrinter', await navigator.serial.requestPort()),
     /** The one allowed earlier. */
-    known: async () => (await navigator.serial.getPorts())[0],
+    known: () => findPort('serialPrinter', 'scale'),
     /** Send bytes to it. */
     async write(p, bytes) { if (!p.writable) await p.open({ baudRate: memory.get('printerSpeed', 9600) }); const w = p.writable.getWriter(); try { await w.write(bytes); } finally { w.releaseLock(); } },
   },

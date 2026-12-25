@@ -25,8 +25,8 @@ export const need = (v, message) => { if (!v) throw new Error(message); return N
 export const shiftDate = (date, n) => new Date(Date.parse(date) + n * 864e5).toISOString().slice(0, 10);
 /** The Monday of the week a date is in. */
 export const mondayOf = date => shiftDate(date, -((new Date(date).getUTCDay() + 6) % 7));
-/** A date in words, such as Mon 5 Jan. */
-export const day = d => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+/** A date in words, such as Mon 5 Jan. Another year is always named. */
+export const day = d => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== String(new Date().getFullYear()) && { year: 'numeric' }) });
 /** A moment in the form a date and time box wants. */
 export const localTime = t => { const d = new Date(t); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 /** A code as words: no_sale becomes no sale. */

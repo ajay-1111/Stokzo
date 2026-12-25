@@ -50,7 +50,7 @@ export class Jobs {
   async #tidy() {
     const db = this.#db, today = new Date().toISOString().slice(0, 10), last = await db.get(`SELECT value FROM system_state WHERE key='last_tidy'`);
     if (last?.value === today) return;
-    const r = config.retention, gone = (await db.get('SELECT retention(?::jsonb) AS r', JSON.stringify({ pay_years: r.payYears, sales_years: r.salesYears, security_days: r.securityDays, incident_months: r.incidentMonths }))).r;
+    const r = config.retention, gone = (await db.get('SELECT retention(?::jsonb) AS r', JSON.stringify({ pay_years: r.payYears, sales_years: r.salesYears, security_days: r.securityDays, incident_months: r.incidentMonths }))).r; gone.customers = (await db.get('SELECT forget_customers(?) AS n', r.customerMonths)).n;
     await db.run(`INSERT INTO system_state (key,value) VALUES ('last_tidy',?) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, at=now()`, today);
     this.#log({ event: 'tidied', gone });
   }

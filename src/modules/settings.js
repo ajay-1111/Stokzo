@@ -15,7 +15,10 @@ import { printerProblem } from './printer-check.js';
 export const DEFAULTS = {
   printer: { mode: 'none', address: '', port: 9100, name: '', width: 42, pound: 'cp858', cut: true },
   drawer: { openOnCard: false, pin: 0, pulse: 50 },
-  receipt: { print: 'always', header: '', footer: 'Thank you' },
+  receipt: { print: 'always', header: '', footer: 'Thank you', email: true },
+  loyalty: { on: false, perPound: config.loyalty.perPound, worth: config.loyalty.worth, least: config.loyalty.least },
+  gifts: { on: false, months: config.gifts.months },
+  services: { on: [], commission: {} },
   stock: { coverDays: config.stock.coverDays, alertHour: config.stock.alertHour },
   daily: { summary: true },
   notices: { shifts: true, hours: true, leave: true },
@@ -56,7 +59,13 @@ const CHECK = {
   /** When and how the drawer opens. */
   drawer: b => ({ openOnCard: flag(b.openOnCard), pin: oneOf(b.pin, 'Drawer socket', [0, 1]), pulse: int(b.pulse ?? 50, 'Signal length', { min: 20, max: 400 }) }),
   /** What receipts say. */
-  receipt: b => ({ print: oneOf(b.print, 'When to print', ['always', 'ask']), header: text(b.header, 'Top line', { max: 160, optional: true }) ?? '', footer: text(b.footer, 'Bottom line', { max: 160, optional: true }) ?? '' }),
+  receipt: b => ({ print: oneOf(b.print, 'When to print', ['always', 'ask']), header: text(b.header, 'Top line', { max: 160, optional: true }) ?? '', footer: text(b.footer, 'Bottom line', { max: 160, optional: true }) ?? '', email: b.email !== false }),
+  /** How points are earned and what they are worth. */
+  loyalty: b => ({ on: flag(b.on), perPound: int(b.perPound, 'Points for each pound', { min: 1, max: 100 }), worth: int(b.worth, 'Pence for each point', { min: 1, max: 100 }), least: int(b.least, 'Fewest points to spend', { min: 1, max: 100000 }) }),
+  /** Gift cards, and how long they last. */
+  gifts: b => ({ on: flag(b.on), months: int(b.months, 'Months a gift card lasts', { min: 12, max: 120 }) }),
+  /** Which services the shop offers, and its share of each in hundredths of a percent. */
+  services: b => ({ on: [...new Set((Array.isArray(b.on) ? b.on : []).map(k => oneOf(k, 'Service', Object.keys(config.services))))], commission: Object.fromEntries(Object.keys(config.services).filter(k => b.commission?.[k]).map(k => [k, int(b.commission[k], 'Commission', { max: 10000 })])) }),
   /** How ordering is worked out. */
   stock: b => ({ coverDays: int(b.coverDays, 'Days each order should last', { min: 1, max: 60 }), alertHour: int(b.alertHour, 'Hour', { max: 23 }) }),
   /** The owner's morning email. */

@@ -29,8 +29,9 @@ export function labelSheet(products, { shop, start = 1 }) {
     const n = i + start - 1, page = Math.floor(n / each), spot = n % each, w = s.width * mm, h = s.height * mm;
     const x = (s.left + (spot % s.columns) * (s.width + s.gapX)) * mm, top = 842 - (s.top + Math.floor(spot / s.columns) * (s.height + s.gapY)) * mm, pad = 3 * mm;
     let c = ''; twoLines(p.name, Math.floor((w - 2 * pad) / 4.9)).forEach((t, k) => { c += `BT /R 9 Tf ${(x + pad).toFixed(1)} ${(top - pad - 8 - k * 11).toFixed(1)} Td (${pdfText(t)}) Tj ET\n`; });
-    const low = top - h + pad; c += `BT /B 26 Tf ${(x + pad).toFixed(1)} ${(low + (p.offer_qty ? 13 : 4)).toFixed(1)} Td (${pdfText(gbp(p.price))}) Tj ET\n`;
+    const low = top - h + pad; c += `BT /B 26 Tf ${(x + pad).toFixed(1)} ${(low + (p.offer_qty || p.sold_by === 'weight' ? 13 : 4)).toFixed(1)} Td (${pdfText(gbp(p.price))}) Tj ET\n`;
     if (p.offer_qty && !multibuyBanned(shop, p)) c += `BT /B 9 Tf ${(x + pad).toFixed(1)} ${low.toFixed(1)} Td (${pdfText(`${p.offer_qty} for ${gbp(p.offer_price)}`)}) Tj ET\n`;
+    if (p.sold_by === 'weight') c += `BT /B 9 Tf ${(x + pad).toFixed(1)} ${low.toFixed(1)} Td (for 1 kg) Tj ET\n`;
     const bars = eanBars(p.code), wide = 0.75; if (bars) {
       const from = x + w - pad - bars.length * wide; for (const m of bars.matchAll(/1+/g)) c += `${(from + m.index * wide).toFixed(2)} ${(low + 8).toFixed(1)} ${(m[0].length * wide).toFixed(2)} 22 re f\n`;
       c += `BT /R 7 Tf ${from.toFixed(1)} ${low.toFixed(1)} Td (${pdfText(p.code)}) Tj ET\n`;

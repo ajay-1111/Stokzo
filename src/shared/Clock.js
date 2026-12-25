@@ -12,13 +12,15 @@ export class Clock {
     const p = Object.fromEntries(f.formatToParts(new Date(when)).map(x => [x.type, x.value]));
     return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}`, hour: Number(p.hour) };
   }
-  /** Move a YYYY-MM-DD date by some days. */
+  /** Move a YYYY-MM-DD date by some months. The 31st becomes the last day of a shorter month. */
+  static addMonths(date, n) { const [y, m, d] = date.split('-').map(Number), last = new Date(Date.UTC(y, m + n, 0)); return new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), Math.min(d, last.getUTCDate()))).toISOString().slice(0, 10); }
+  /** Move a date by some days. */
   static addDays(date, n) { return new Date(Date.parse(date) + n * 864e5).toISOString().slice(0, 10); }
   /** Days from one date to another, counting both. */
   static daysBetween(from, to) { return Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; }
   /** 2026-12-23 as "Wednesday 23 December". */
   static niceDay(d) { return new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }); }
 }
-export const { now, fromNow, local, addDays, daysBetween, niceDay } = Clock;
+export const { now, fromNow, local, addDays, addMonths, daysBetween, niceDay } = Clock;
 /** Wait a moment. */
 export const wait = ms => new Promise(done => setTimeout(done, ms));

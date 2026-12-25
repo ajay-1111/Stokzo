@@ -614,3 +614,111 @@ def test_long_lists_have_pages(person, shop):
     one.go("till")
     p.fill("#scan", "zed")
     p.wait_for_selector(".pager:has-text('1 to 60 of 130')")
+
+
+def test_points_gift_cards_lottery_and_a_receipt_by_email(person, shop):
+    """Join, sell, spend points and a gift card, email the receipt, and see it all on the owner's screen."""
+    one = person("manager")
+    p = one.page
+    open_till(one)
+    p.click("[data-act=loyalty]")
+    p.click("[data-pick=join]")
+    p.fill("[name=name]", "Ella Fitz")
+    p.fill("[name=phone]", "07700 900123")
+    p.fill("[name=email]", "ella@post.test")
+    p.click("dialog .go")
+    p.wait_for_selector(".member:has-text('Ella 0 points')")
+    p.click("[data-act=gift]")
+    p.click("[data-new]")
+    code = p.input_value("[name=code]")
+    assert len(code) == 16
+    p.fill("[name=amount]", "20")
+    p.click("dialog .go")
+    p.click("[data-act=service]")
+    p.fill("[name=amount]", "4")
+    p.click("dialog .go")
+    p.click(".item:has-text('Prosecco')")
+    p.wait_for_selector(".total b:has-text('£34.99')")
+    p.click("[data-how=cash]")
+    p.click("[data-pick=looks25]")
+    p.wait_for_selector("[name=given]")
+    p.click("dialog .go")
+    p.wait_for_selector("#toast:has-text('Ella has 10 points')")
+    p.click("#also")
+    p.click("dialog .go")
+    p.wait_for_selector("#toast:has-text('Receipt on its way'), #toast:has-text('not set up')")
+    assert shop.sql("SELECT COUNT(*) FROM outbox WHERE subject LIKE 'Your receipt%'")[0][0] == 1
+
+    shop.sql("UPDATE customers SET points=300")
+    p.click("[data-act=loyalty]")
+    p.fill("[name=q]", "07700900123")
+    p.click("dialog .go")
+    p.click(".item:has-text('Bag of ice')")
+    p.click(".item:has-text('Bag of ice')")  # not Cola: earlier tests put it on offer
+    p.wait_for_selector(".qty span:has-text('2')")
+    p.wait_for_timeout(400)
+    before = round(float(p.inner_text(".total b").replace("£", "")) * 100)
+    p.click("[data-act=points]")
+    p.wait_for_selector("[data-act=points][aria-pressed=true]")
+    p.wait_for_selector(f".total b:has-text('£{(before - 300) / 100:.2f}')")
+    p.click("[data-how=gift]")
+    p.fill("[name=code]", code)
+    p.click("dialog .go")
+    empty_basket(p)
+    assert shop.sql("SELECT balance FROM gift_cards")[0][0] == 2000 - (before - 300)
+
+    one.go("customers")
+    p.wait_for_selector("main tr:has-text('Ella Fitz')")
+    p.fill("[name=find]", "elle fits")  # spelled wrong
+    p.wait_for_selector("main tr:has-text('Ella Fitz')")
+    p.click("[data-act=customerMore]")
+    p.click("[data-pick=points]")
+    p.fill("[name=points]", "50")
+    p.fill("[name=note]", "A thank you")
+    p.click("dialog .go")
+    p.wait_for_selector("#toast:has-text('points')")
+    p.click("[data-tab=gifts]")
+    p.wait_for_selector(f"main tr:has-text('£{(2300 - before) / 100:.2f}')")
+    p.click("[data-act=giftStory]")
+    p.wait_for_selector("dialog tr:has-text('Topped up'), dialog tr:has-text('Sold')")
+    p.keyboard.press("Escape")
+    p.click("[data-act=giftBlock]")
+    p.click("dialog .go")
+    p.wait_for_selector("main tr:has-text('Stopped')")
+    p.click("[data-tab=services]")
+    p.wait_for_selector("main tr:has-text('Lottery tickets'):has-text('£3.80')")
+    p.reload()
+    p.wait_for_selector("[data-tab=services][aria-pressed=true]")
+
+
+SCALE = """
+(() => { let ask; const sent = [], port = { getInfo: () => ({ usbVendorId: 1 }), open: async () => {}, close: async () => {},
+  get writable() { return { getWriter: () => ({ write: async w => { sent.push(new TextDecoder().decode(w)); const n = sent.length; setTimeout(() => ask?.(n < 3 ? '\\x02?a\\r' : '\\x0200.450\\r'), 350); }, releaseLock() {} }) }; },
+  get readable() { return { getReader: () => ({ read: () => new Promise(done => { ask = t => { ask = null; done({ value: new TextEncoder().encode(t), done: false }); }; }), cancel: async () => {}, releaseLock() {} }) }; } };
+  Object.defineProperty(navigator, 'serial', { value: { requestPort: async () => port, getPorts: async () => [port], addEventListener() {} } }); })()
+"""
+
+
+def test_a_scale_plugged_into_the_till(person, shop):
+    """Connect a scale that is slow and unsteady at first, weigh something, sell it and refund it."""
+    one = person()
+    p = one.page
+    p.add_init_script(SCALE)
+    one.sign_in("owner")
+    one.go("devices")
+    p.click("[data-step]:has-text('Scale')")
+    p.click("button:has-text('Mettler Toledo')")
+    p.click("button:has-text('Pick it and read the weight')")
+    p.wait_for_selector("[role=status]:has-text('0.45 kg')")
+    was = shop.sql("SELECT l.qty FROM stock_levels l JOIN products p ON p.id=l.product_id WHERE p.sold_by='weight'")[0][0]
+    open_till(one)
+    p.click(".item:has-text('Pick and mix')")
+    p.wait_for_selector("dialog .big:has-text('£5.40')")
+    p.click("dialog .go")
+    p.wait_for_selector(".lines li:has-text('0.45 kg at £12.00')")
+    p.click("[data-how=cash]")
+    p.wait_for_selector("[name=given]")
+    p.click("dialog .go")
+    empty_basket(p)
+    now = shop.sql("SELECT l.qty FROM stock_levels l JOIN products p ON p.id=l.product_id WHERE p.sold_by='weight'")[0][0]
+    assert was - now == 450

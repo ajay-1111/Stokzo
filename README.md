@@ -13,7 +13,10 @@
 ## What it does
 
 - **Sell:** scan, tap or type. Cash, card or both, offers, age checks, licensing hours, parked sales, refunds, and a screen for the customer. It keeps selling with no internet.
-- **Devices:** a step-by-step guide connects any till, scanner, receipt printer, drawer and card machine, and finds them where a browser is allowed to.
+- **Customers:** loyalty points, gift cards, and receipts by email.
+- **Other people's money:** lottery, PayPoint and parcels recorded apart from your sales, so the drawer still adds up.
+- **By weight:** type it, read it from a scale, or scan the scale's own label.
+- **Devices:** a step-by-step guide connects any till, scanner, receipt printer, drawer, card machine and scale, and finds them where a browser is allowed to.
 - **Edit everything:** one screen to search and change prices, stock, offers, people and suppliers, many at once, with price history, shelf labels and undo.
 - **Forgiving search:** wrong spelling still finds it, and names are corrected as you type.
 - **Stock:** deliveries, use-by dates, counts, low-stock alerts, supplier orders, price-file import, and moves between shops.
@@ -81,7 +84,7 @@ Every rule, limit, rate and date is in [`config/default.json`](config/default.js
 STOKZO__stock__coverDays=10 npm start
 ```
 
-A new card machine is one settings file in [`config/card-machines`](config/card-machines), and a new till, scanner or printer is one line in [`config/devices.json`](config/devices.json). See [docs/hardware.md](docs/hardware.md).
+A new card machine is one settings file in [`config/card-machines`](config/card-machines), and a new till, scanner or printer is one line in [`config/devices.json`](config/devices.json). A new scale goes in [`config/scales.json`](config/scales.json). See [docs/hardware.md](docs/hardware.md).
 
 ## How the code is laid out
 
@@ -125,10 +128,11 @@ They run against a real PostgreSQL that is made and thrown away. `npm test` also
 
 ## Before a real shop relies on it
 
-- Try it with the shop's own scanner, printer, drawer and card machine, and on its own till screen and phones. It has only been tested with stand-ins and copied screen sizes so far.
+- Try it with the shop's own scanner, printer, drawer, card machine and scale, and on its own till screen and phones. It has only been tested with stand-ins and copied screen sizes so far.
 - Turn on two-step sign-in for every owner, and set up email and daily backups. The Set up screen lists what is missing.
 - Register with the ICO, and copy the alcohol hours from the premises licence.
 - Have an independent security test, and ask a lawyer and an accountant to check the wording, tax and wage settings.
+- It is not connected to lottery or PayPoint terminals. It keeps the shop's own record of that money.
 - It does not calculate tax or National Insurance and does not replace payroll software.
 
 The font is Albert Sans, under the open licence in [`web/public/FONT-LICENCES.txt`](web/public/FONT-LICENCES.txt). The drawings are our own.

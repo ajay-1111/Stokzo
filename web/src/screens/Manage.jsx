@@ -3,14 +3,14 @@ import { useMemo, useRef, useState } from 'react';
 import { find as findIn } from '../../../shared/search.js';
 import { api, refreshProducts } from '../lib/api.js';
 import { ask } from '../ui/Dialog.jsx';
-import { S, changed, rank, toast, undoable } from '../lib/store.js';
+import { S, changed, countOf, typedCount, rank, toast, undoable } from '../lib/store.js';
 import { gbp, many, pence, pounds } from '../lib/format.js';
 import { Act, Buttons, Choices, Field, PAGE, Pager, Panel, Select, Table, Top, keepWords, showTop, tidyName } from '../ui/controls.jsx';
 import { Goods } from '../ui/Art.jsx';
 import { loaded } from './loaded.jsx';
 
 /** The boxes in the big table: what each is called, and how to show and read it. */
-const BOXES = [['price', 'Price (£)', pounds, v => pence(v, 'Price')], ['cost', 'Cost (£)', pounds, v => pence(v, 'Cost')], ['stock', 'In stock', String, v => { if (!/^\d{1,5}$/.test(v.trim())) throw new Error('Stock should be a whole number'); return Number(v); }]];
+const BOXES = [['price', 'Price (£)', pounds, v => pence(v, 'Price')], ['cost', 'Cost (£)', pounds, v => pence(v, 'Cost')], ['stock', 'In stock', (n, p) => typedCount(p, n), (v, p) => countOf(p, v, 'Stock')]];
 /** Make a price tidy: as it is, to the nearest 5p, or ending in 9. */
 const tidy = (p, how) => Math.max(1, how === '5' ? Math.round(p / 5) * 5 : how === '9' ? Math.floor(p / 10) * 10 + 9 : Math.round(p));
 
@@ -29,16 +29,16 @@ function Products() {
   const [find, setFind] = useState(''), [only, setOnly] = useState('all'), edits = S.edits, setEdits = v => { S.edits = typeof v === 'function' ? v(S.edits) : v; changed(); }, [page, go] = useState(0), top = useRef(null), [busy, setBusy] = useState(false), n = Object.keys(edits).length;
   const { items: list, guessed } = useMemo(() => { return findIn(find, S.products.filter(p => (only === 'all' || (only === 'changed' ? edits[p.id] : only === 'label' ? p.labelDue : only === 'low' ? p.low : String(p.categoryId) === only))), { codes: p => p.codes }); }, [find, only, edits, S.products]);
   /** Remember one typed box, or forget it when it is back to how it was. */
-  const type = (p, k, v) => setEdits(all => { const mine = { ...all[p.id], [k]: v }, box = BOXES.find(b => b[0] === k); if (v === (box ? box[2](p[k]) : String(p[k] ?? ''))) delete mine[k]; const next = { ...all, [p.id]: mine }; if (!Object.keys(mine).length) delete next[p.id]; return next; });
+  const type = (p, k, v) => setEdits(all => { const mine = { ...all[p.id], [k]: v }, box = BOXES.find(b => b[0] === k); if (v === (box ? box[2](p[k], p) : String(p[k] ?? ''))) delete mine[k]; const next = { ...all, [p.id]: mine }; if (!Object.keys(mine).length) delete next[p.id]; return next; });
   /** Save every change together. If one is wrong, none are saved and nothing typed is lost. */
   const save = async () => {
     setBusy(true);
     try {
-      const items = Object.entries(edits).map(([id, e]) => { const p = S.products.find(x => x.id === Number(id)), out = { id: p.id, was: {} }; for (const [k, v] of Object.entries(e)) { try { out[k] = k === 'name' ? v.trim() : k === 'categoryId' ? Number(v) : BOXES.find(b => b[0] === k)[3](v); } catch (x) { throw new Error(`${p.name}: ${x.message}`); } out.was[k] = p[k]; } return out; });
+      const items = Object.entries(edits).map(([id, e]) => { const p = S.products.find(x => x.id === Number(id)), out = { id: p.id, was: {} }; for (const [k, v] of Object.entries(e)) { try { out[k] = k === 'name' ? v.trim() : k === 'categoryId' ? Number(v) : BOXES.find(b => b[0] === k)[3](v, p); } catch (x) { throw new Error(`${p.name}: ${x.message}`); } out.was[k] = p[k]; } return out; });
       const r = await api('/products/change', { items }); setEdits({}); await refreshProducts(); toast(`Saved ${many(r.saved, 'product')}`);
     } catch (e) { toast(e.message); if (e.code === 'changed') await refreshProducts(); } finally { setBusy(false); }
   };
-  const at = Math.min(page, Math.max(0, Math.ceil(list.length / PAGE) - 1)), due = S.products.filter(p => p.labelDue).length, cell = (p, k) => edits[p.id]?.[k] ?? (BOXES.find(b => b[0] === k)?.[2](p[k]) ?? p[k]);
+  const at = Math.min(page, Math.max(0, Math.ceil(list.length / PAGE) - 1)), due = S.products.filter(p => p.labelDue).length, cell = (p, k) => edits[p.id]?.[k] ?? (BOXES.find(b => b[0] === k)?.[2](p[k], p) ?? p[k]);
   return <><Panel><div className="bar"><Field label="Search by name or barcode" name="find" type="search" onChange={e => { setFind(e.target.value); go(0); }} /><Select label="Show" name="only" onChange={e => { setOnly(e.target.value); go(0); }} options={[['all', 'All products'], ['changed', 'Changed, not saved'], ['low', 'Running low'], ['label', 'Needs a new shelf label'], ...S.me.categories.map(c => [String(c.id), c.name])]} />
     <button type="button" data-act="manyPrices" onClick={() => manyPrices(setEdits)}>Change many prices</button><Act act="labels" disabled={!due}>{due ? `Print ${many(due, 'shelf label')}` : 'Shelf labels are up to date'}</Act><Act act="product">Add product</Act></div></Panel>
     <Panel>{guessed && <p className="guess" role="status">Nothing is spelled exactly like that. Did you mean one of these?</p>}<div className="scroll" ref={top}><table className="grid"><thead><tr><th>Product</th><th>Category</th>{BOXES.map(b => <th key={b[0]}>{b[1]}</th>)}<th>Margin</th><th /></tr></thead><tbody>{list.slice(at * PAGE, at * PAGE + PAGE).map(p => { let m = ''; try { const c = S.me.categories.find(x => x.id === Number(cell(p, 'categoryId'))), net = pence(cell(p, 'price')) / (1 + c.vat_rate / 100); m = net ? `${Math.round((1 - pence(cell(p, 'cost')) / net) * 100)}%` : ''; } catch { /* still typing */ }

@@ -1,5 +1,6 @@
 // What is happening now, shared by every screen. Change S, then call changed() to draw again.
 import { useSyncExternalStore } from 'react';
+import { amountText } from '../../../shared/rules.js';
 
 /** Small things this device remembers. Never a password or anybody's details. */
 export const memory = {
@@ -11,7 +12,7 @@ export const memory = {
   drop(k) { try { localStorage.removeItem(k); } catch { /* nothing to forget */ } },
 };
 /** The state itself. */
-export const S = { ready: false, starting: true, me: null, products: [], view: 'till', online: true, find: '', tap: 0, data: null, dialog: null, toast: '', toasts: 0, sold: null, tick: 0, week: null, report: null, basket: memory.get('basket', []), parked: memory.get('parked', []), queue: memory.get('queue', []), age: null, attempt: null, saleId: null, approver: null, busy: false, undo: null, last: null, edits: {}, pages: {} };
+export const S = { ready: false, starting: true, me: null, products: [], view: 'till', online: true, find: '', tap: 0, data: null, dialog: null, toast: '', toasts: 0, sold: null, tick: 0, week: null, report: null, basket: memory.get('basket', []), parked: memory.get('parked', []), queue: memory.get('queue', []), age: null, attempt: null, saleId: null, approver: null, busy: false, undo: null, also: null, customer: null, usePoints: false, last: null, edits: {}, pages: {} };
 let version = 0; const watchers = new Set();
 /** Something in S changed, so draw what depends on it. */
 export function changed() { version++; watchers.forEach(f => f()); }
@@ -22,6 +23,15 @@ export function useStore() { useSyncExternalStore(f => { watchers.add(f); return
 
 /** One product. */
 export const byId = id => S.products.find(p => p.id === Number(id));
+/** How much of a product: a number, or kilograms when it is sold by weight. */
+export const amountOf = (p, n) => amountText(n, p?.soldBy);
+/** Read an amount somebody typed: whole items, or kilograms for things sold by weight, which are kept in grams. */
+export function countOf(p, v, name = 'How many') {
+  const n = Number(String(v).trim()); if (p?.soldBy === 'weight') { if (!(n >= 0) || String(v).trim() === '') throw new Error(`${name} should be in kilograms, such as 1.25`); return Math.round(n * 1000); }
+  if (!Number.isInteger(n) || n < 0 || String(v).trim() === '') throw new Error(`${name} should be a whole number`); return n;
+}
+/** The same amount, as it is typed. */
+export const typedCount = (p, n) => String(p?.soldBy === 'weight' ? n / 1000 : n);
 /** One category. */
 export const cat = id => S.me.categories.find(c => c.id === Number(id));
 /** Today at the shop. */
@@ -40,6 +50,6 @@ export const can = p => !S.me.user.perms || S.me.user.perms[p];
 export const level = (p, taken = 0) => { const full = Math.max(1, p.reorderAt + p.perDay * 7); return Math.max(0, Math.min(1, (p.stock - taken) / full)); };
 let toastTimer;
 /** What can be undone from the next message: a number from the server, or a function for something still only on this till. */
-export const undoable = { next: null, /** Offer it with the next message. */ offer(x) { this.next = x; } };
+export const undoable = { next: null, also: null, /** Offer it with the next message, and maybe one more button as [words, function]. */ offer(x, also = null) { this.next = x; this.also = also; } };
 /** A short message at the bottom of the screen, with an Undo button when the thing just done can be undone. */
-export function toast(t) { S.toast = t; S.undo = undoable.next; undoable.next = null; S.toasts++; changed(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ''; S.undo = null; changed(); }, S.undo ? 9000 : 4500); }
+export function toast(t) { S.toast = t; S.undo = undoable.next; S.also = undoable.also; undoable.next = undoable.also = null; S.toasts++; changed(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ''; S.undo = S.also = null; changed(); }, S.undo || S.also ? 9000 : 4500); }

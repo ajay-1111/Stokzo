@@ -52,11 +52,16 @@ def plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
+def amount(p: dict, n: float) -> str:
+    """How much of a product, in kilograms when it is sold by weight."""
+    return f"{n / 1000:g} kg" if p["sold_by"] == "weight" else f"{n:g}"
+
+
 def products(shop: Shop) -> list[dict]:
     """Every product on sale, with its stock and how many are sold a day."""
     rules = shop.settings["stock"]
     rows = shop.read(
-        """SELECT p.name, p.price, p.cost, c.vat_rate, COALESCE(s.lead_days,%s) AS lead_days, COALESCE(l.qty,0) AS stock, l.first_at,
+        """SELECT p.name, p.sold_by, p.price, p.cost, c.vat_rate, COALESCE(s.lead_days,%s) AS lead_days, COALESCE(l.qty,0) AS stock, l.first_at,
              COALESCE((SELECT SUM(d.sold) FROM product_days d WHERE d.product_id=p.id AND d.day>=%s),0)::int AS sold
            FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN stock_levels l ON l.product_id=p.id
            WHERE p.active=1 ORDER BY p.name""",
@@ -87,14 +92,14 @@ def stock(shop: Shop) -> list[dict]:
     out, rules, every = [], shop.rules, products(shop)
     soon = [p for p in every if p["per_day"] > 0 and p["stock"] > 0 and p["stock"] / p["per_day"] < p["lead_days"]]
     if soon:
-        why = ". ".join(f"{p['name']}: {p['stock']} left, sells {p['per_day']:g} a day, {plural(p['lead_days'], 'day')} to deliver" for p in soon[:5])
+        why = ". ".join(f"{p['name']}: {amount(p, p['stock'])} left, sells {amount(p, p['per_day'])} a day, {plural(p['lead_days'], 'day')} to deliver" for p in soon[:5])
         out.append(tip("act", f"{soon[0]['name'] if len(soon) == 1 else plural(len(soon), 'product')} will run out before a delivery can arrive", f"{why}.", "stock"))
     below = [p for p in every if p["stock"] < 0]
     if below:
         out.append(tip("act", f"Stock is below zero for {plural(len(below), 'product')}", f"Usually a delivery was not booked in: {names(below)}.", "stock"))
     still = [p for p in every if p["stock"] > 0 and p["cost"] > 0 and not p["sold"] and p["first_at"] < shop.ago(rules["deadStockDays"])]
     if still:
-        tied = sum(p["stock"] * p["cost"] for p in still)
+        tied = round(sum(p["stock"] * p["cost"] / (1000 if p["sold_by"] == "weight" else 1) for p in still))  # a weighed product costs so much a kilogram
         out.append(tip("info", f"{money(tied, shop.settings)} is tied up in stock that has not sold in {shop.settings['stock']['demandDays']} days", f"Consider an offer on {names(still)}.", "stock"))
     thin = [p for p in every if p["cost"] > 0 and (net := p["price"] / (1 + p["vat_rate"] / 100)) > 0 and (net - p["cost"]) / net < rules["thinMarginPercent"] / 100]
     if thin:

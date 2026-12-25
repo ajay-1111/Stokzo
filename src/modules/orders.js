@@ -6,15 +6,16 @@ import { now, local, niceDay } from '../shared/Clock.js';
 import { gbp } from '../shared/Money.js';
 import { audit } from '../shared/AuditTrail.js';
 import { alsoUndo, canUndo, changesIn } from './undo.js';
-import { moveStock, receive, multibuyBanned, findByBarcode } from './stock.js';
+import { amountText } from '../../shared/rules.js';
+import { costOf, moveStock, receive, multibuyBanned, findByBarcode } from './stock.js';
 import { queueEmail, queueEvent } from './notify.js';
 
 /* ---- Orders to suppliers ---- */
 /** Recent orders with their lines. */
 export async function orders({ db }) {
   const rows = await db.all('SELECT o.id,o.status,o.created_at,o.sent_at,o.note,s.name AS supplier,s.email IS NOT NULL AS "canEmail",u.name AS by FROM purchase_orders o LEFT JOIN suppliers s ON s.id=o.supplier_id JOIN users u ON u.id=o.created_by ORDER BY o.id DESC LIMIT ' + config.lists.most);
-  const lines = await db.all('SELECT l.order_id,l.product_id AS "productId",p.name,l.qty,l.received,l.cost FROM order_lines l JOIN products p ON p.id=l.product_id WHERE l.order_id=ANY(?) ORDER BY p.name', rows.map(o => o.id));
-  return rows.map(o => { const mine = lines.filter(l => l.order_id === o.id); return { ...o, lines: mine, total: mine.reduce((t, l) => t + l.qty * l.cost, 0) }; });
+  const lines = await db.all('SELECT l.order_id,l.product_id AS "productId",p.name,p.sold_by AS "soldBy",l.qty,l.received,l.cost FROM order_lines l JOIN products p ON p.id=l.product_id WHERE l.order_id=ANY(?) ORDER BY p.name', rows.map(o => o.id));
+  return rows.map(o => { const mine = lines.filter(l => l.order_id === o.id); return { ...o, lines: mine, total: mine.reduce((t, l) => t + costOf(l.cost, l.qty, l.soldBy), 0) }; });
 }
 /** Start an order to one supplier. */
 export async function createOrder({ db, shop, user }, b) {
@@ -23,8 +24,8 @@ export async function createOrder({ db, shop, user }, b) {
     const supplier = b.supplierId ? await db.get('SELECT * FROM suppliers WHERE id=?', id(b.supplierId)) ?? fail('invalid', 'Supplier not found') : null;
     const key = await db.insert('INSERT INTO purchase_orders (shop_id,supplier_id,created_by,created_at,note) VALUES (?,?,?,?,?)', shop.id, supplier?.id ?? null, user.id, now(), text(b.note, 'Note', { optional: true }));
     for (const l of b.lines) {
-      const p = await db.get('SELECT id,cost FROM products WHERE id=?', id(l.productId)) ?? fail('invalid', 'Product not found');
-      await db.run('INSERT INTO order_lines (order_id,shop_id,product_id,qty,cost) VALUES (?,?,?,?,?) ON CONFLICT (order_id,product_id) DO UPDATE SET qty=order_lines.qty+EXCLUDED.qty', key, shop.id, p.id, int(l.qty, 'Quantity', { min: 1, max: 99999 }), p.cost);
+      const p = await db.get('SELECT id,cost,sold_by FROM products WHERE id=?', id(l.productId)) ?? fail('invalid', 'Product not found');
+      await db.run('INSERT INTO order_lines (order_id,shop_id,product_id,qty,cost) VALUES (?,?,?,?,?) ON CONFLICT (order_id,product_id) DO UPDATE SET qty=order_lines.qty+EXCLUDED.qty', key, shop.id, p.id, int(l.qty, 'Quantity', { min: 1, max: p.sold_by === 'weight' ? 99999000 : 99999 }), p.cost);
     }
     await audit(db, shop.id, user.id, 'order_made', key, { lines: b.lines.length });
     return { id: key };
@@ -37,9 +38,9 @@ export async function sendOrder({ db, shop, user }, b) {
     if (o.status !== 'draft') fail('sent', 'This order has already been sent', 409);
     if (b.email) {
       if (!o.email) fail('no_email', 'This supplier has no email address', 409);
-      const lines = await db.all('SELECT p.name,l.qty,p.case_size FROM order_lines l JOIN products p ON p.id=l.product_id WHERE l.order_id=? ORDER BY p.name', o.id), day = local(shop.timezone).date;
-      await queueEmail(db, shop.id, o.email, `Order ${o.id} from ${shop.name}`, `Hello,\n\nPlease supply:\n\n${lines.map(l => `${l.qty} x ${l.name}`).join('\n')}\n\nOrder number: ${o.id}\n${shop.name}`, `order:${o.id}`,
-        { pic: 'list', shop: shop.name, title: `Order ${o.id} from ${shop.name}`, lead: `Please supply these for our order of ${niceDay(day)}.`, groups: [{ title: 'Items', items: lines.map(l => [l.name, l.case_size > 1 ? `Cases of ${l.case_size}` : '', String(l.qty)]) }] });
+      const lines = await db.all('SELECT p.name,p.sold_by,l.qty,p.case_size FROM order_lines l JOIN products p ON p.id=l.product_id WHERE l.order_id=? ORDER BY p.name', o.id), day = local(shop.timezone).date;
+      await queueEmail(db, shop.id, o.email, `Order ${o.id} from ${shop.name}`, `Hello,\n\nPlease supply:\n\n${lines.map(l => `${amountText(l.qty, l.sold_by)}${l.sold_by === 'weight' ? '' : ' x'} ${l.name}`).join('\n')}\n\nOrder number: ${o.id}\n${shop.name}`, `order:${o.id}`,
+        { pic: 'list', shop: shop.name, title: `Order ${o.id} from ${shop.name}`, lead: `Please supply these for our order of ${niceDay(day)}.`, groups: [{ title: 'Items', items: lines.map(l => [l.name, l.case_size > 1 ? `Cases of ${amountText(l.case_size, l.sold_by)}` : '', amountText(l.qty, l.sold_by)]) }] });
     }
     await db.run(`UPDATE purchase_orders SET status='sent', sent_at=? WHERE id=?`, now(), o.id);
     await audit(db, shop.id, user.id, 'order_sent', o.id, { emailed: !!b.email });
@@ -82,9 +83,9 @@ export async function sendTransfer(ctx, b) {
     const to = await db.get('SELECT id FROM shops WHERE id=? AND id<>? AND active=1', id(b.toShop), shop.id) ?? fail('invalid', 'Choose another of your shops'), lines = [], moves = [];
     if (new Set(b.lines.map(l => l.productId)).size !== b.lines.length) fail('invalid', 'List each product once');
     for (const l of b.lines) {
-      const p = await db.get('SELECT p.id,p.name,p.cost,COALESCE(s.qty,0) AS stock FROM products p LEFT JOIN stock_levels s ON s.product_id=p.id WHERE p.id=?', id(l.productId)) ?? fail('invalid', 'Product not found'), qty = int(l.qty, 'Quantity', { min: 1, max: 99999 });
-      if (qty > p.stock) fail('too_many', `Only ${Math.max(0, p.stock)} of ${p.name} in stock`, 409);
-      lines.push({ productId: p.id, name: p.name, qty, cost: p.cost, codes: (await db.all('SELECT code FROM barcodes WHERE product_id=?', p.id)).map(c => c.code) }); moves.push({ productId: p.id, qty: -qty });
+      const p = await db.get('SELECT p.id,p.name,p.cost,p.sold_by,COALESCE(s.qty,0) AS stock FROM products p LEFT JOIN stock_levels s ON s.product_id=p.id WHERE p.id=?', id(l.productId)) ?? fail('invalid', 'Product not found'), qty = int(l.qty, 'Quantity', { min: 1, max: p.sold_by === 'weight' ? 99999000 : 99999 });
+      if (qty > p.stock) fail('too_many', `Only ${amountText(Math.max(0, p.stock), p.sold_by)} of ${p.name} in stock`, 409);
+      lines.push({ productId: p.id, name: p.name, soldBy: p.sold_by, qty, cost: p.cost, codes: (await db.all('SELECT code FROM barcodes WHERE product_id=?', p.id)).map(c => c.code) }); moves.push({ productId: p.id, qty: -qty });
     }
     const key = await db.insert('INSERT INTO transfers (org_id,from_shop,to_shop,lines,sent_by,sent_at) VALUES (?,?,?,?::jsonb,?,?)', org, shop.id, to.id, JSON.stringify(lines), user.id, now());
     await moveStock(db, shop.id, moves, 'transfer_out', String(key), user.id); await queueEvent(ctx, 'stock.changed', { reason: 'transfer_out', items: moves });

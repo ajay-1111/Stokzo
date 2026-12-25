@@ -1,11 +1,12 @@
 // Everything the till's buttons do: selling, payment, age checks, refunds, shifts and the drawer.
 import { useEffect, useRef, useState } from 'react';
-import { oldEnough, withinHours, validBarcode, barcodeForms } from '../../../shared/rules.js';
+import { oldEnough, withinHours, validBarcode, barcodeForms, weighTotal } from '../../../shared/rules.js';
 import { A } from '../lib/actions.js';
 import { api, online, refreshProducts } from '../lib/api.js';
-import { S, byId, cat, changed, memory, toast, today, undoable } from '../lib/store.js';
+import { hasScale, weigh } from '../lib/scale.js';
+import { S, amountOf, byId, cat, changed, countOf, memory, toast, today, undoable } from '../lib/store.js';
 import { gbp, pence, pounds, uuid, when } from '../lib/format.js';
-import { add, basketChanged, canChange, ruleOf, saleLines, scan, tellCustomer, total } from '../lib/basket.js';
+import { add, addLine, basketChanged, canChange, pointsNow, ruleOf, saleBody, scan, tellCustomer, total } from '../lib/basket.js';
 import { deliver } from '../lib/printer.js';
 import { ask, Pick } from '../ui/Dialog.jsx';
 import { Approver, Buttons, Check, Choices, Field, Money, NameBox, PAGE, Pager, Row, Select, Table } from '../ui/controls.jsx';
@@ -32,7 +33,7 @@ const manual = async ({ barcode = '', name = '', misread } = {}) => {
 };
 /** Record a refused sale. */
 const refuse = async () => {
-  const kinds = [...new Set(S.basket.map(l => cat(l.manual ? l.categoryId : byId(l.productId)?.categoryId)?.name))].join(', ');
+  const kinds = [...new Set(S.basket.filter(l => !l.extra).map(l => cat(l.manual ? l.categoryId : byId(l.productId)?.categoryId)?.name))].join(', ');
   await ask({ title: 'Refuse sale', ok: 'Record refusal', body: <><Choices legend="Why?" name="why" options={['No ID', 'Under age', 'Fake ID', 'Buying for someone under age', 'Drunk', 'Abusive'].map(x => [x, x])} /><Field label="Note (optional)" name="note" maxLength="300" /></>,
     save: async d => { await api('/log', { kind: 'refusal', detail: d.why + (kinds ? `: ${kinds}` : ''), note: d.note }); if (!S.attempt) { S.basket = []; S.age = null; basketChanged(); } toast('Refusal recorded'); } });
 };
@@ -60,6 +61,7 @@ const startShift = () => ask({ title: 'Start shift', ok: 'Start shift', body: <>
 /** Take payment, checking everything first. */
 async function pay(how) {
   if (S.busy || !S.basket.length) return;
+  if (!S.online && !S.attempt && (how === 'gift' || S.basket.some(l => l.extra === 'gift') || pointsNow().points)) return toast('Gift cards and points need a connection');
   S.busy = true;
   try {
     if (!S.me.shift && !(await startShift())) return;
@@ -67,8 +69,8 @@ async function pay(how) {
     // Check everything before touching the card machine.
     if (S.online && !S.attempt) {
       try {
-        const c = await api('/sales/check', { lines: saleLines(), age: S.age, approver: S.approver });
-        if (c.total !== total()) { await refreshProducts(); toast('A price has changed. Check the new total.'); return; }
+        const c = await api('/sales/check', { ...saleBody(), age: S.age, approver: S.approver });
+        if (c.due !== total()) { await refreshProducts(); toast('A price has changed. Check the new total.'); return; }
       } catch (e) {
         if (e.code === 'over_limit') { if (!(S.approver = await askApprover(e.message))) return; S.busy = false; return pay(how); }
         if (!e.offline) throw e;
@@ -76,10 +78,12 @@ async function pay(how) {
     }
     S.saleId ??= uuid();
     const due = total(); let payments;
-    if (how === 'cash') { payments = await takeCash(due); if (!payments) return; } else payments = [];
+    if (due < 0) { if (!await ask({ title: 'Pay the customer', pic: 'cash', ok: 'I have paid them', body: <><p>More is going out than coming in. Give the customer:</p><div className="big">{gbp(-due)}</div></> })) return; payments = [{ method: 'cash', amount: due }]; }
+    else if (how === 'gift') { const g = await takeGift(); if (!g) return; payments = [g]; const rest = due - g.amount; if (rest > 0) { const next = await ask({ title: `${gbp(rest)} left to pay`, pic: 'cash', ok: null, body: <div className="stack"><Pick value="cash" look="go">Cash</Pick><Pick value="card">Card</Pick></div> }); if (!next) return; if (next === 'cash') { const c = await takeCash(rest); if (!c) return; payments.push(...c); } } }
+    else if (how === 'cash') { payments = await takeCash(due); if (!payments) return; } else payments = [];
     const left = due - payments.reduce((t, p) => t + p.amount, 0);
     if (left > 0) { const c = await takeCard(left); if (!c) return; payments.push(c); }
-    await finish({ id: S.saleId, lines: saleLines(), age: S.age, payments }, payments);
+    await finish({ id: S.saleId, ...saleBody(), age: S.age, payments }, payments);
   } catch (e) { toast(e.message); } finally { S.busy = false; changed(); }
 }
 /** The box for cash given, with the likely notes and the change. */
@@ -89,6 +93,12 @@ function CashGiven({ due }) {
   return <><div className="big">{gbp(due)}</div><label className="field"><span>Cash given (£)</span><input ref={box} name="given" value={text} onChange={e => setText(e.target.value)} inputMode="decimal" autoComplete="off" required /></label>
     <Buttons>{[...new Set([due, Math.ceil(due / 500) * 500, Math.ceil(due / 1000) * 1000, Math.ceil(due / 2000) * 2000, 5000])].filter(n => n >= due).slice(0, 5).map(n => <button type="button" key={n} data-note={n} onClick={() => setText(pounds(n))}>{gbp(n)}</button>)}</Buttons>
     <p id="change" aria-live="polite">{g == null ? 'Type an amount like 20.00' : g > due ? `Change to give: ${gbp(g - due)}` : g < due ? `${gbp(due - g)} left to pay by card` : 'No change to give'}</p><p className="muted">Paying part in cash? Type the cash they gave. The rest goes on a card.</p></>;
+}
+/** Take money off a gift card. It can pay for goods, but not for lottery, services or another gift card. */
+async function takeGift() {
+  const goods = S.basket.reduce((t, l) => t + (l.extra ? 0 : l.total), 0) - pointsNow().pence; if (goods <= 0) { toast('A gift card cannot pay for this'); return null; }
+  return ask({ title: 'Pay with a gift card', pic: 'card', ok: 'Use it', body: <><p>Scan the card, or type the number on it. Whatever it does not cover can be paid another way.</p><Field label="Gift card number" name="code" required autoComplete="off" autoFocus /></>,
+    save: async d => { const g = await api('/gifts/check', { code: d.code }); if (!g.sold || g.problem) throw new Error(g.problem ?? 'That gift card has not been sold yet'); if (!g.balance) throw new Error('There is nothing left on this gift card'); return { method: 'gift', code: d.code, amount: Math.min(g.balance, goods) }; } });
 }
 /** Ask for the cash given. */
 const takeCash = due => ask({ title: 'Cash', ok: 'Take cash', body: <CashGiven due={due} />, save: async d => { const g = pence(d.given, 'Cash given'); if (!g && due) throw new Error('Enter the cash given'); return [{ method: 'cash', amount: Math.min(g, due), tendered: g }]; } });
@@ -119,7 +129,7 @@ let soldTimer;
 function sold(head, note) { S.sold = { head, note, key: Date.now() }; changed(); clearTimeout(soldTimer); soldTimer = setTimeout(() => { S.sold = null; changed(); }, 4200); }
 /** Record the sale, or keep it safe on this till. */
 async function finish(sale, payments) {
-  let done = null, offline = !S.online; const change = payments.reduce((t, p) => t + (p.method === 'cash' ? p.tendered - p.amount : 0), 0);
+  let done = null, offline = !S.online; const member = S.customer, out = Math.max(0, -payments.reduce((t, p) => t + p.amount, 0)), change = payments.reduce((t, p) => t + (p.method === 'cash' ? (p.tendered ?? p.amount) - p.amount : 0), 0);
   if (S.online) {
     try { done = await api('/sales', { ...sale, approver: S.approver }); } catch (e) {
       if (!e.offline && !S.attempt && !payments.some(p => p.method === 'card_unlinked')) throw e;
@@ -131,12 +141,12 @@ async function finish(sale, payments) {
       createdAt: new Date().toISOString(), soldBy: S.me.user.id });
     if (!memory.set('queue', S.queue)) await ask({ title: 'Write this sale down', body: <p>This device could not save it. Total: {gbp(total())}</p>, ok: 'I have written it down', cancel: null });
   }
-  for (const l of S.basket) { const p = byId(l.productId); if (p) p.stock -= l.qty; }
-  S.basket = []; S.age = S.attempt = S.saleId = S.approver = null; memory.set('basket', S.basket); changed();
+  for (const l of S.basket) { const p = byId(l.productId); if (p) p.stock -= l.grams ?? l.qty; }
+  S.basket = []; S.customer = null; S.usePoints = false; S.age = S.attempt = S.saleId = S.approver = null; memory.set('basket', S.basket); changed();
   const cash = payments.some(p => p.method === 'cash'), how = offline ? ` Saved on this till.${cash ? ' Open the drawer with its key.' : ''}` : done && !done.printer && cash ? ' Open the drawer by hand.' : '';
   tellCustomer({ thanks: true, change });
-  if (change) sold(gbp(change), `Sold. Give this change.${how}`); else sold('Sold', how.trim() || (cash ? 'Exact cash' : 'Paid by card'));
-  if (done) { undoable.offer(() => oneSale(sale.id, true)); toast(`Sale of ${gbp(done.total)} saved`); }
+  if (out) sold(gbp(out), `Give this to the customer.${how}`); else if (change) sold(gbp(change), `Sold. Give this change.${how}`); else sold('Sold', how.trim() || (cash ? 'Exact cash' : payments.some(p => p.method === 'gift') ? 'Paid with a gift card' : 'Paid by card'));
+  if (done) { undoable.offer(() => oneSale(sale.id, true), S.me.shop.emailReceipts && !member?.receipts ? ['Email it', () => emailIt(sale.id, member?.email)] : null); toast(`Sale of ${gbp(done.paid)} saved${member && done.points != null ? `. ${member.name} has ${done.points} points` : ''}`); }
   watchPrint(done?.printJob, cash);
 }
 /** If the printer did not do its job, say so while the customer is still there. */
@@ -184,17 +194,20 @@ const CameraPick = () => { const go = useRef(null); return <><Camera found={v =>
 
 /** One sale from the list, with a refund form for whatever has not come back yet. */
 async function oneSale(id, all) {
-  const r = await api('/sales/' + id), can = r.sale.kind === 'sale' && r.lines.some(l => l.refundable > 0), refundId = uuid(), linked = r.payments.some(p => p.method === 'card');
-  await ask({ title: `${r.sale.kind === 'refund' ? 'Refund' : 'Sale'} ${id.slice(0, 8)}`, ok: can ? 'Refund' : null, cancel: 'Close',
-    body: <>{S.me.shop.printer && <button type="button" data-print="" onClick={async () => { try { watchPrint((await api(`/sales/${id}/print`, {})).printJob); toast('Printing receipt'); } catch (e) { toast(e.message); } }}>Print receipt</button>}
-      <Table heads={['Item', '#Qty', '#Total', ...(can ? ['Refund'] : [])]} rows={r.lines.map(l => [l.name, l.qty, gbp(l.line_total), ...(can ? [<input type="number" name={'l' + l.id} aria-label={`How many ${l.name} to refund`} min="0" max={l.refundable} defaultValue={all ? l.refundable : 0} />] : [])])} whole />
-      {can && <><Select label="Give money back by" name="method" options={[...(linked ? [['card', 'Back to their card']] : []), ['cash', 'Cash'], ['card_unlinked', 'Separate card machine']]} /><Check name="restock" on>Put it back in stock</Check><Field label="Reason" name="reason" required /><Approver label="Approved by" /></>}</>,
+  const r = await api('/sales/' + id), can = r.sale.kind === 'sale' && (r.lines.some(l => l.refundable > 0) || r.extras.some(x => x.refundable)), refundId = uuid(), linked = r.payments.some(p => p.method === 'card'), gift = r.payments.find(p => p.method === 'gift');
+  const said = await ask({ title: `${r.sale.kind === 'refund' ? 'Refund' : 'Sale'} ${id.slice(0, 8)}`, ok: can ? 'Refund' : null, cancel: 'Close',
+    body: <>{S.me.shop.printer && <button type="button" data-print="" onClick={async () => { try { watchPrint((await api(`/sales/${id}/print`, {})).printJob); toast('Printing receipt'); } catch (e) { toast(e.message); } }}>Print receipt</button>}{S.me.shop.emailReceipts && <Pick value="email">Email receipt</Pick>}
+      <Table heads={['Item', '#Qty', '#Total', ...(can ? ['Refund'] : [])]} rows={r.lines.map(l => [l.name, l.grams ? amountOf({ soldBy: 'weight' }, l.grams) : l.qty, <>{gbp(l.line_total)}{l.points_off !== 0 && <><br /><span className="muted">{gbp(Math.abs(l.points_off))} by points</span></>}</>, ...(can ? [<input type="number" name={'l' + l.id} aria-label={`How many ${l.name} to refund`} min="0" max={l.refundable} defaultValue={all ? l.refundable : 0} />] : [])])} whole />{r.extras.map(x => (can && x.refundable ? <Check key={x.id} name={`x${x.id}`} on={all}>Take back {x.name}, {gbp(x.amount)}</Check> : <p key={x.id}>{x.name}: {gbp(x.amount)}</p>))}
+      {can && <><Select label="Give money back by" name="method" options={[...(linked ? [['card', 'Back to their card']] : []), ...(gift ? [['gift', `Back on gift card ${gift.last4}`]] : []), ['cash', 'Cash'], ['card_unlinked', 'Separate card machine']]} /><Check name="restock" on>Put it back in stock</Check><Field label="Reason" name="reason" required /><Approver label="Approved by" /></>}</>,
     save: async d => {
-      const lines = r.lines.map(l => ({ lineId: l.id, qty: Number(d['l' + l.id]) })).filter(l => l.qty); if (!lines.length) throw new Error('Choose how many to refund');
-      const x = await api('/refunds', { id: refundId, saleId: id, lines, method: d.method, restock: !!d.restock, reason: d.reason, approver: { userId: Number(d.userId), pin: d.pin } });
-      toast(`Refund ${gbp(-x.total)}${{ cash: ' in cash', card: ' sent back to their card', card_unlinked: ' on the card machine now' }[d.method]}`);
+      const lines = r.lines.map(l => ({ lineId: l.id, qty: Number(d['l' + l.id]) })).filter(l => l.qty), extras = r.extras.filter(x => d[`x${x.id}`]).map(x => ({ id: x.id })); if (!lines.length && !extras.length) throw new Error('Choose how many to refund');
+      const x = await api('/refunds', { id: refundId, saleId: id, lines, extras, method: d.method, restock: !!d.restock, reason: d.reason, approver: { userId: Number(d.userId), pin: d.pin } });
+      toast(`Refund ${gbp(-x.total)}${{ cash: ' in cash', card: ' sent back to their card', card_unlinked: ' on the card machine now', gift: ' put back on the gift card' }[d.method]}`);
     } });
+  if (said === 'email') await emailIt(id, r.member);
 }
+/** Email a receipt. A loyalty customer's own address can be used without typing it, and is never shown. */
+const emailIt = (id, member) => ask({ title: 'Email the receipt', pic: 'receipt', ok: 'Send it', body: <><p>{member ? 'Leave this empty to use the address they gave when they joined.' : 'Used for this receipt only, then deleted.'}</p><Field label="Email address" name="email" type="email" autoComplete="off" required={!member} autoFocus /></>, save: async d => { const r = await api(`/sales/${id}/email`, { email: d.email || undefined }); toast(r.waiting ? 'Saved, but email is not set up on this server yet' : 'Receipt on its way'); } });
 
 /** Let the next message put the basket back as it is now. It only works while the basket is not being paid for. */
 const putBackBasket = () => { const was = structuredClone(S.basket), age = S.age; undoable.offer(() => { if (!canChange()) return; S.basket = was; S.age = age; basketChanged(); }); };
@@ -203,11 +216,48 @@ function SalesList({ first }) {
   const [list, set] = useState(first), [page, go] = useState(0), [end, setEnd] = useState(first.length < S.me.rules.listMost), shown = list.slice(page * PAGE, page * PAGE + PAGE);
   /** Turn the page, fetching older sales when the list runs out. */
   const turn = async n => { if (!end && (n + 1) * PAGE >= list.length) { const more = await api(`/sales?before=${encodeURIComponent(list.at(-1).created_at)}`); set([...list, ...more]); setEnd(more.length < S.me.rules.listMost); } go(n); };
-  return <><div className="stack">{shown.map(s => <Pick key={s.id} value={s.id}>{when(s.created_at)}, {s.kind === 'refund' ? 'refund ' : ''}{gbp(s.total)}, {s.seller}</Pick>)}</div><Pager at={page} size={PAGE} all={list.length} more={!end} go={turn} /></>;
+  return <><div className="stack">{shown.map(s => <Pick key={s.id} value={s.id}>{when(s.created_at)}, {s.kind === 'refund' ? 'refund ' : ''}{gbp(s.paid)}, {s.seller}</Pick>)}</div><Pager at={page} size={PAGE} all={list.length} more={!end} go={turn} /></>;
 }
 
+/** How much a gift card is for, and its number. A new number is made here, by the till, so nothing is lost if the connection drops after paying. */
+function GiftForm({ code }) {
+  const [text, set] = useState(code ?? ''), R = S.me.rules.gifts; return <><p>{code ? 'Money goes on the card when this sale is paid.' : 'Scan a card from your own pack, or press the button to print a new one on the receipt.'}</p><div className="with"><label className="field"><span>Gift card number</span><input name="code" value={text} onChange={e => set(e.target.value)} autoComplete="off" required /></label><button type="button" data-new="" onClick={() => set(R.starts + [...crypto.getRandomValues(new Uint32Array(R.digits - R.starts.length))].map(n => n % 10).join(''))}>Make a number</button></div>
+    <Money label="How much" name="amount" required /><Buttons>{[1000, 2000, 5000].map(n => <button type="button" key={n} data-note={n} onClick={e => { e.target.form.elements.amount.value = pounds(n); }}>{gbp(n)}</button>)}</Buttons></>;
+}
+/** Sell or top up a gift card. */
+const sellGift = code => ask({ title: 'Gift card', pic: 'card', ok: 'Add to basket', body: <GiftForm code={code} />, save: async d => {
+  const amount = pence(d.amount, 'Amount'), R = S.me.rules.gifts, g = await api('/gifts/check', { code: d.code }); if (amount < R.min || amount > R.max) throw new Error(`Gift cards are from ${gbp(R.min)} to ${gbp(R.max)}`); if (g.problem) throw new Error(g.problem);
+  const clean = d.code.replace(/[\s-]/g, '').toUpperCase(); addLine({ extra: 'gift', code: clean, name: `Gift card ${clean.slice(-4)}${g.sold ? ' top-up' : ''}`, price: amount });
+} });
+/** Lottery, PayPoint and the rest: what it is, and how much. */
+const service = () => { const all = S.me.shop.services.map(k => [k, S.me.rules.services[k]]); return ask({ title: 'Lottery and services', pic: 'receipt', ok: 'Add to basket', body: <><Choices legend="What is it?" name="service" options={all.map(([k, v]) => [k, v.label])} value={all[0][0]} /><Money label="How much" name="amount" required /><p className="muted">Do it on the company’s own terminal as usual. This keeps the drawer and your records right.</p></>, save: d => { const k = S.me.rules.services[d.service], amount = pence(d.amount, 'Amount'); if (!amount || amount > k.max) throw new Error(`Enter an amount up to ${gbp(k.max)}`); addLine({ extra: 'service', service: d.service, name: k.label, price: k.out ? -amount : amount }); } }); };
+/** The weight of something, from the scale or typed in. */
+function Weight({ p }) {
+  const [kg, set] = useState(''), [note, say] = useState(''), [busy, wait] = useState(false), read = async () => { wait(true); say(''); try { set(String(await weigh() / 1000)); } catch (e) { say(e.message); } finally { wait(false); } }; useEffect(() => { if (hasScale()) read(); }, []);
+  const g = Math.round(Number(kg) * 1000); return <><p>{gbp(p.price)} for a kilogram.</p><div className="with"><label className="field"><span>Weight in kilograms</span><input name="kg" value={kg} onChange={e => set(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="0.450" required autoFocus /></label>{hasScale() && <button type="button" data-weigh="" onClick={read} disabled={busy}>{busy ? 'Weighing' : 'Weigh again'}</button>}</div>{note && <p className="bad" role="alert">{note}</p>}<div className="big">{g > 0 ? gbp(weighTotal(p.price, g)) : gbp(0)}</div></>;
+}
+/** Ask for the weight, then put it in the basket. */
+const weighIt = p => { S.find = ''; return ask({ title: `Weigh ${p.name}`, pic: 'count', ok: 'Add to basket', body: <Weight p={p} />, save: d => { const grams = countOf(p, d.kg, 'Weight'); if (!grams || grams > S.me.rules.maxGrams) throw new Error(`Enter a weight up to ${S.me.rules.maxGrams / 1000} kg`); addLine({ productId: p.id, name: p.name, grams, price: p.price }); } }); };
+/** Find a loyalty customer, or help a new one to join. */
+const loyalty = async () => {
+  if (!canChange()) return;
+  const r = await ask({ title: 'Loyalty customer', pic: 'people', ok: 'Find them', body: <><p>Scan their card, or type their phone number or email.</p><Field label="Card, phone or email" name="q" required autoComplete="off" autoFocus /><Buttons><Pick value="join">They want to join</Pick></Buttons></>, save: async d => { const c = await api('/customers/find', { q: d.q }); if (!c.id) throw new Error('Not found. Check it, or press "They want to join".'); return c; } });
+  const c = r === 'join' ? await join() : r; if (!c?.id) return; S.customer = c; basketChanged(); toast(`${c.name} has ${c.points} points`);
+};
+/** Join the loyalty scheme. The words to read out are here, because the customer has to agree. */
+export const join = (c = {}) => ask({ title: c.id ? 'Change details' : 'Join for points', pic: 'people', ok: c.id ? 'Save' : 'They agreed. Join', body: <>{!c.id && <p>Say: "We keep your name, contact details and what you buy, only to run your points. You can ask us to delete them at any time."</p>}<Field label="Name" name="name" value={c.name} required maxLength="80" autoComplete="off" /><Row><Field label="Phone" name="phone" value={c.phone} type="tel" autoComplete="off" /><Field label="Email" name="email" value={c.email} type="email" autoComplete="off" /></Row><Field label={c.card ? 'New card (leave empty to keep the old one)' : 'Card or key fob (optional)'} name="card" autoComplete="off" />{S.me.shop.emailReceipts && <Check name="receipts" on={c.receipts}>Email them every receipt</Check>}</>,
+  save: d => api('/customers', { id: c.id, name: d.name, phone: d.phone, email: d.email, card: d.card, receipts: !!d.receipts, agreed: true }) });
+
 Object.assign(A, {
-  manual, refuse, startShift,
+  manual, refuse, startShift, service, loyalty, weigh: weighIt,
+  /** Sell or top up a gift card. */
+  gift: () => sellGift(),
+  /** A gift card was scanned at the till: pay with it, or put money on it. */
+  giftScan: async code => { S.find = ''; const g = await api('/gifts/check', { code }); if (!g.sold) return sellGift(code); const r = await ask({ title: `Gift card ${g.last4}`, pic: 'card', ok: null, cancel: 'Close', body: <><div className="big">{gbp(g.balance)}</div><p>{g.problem ?? `Use by ${g.expiresOn}. To pay with it, press Gift card when the basket is ready.`}</p>{!g.problem && <Pick value="add">Put more money on it</Pick>}</> }); if (r === 'add') await sellGift(code); },
+  /** Use this customer's points, or keep them. */
+  points: () => { if (canChange()) { S.usePoints = !S.usePoints; basketChanged(); } },
+  /** Take the customer off this sale. */
+  noCustomer: () => { if (canChange()) { S.customer = null; S.usePoints = false; basketChanged(); } },
   /** Show one category on the shelf. */
   tap: d => { S.tap = Number(d.id); S.find = ''; changed(); },
   /** Put a product in the basket. */
@@ -219,15 +269,15 @@ Object.assign(A, {
   /** One less of a line. */
   less: d => { if (canChange()) { if (--S.basket[d.i].qty < 1) S.basket.splice(d.i, 1); basketChanged(); } },
   /** Empty the basket. */
-  clear: () => { if (canChange()) { putBackBasket(); S.basket = []; S.age = null; basketChanged(); toast('Basket cleared'); } },
+  clear: () => { if (canChange()) { putBackBasket(); S.basket = []; S.age = S.customer = null; S.usePoints = false; basketChanged(); toast('Basket cleared'); } },
   /** Take payment. */
   pay: d => pay(d.how),
   /** Go to the basket on a small screen. */
   jump: () => document.querySelector('.basket').scrollIntoView({ block: 'start' }),
   /** Put this basket aside for later. */
-  park: () => { if (!canChange()) return; S.parked.push({ at: Date.now(), lines: S.basket }); memory.set('parked', S.parked); S.basket = []; S.age = null; basketChanged(); },
+  park: () => { if (!canChange()) return; S.parked.push({ at: Date.now(), lines: S.basket, customer: S.customer }); memory.set('parked', S.parked.map(({ customer, ...p }) => p)); S.basket = []; S.age = S.customer = null; S.usePoints = false; basketChanged(); },
   /** Bring a parked basket back. */
-  unpark: async () => { if (S.basket.length) return toast('Finish or park this sale first'); const i = await ask({ title: 'Parked sales', ok: null, body: <div className="stack">{S.parked.map((p, i) => <Pick key={i} value={String(i)}>{when(p.at)}: {p.lines.map(l => l.name).slice(0, 3).join(', ')}</Pick>)}</div> }); if (i == null) return; S.basket = S.parked.splice(i, 1)[0].lines; memory.set('parked', S.parked); S.age = null; basketChanged(); },
+  unpark: async () => { if (S.basket.length) return toast('Finish or park this sale first'); const i = await ask({ title: 'Parked sales', ok: null, body: <div className="stack">{S.parked.map((p, i) => <Pick key={i} value={String(i)}>{when(p.at)}: {p.lines.map(l => l.name).slice(0, 3).join(', ')}</Pick>)}</div> }); if (i == null) return; [{ lines: S.basket, customer: S.customer = null }] = S.parked.splice(i, 1); memory.set('parked', S.parked.map(({ customer, ...p }) => p)); S.age = null; basketChanged(); },
   /** Count the drawer and finish the shift. */
   endShift: async () => {
     if (S.queue.length) return toast('Wait until the saved sales have been sent, then count the drawer');

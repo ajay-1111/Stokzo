@@ -1,0 +1,8 @@
+{
+  "//": "Counter scales that send the weight down a serial cable. Add one here and it appears in Devices. ask is what the till sends, weight finds the number in the answer, steady must be in the answer (when given) or the till asks again.",
+  "scales": [
+    { "name": "Mettler Toledo 8217 and scales that copy it", "ask": "W", "baud": 9600, "bits": 7, "parity": "even", "weight": "\\u0002(\\d{1,3}\\.\\d{2,3})N?\\r", "unit": "kg" },
+    { "name": "Avery Berkel, Weigh-Tronix and NCI", "ask": "W\r", "baud": 9600, "bits": 7, "parity": "even", "weight": "(\\d{1,4}\\.\\d{1,3})\\s*KG", "unit": "kg", "steady": "S00" },
+    { "name": "Scales that send the weight all the time", "ask": "", "baud": 9600, "bits": 8, "parity": "none", "weight": "(\\d{1,3}\\.\\d{2,3})\\s*kg", "unit": "kg" }
+  ]
+}

@@ -7,12 +7,16 @@ import { now, local } from '../shared/Clock.js';
 import { gbp } from '../shared/Money.js';
 import { audit } from '../shared/AuditTrail.js';
 import { approver, claim } from '../shared/Guard.js';
-import { priceLines, vatInside, oldEnough, withinHours, barcodeForms } from '../../shared/rules.js';
+import { priceLines, vatInside, oldEnough, withinHours, barcodeForms, scaleLabel, spendPoints, weighTotal } from '../../shared/rules.js';
 import { finishSale, queuePrint, kickBytes } from './hardware.js';
 import { settings, integration } from './settings.js';
 import { saleHash } from './records.js';
 import { queueEvent } from './notify.js';
-import { alertIfLow, moveStock, findByBarcode, liveDeals, multibuyBanned } from './stock.js';
+import { checkExtras } from './services.js';
+import { giftCode, holdGift, loadGift, refundGift, spendGift, takeBackGift } from './gifts.js';
+import { movePoints, emailOf } from './customers.js';
+import { sendReceipt } from './receipts.js';
+import { alertIfLow, costOf, moveStock, findByBarcode, liveDeals, multibuyBanned } from './stock.js';
 
 /**
  * Price a basket and apply every selling rule.
@@ -22,7 +26,7 @@ import { alertIfLow, moveStock, findByBarcode, liveDeals, multibuyBanned } from 
 export async function checkBasket({ db, shop, user }, b) {
   const flags = [];
   const broken = (code, message) => (b.offline ? flags.push(code) : fail(code, message, 409));
-  list(b.lines, 'The basket', { max: config.till.maxLines });
+  list(b.lines, 'The basket', { min: b.extras?.length ? 0 : 1, max: config.till.maxLines });
 
   let when = new Date();
   if (b.offline) {
@@ -44,6 +48,8 @@ export async function checkBasket({ db, shop, user }, b) {
     const qty = int(l.qty, 'Quantity', { min: 1, max: config.till.maxQty });
     if (l.manual) return { manual: l, qty, price: int(l.price, 'Price', { min: 1, max: 1_000_000 }) };
     const p = products.get(l.productId) ?? fail('invalid', 'Product not found'), offer = !multibuyBanned(shop, p);
+    if (p.sold_by === 'weight') { const w = weighed(p, l); return { p, sent: l, productId: null, qty, price: w.price, grams: w.grams }; } // offers are for items, never weights
+    if (l.grams != null || l.label != null) fail('invalid', `${p.name} is sold by the item`);
     return { p, sent: l, productId: p.id, qty, price: p.price, offerQty: offer ? p.offer_qty : null, offerPrice: offer ? p.offer_price : null };
   });
   const priced = priceLines(basket, basket.some(l => l.p) ? await liveDeals(db, shop, at.date, products) : []);
@@ -60,13 +66,17 @@ export async function checkBasket({ db, shop, user }, b) {
     } else {
       const { p, sent } = l; category = p;
       if (!p.active) broken('inactive', `${p.name} is no longer sold`);
-      if (b.offline && sent.lineTotal != null && sent.lineTotal !== total) { total = int(sent.lineTotal, 'Line total', { min: 0 }); unit = Math.round(total / l.qty); flags.push('price_changed'); }
+      if (l.grams) unit = p.price;
+      if (b.offline && sent.lineTotal != null && sent.lineTotal !== total) { total = int(sent.lineTotal, 'Line total', { min: 0 }); if (!l.grams) unit = Math.round(total / l.qty); flags.push('price_changed'); }
       if (config.age.rules[p.rule]?.floorPrice && total < p.floor_price * l.qty) broken('below_floor', `${p.name} is priced below the lowest legal price`);
-      out = { product_id: p.id, category_id: p.category_id, name: p.name, cost: p.cost * l.qty, manual_reason: null, note: null, barcode: null };
+      out = { product_id: p.id, category_id: p.category_id, name: p.name, cost: costOf(p.cost, l.grams ?? l.qty, p.sold_by), grams: l.grams ?? null, manual_reason: null, note: null, barcode: null };
     }
     rules.add(category.rule);
-    return { ...out, deal, qty: l.qty, unit_price: unit, line_total: total, vat_rate: category.vat_rate, vat: vatInside(total, category.vat_rate) };
+    return { grams: null, ...out, deal, rule: category.rule, qty: l.qty, unit_price: unit, line_total: total, vat_rate: category.vat_rate, points_off: 0 };
   });
+  const extras = await checkExtras({ db, shop }, b, at.date, r => rules.add(r), limit, broken);
+  const points = b.customerId ? await usePoints({ db, shop }, b, lines, broken) : null;
+  for (const l of lines) l.vat = vatInside(l.line_total, l.vat_rate);
 
   const checks = [...rules].map(r => config.age.rules[r]).filter(r => r?.minimum);
   if (checks.some(r => r.hours) && !withinHours(shop.alcohol_from, shop.alcohol_to, at.time))
@@ -80,8 +90,28 @@ export async function checkBasket({ db, shop, user }, b) {
       ageCheck = 'ID checked'; // the date of birth itself is never stored
     } else broken('age_needed', 'Check the customer’s age before taking payment');
   }
-  const total = lines.reduce((s, l) => s + l.line_total, 0);
-  return { lines, total, vat: lines.reduce((s, l) => s + l.vat, 0), ageCheck, flags: [...new Set(flags)], when, at, seller, approvedBy };
+  const total = lines.reduce((s, l) => s + l.line_total, 0), due = total + extras.reduce((s, x) => s + x.amount, 0);
+  return { lines, extras, points, total, due, vat: lines.reduce((s, l) => s + l.vat, 0), ageCheck, flags: [...new Set(flags)], when, at, seller, approvedBy };
+}
+
+/** The weight and price of something sold by weight: weighed at the till, or read from the label a shop scale printed. */
+function weighed(p, l) {
+  if (l.qty !== 1) fail('invalid', `Weigh each ${p.name} on its own line`);
+  if (l.label == null) { const grams = int(l.grams, 'Weight in grams', { min: 1, max: config.till.maxGrams }); return { grams, price: weighTotal(p.price, grams) }; }
+  const s = scaleLabel(String(l.label), config.till.scaleLabels) ?? fail('invalid', 'That scale label cannot be read');
+  return s.grams ? { grams: s.grams, price: weighTotal(p.price, s.grams) } : { grams: Math.max(1, Math.round((s.pence * 1000) / Math.max(1, p.price))), price: s.pence }; // the customer pays what the label says
+}
+/** Whether points count on this kind of product. */
+const counts = l => !config.loyalty.never.includes(l.rule);
+/** Take points off the lines that allow it. Returns the customer, the points used and the points this basket earns. */
+async function usePoints({ db, shop }, b, lines, broken) {
+  const s = (await settings(db, shop.id)).loyalty, c = await db.get('SELECT id,points FROM customers WHERE id=? AND erased_at IS NULL', id(b.customerId)); if (!s.on || !c) { broken('customer', 'That customer is no longer in the scheme'); return null; }
+  let spent = 0;
+  if (b.points) {
+    const want = int(b.points, 'Points', { min: 1, max: 10_000_000 }); if (want < s.least) broken('points', `Points can be used from ${s.least}`); if (want > c.points) broken('points', `This customer has ${c.points} points`);
+    const allowed = lines.filter(counts), off = spendPoints(allowed.map(l => l.line_total), want, s.worth); spent = off.points; allowed.forEach((l, i) => { l.points_off = off.offs[i]; l.line_total -= off.offs[i]; });
+  }
+  return { customerId: c.id, spent, earned: Math.floor((lines.filter(counts).reduce((t, l) => t + l.line_total, 0) * s.perPound) / 100) };
 }
 
 /** Take a sale. The till makes the id, so sending the same sale twice counts it once. */
@@ -96,15 +126,22 @@ export async function createSale(ctx, b, again = false) {
       const shift = await db.get('SELECT * FROM shifts WHERE user_id=? AND closed_at IS NULL FOR SHARE', s.seller.id); // a drawer cannot be counted while a sale is going through it
       if (!shift) { if (b.offline) s.flags.push('no_shift'); else fail('no_shift', 'Count the drawer and start your shift first', 409); }
       const payments = await checkPayments(ctx, b, s);
-      const sale = await insertSale(db, { id: saleId, shop, user: s.seller, shift, kind: 'sale', ...s, offline: b.offline, payments });
+      const sale = await insertSale(db, { id: saleId, shop, user: s.seller, shift, kind: 'sale', ...s, customerId: s.points?.customerId, offline: b.offline, payments });
       for (const p of payments) if (p.attemptId) await db.run('UPDATE card_attempts SET sale_id=? WHERE id=?', sale.id, p.attemptId);
-      await moveStock(db, shop.id, s.lines.filter(l => l.product_id).map(l => ({ productId: l.product_id, qty: -l.qty })), 'sale', sale.id, s.seller.id);
+      await moveStock(db, shop.id, s.lines.filter(l => l.product_id).map(l => ({ productId: l.product_id, qty: -(l.grams ?? l.qty) })), 'sale', sale.id, s.seller.id);
+      const by = { ...ctx, user: s.seller }, codes = [];
+      for (const x of s.extras) { if (x.code) { const g = await loadGift(by, x.code, x.amount, sale.id, s.at.date); x.gift_id = g.id; codes.push({ code: x.code, balance: g.balance, expiresOn: g.expires_on }); } await insertExtra(db, shop, sale.id, x); }
+      for (const p of payments) if (p.giftId) await spendGift(by, p.giftId, p.amount, sale.id);
+      if (s.points) { const has = await db.get('SELECT points FROM customers WHERE id=? FOR UPDATE', s.points.customerId); if (!b.offline && has.points < s.points.spent) fail('points', `This customer has ${has.points} points`, 409); // another till may have just used them
+        await movePoints(by, s.points.customerId, -s.points.spent, 'spent', { saleId: sale.id }); await movePoints(by, s.points.customerId, s.points.earned, 'earned', { saleId: sale.id }); }
       await alertIfLow(ctx, s.lines.map(l => l.product_id).filter(Boolean));
       if (s.approvedBy) await audit(db, shop.id, s.approvedBy.id, 'approved_manual_sale', sale.id);
       await audit(db, shop.id, s.seller.id, 'sale', sale.id, { total: sale.total, hash: await saleHash(db, sale.id) });
       await queueEvent(ctx, 'sale.made', { id: sale.id, total: sale.total, vat: sale.vat, at: sale.created_at, lines: s.lines.map(l => ({ productId: l.product_id, name: l.name, qty: l.qty, total: l.line_total })) });
       const cfg = await settings(db, shop.id);
-      const printJob = b.offline ? null : await finishSale(db, shop, cfg, sale, s.lines, payments);
+      const card = s.points && await db.get('SELECT points,receipts FROM customers WHERE id=?', s.points.customerId);
+      const printJob = b.offline ? null : await finishSale(db, shop, cfg, sale, s.lines, payments, { extras: s.extras, codes, points: card && { earned: s.points.earned, now: card.points } });
+      if (card?.receipts && cfg.receipt.email) await sendReceipt(ctx, sale.id, await emailOf(db, s.points.customerId), true);
       return { ...(await summary(db, sale)), printJob, printer: cfg.printer.mode !== 'none' };
     });
   } catch (e) {
@@ -115,17 +152,20 @@ export async function createSale(ctx, b, again = false) {
 }
 
 /** Check that the payments are real and add up to the total. */
-async function checkPayments({ db }, b, s) {
+async function checkPayments(ctx, b, s) {
+  const { db } = ctx; let gifts = 0;
+  if (s.due < 0) return b.payments?.length === 1 && b.payments[0].method === 'cash' && b.payments[0].amount === s.due ? [{ method: 'cash', amount: s.due, tendered: null, attemptId: null }] : fail('payment_total', `Pay the customer ${gbp(-s.due)} in cash`, 409);
   list(b.payments, 'Add a payment', { max: config.till.maxPayments });
   const used = new Set(), out = [];
   for (const p of b.payments) {
-    oneOf(p?.method, 'Payment', ['cash', 'card', 'card_unlinked']);
-    const amount = int(p.amount, 'Payment amount', { min: s.total === 0 ? 0 : 1 });
+    oneOf(p?.method, 'Payment', ['cash', 'card', 'card_unlinked', 'gift']);
+    const amount = int(p.amount, 'Payment amount', { min: s.due === 0 ? 0 : 1 });
     if (p.method === 'cash') {
       const tendered = p.tendered == null ? amount : int(p.tendered, 'Cash given');
       if (tendered < amount) fail('short_cash', 'The cash given is less than the amount due');
       out.push({ method: 'cash', amount, tendered, attemptId: null });
     } else if (p.method === 'card_unlinked') out.push({ method: p.method, amount, tendered: null, attemptId: null });
+    else if (p.method === 'gift') { const code = giftCode(p.code); if (used.has(code)) fail('invalid', 'Use each gift card once'); used.add(code); gifts += amount; out.push({ method: 'gift', amount, tendered: null, attemptId: null, giftId: (await holdGift(ctx, code, amount, s.at.date)).id }); }
     else {
       const a = await db.get('SELECT * FROM card_attempts WHERE id=? FOR UPDATE', uuid(p.attemptId, 'The card payment is missing'));
       if (!a || a.status !== 'approved' || a.amount !== amount || a.sale_id || used.has(a.id)) fail('card', 'The card payment is not approved for this amount', 409);
@@ -133,39 +173,44 @@ async function checkPayments({ db }, b, s) {
       out.push({ method: 'card', amount, tendered: null, attemptId: a.id });
     }
   }
-  if (out.reduce((t, p) => t + p.amount, 0) !== s.total) fail('payment_total', `Payments must add up to ${gbp(s.total)}`, 409);
+  if (out.reduce((t, p) => t + p.amount, 0) !== s.due) fail('payment_total', `Payments must add up to ${gbp(s.due)}`, 409);
+  if (gifts > s.total) fail('gift', 'A gift card can only pay for goods, not for lottery, services or another gift card', 409);
   return out;
 }
 
+/** Write one gift card or service that went through with a sale. */
+const insertExtra = (db, shop, saleId, x) => db.run('INSERT INTO sale_extras (shop_id,sale_id,kind,service,name,amount,gift_id,refund_of) VALUES (?,?,?,?,?,?,?,?)', shop.id, saleId, x.kind, x.service ?? null, x.name, x.amount, x.gift_id ?? null, x.refund_of ?? null);
 /** Write a sale or refund with its lines and payments. */
-async function insertSale(db, { id, shop, user, shift, kind, refundOf = null, lines, payments, total, vat, ageCheck = null, approvedBy, offline, flags = [], note = null, when, at }) {
-  const sale = await db.get(`INSERT INTO sales (id,shop_id,user_id,shift_id,kind,refund_of,total,vat,age_check,approved_by,offline,flags,note,created_at,received_at,local_date,local_hour)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`, id, shop.id, user.id, shift?.id ?? null, kind, refundOf, total, vat, ageCheck,
-    approvedBy?.id ?? null, offline ? 1 : 0, flags.join(','), note, when.toISOString(), now(), at.date, at.hour);
-  await db.run(`INSERT INTO sale_lines (shop_id,sale_id,product_id,category_id,name,qty,unit_price,line_total,vat_rate,vat,cost,manual_reason,note,barcode,refund_line,deal)
-    SELECT ?,?,x.product_id,x.category_id,x.name,x.qty,x.unit_price,x.line_total,x.vat_rate,x.vat,x.cost,x.manual_reason,x.note,x.barcode,x.refund_line,x.deal
-    FROM jsonb_to_recordset(?::jsonb) AS x(n int,product_id int,category_id int,name text,qty int,unit_price int,line_total int,vat_rate int,vat int,cost int,manual_reason text,note text,barcode text,refund_line bigint,deal text) ORDER BY x.n`,
+async function insertSale(db, { id, shop, user, shift, kind, refundOf = null, lines, payments, total, vat, ageCheck = null, approvedBy, offline, flags = [], note = null, when, at, customerId = null }) {
+  const sale = await db.get(`INSERT INTO sales (id,shop_id,user_id,shift_id,kind,refund_of,total,vat,age_check,approved_by,offline,flags,note,created_at,received_at,local_date,local_hour,customer_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`, id, shop.id, user.id, shift?.id ?? null, kind, refundOf, total, vat, ageCheck,
+    approvedBy?.id ?? null, offline ? 1 : 0, flags.join(','), note, when.toISOString(), now(), at.date, at.hour, customerId);
+  await db.run(`INSERT INTO sale_lines (shop_id,sale_id,product_id,category_id,name,qty,unit_price,line_total,vat_rate,vat,cost,manual_reason,note,barcode,refund_line,deal,grams,points_off)
+    SELECT ?,?,x.product_id,x.category_id,x.name,x.qty,x.unit_price,x.line_total,x.vat_rate,x.vat,x.cost,x.manual_reason,x.note,x.barcode,x.refund_line,x.deal,x.grams,COALESCE(x.points_off,0)
+    FROM jsonb_to_recordset(?::jsonb) AS x(n int,product_id int,category_id int,name text,qty int,unit_price int,line_total int,vat_rate int,vat int,cost int,manual_reason text,note text,barcode text,refund_line bigint,deal text,grams int,points_off int) ORDER BY x.n`,
     shop.id, id, JSON.stringify(lines.map((l, n) => ({ n, ...l }))));
-  await db.run(`INSERT INTO payments (shop_id,sale_id,method,amount,tendered,attempt_id) SELECT ?,?,x.method,x.amount,x.tendered,x."attemptId" FROM jsonb_to_recordset(?::jsonb) AS x(n int,method text,amount int,tendered int,"attemptId" uuid) ORDER BY x.n`,
+  await db.run(`INSERT INTO payments (shop_id,sale_id,method,amount,tendered,attempt_id,gift_id) SELECT ?,?,x.method,x.amount,x.tendered,x."attemptId",x."giftId" FROM jsonb_to_recordset(?::jsonb) AS x(n int,method text,amount int,tendered int,"attemptId" uuid,"giftId" int) ORDER BY x.n`,
     shop.id, id, JSON.stringify(payments.map((p, n) => ({ n, ...p }))));
   return sale;
 }
 
 /** What the till needs to know after a sale. */
 async function summary(db, sale) {
-  const change = (await db.get(`SELECT COALESCE(SUM(tendered-amount),0) c FROM payments WHERE sale_id=? AND method='cash'`, sale.id)).c;
-  return { id: sale.id, total: sale.total, vat: sale.vat, change: Math.max(0, change), flags: sale.flags ? sale.flags.split(',') : [] };
+  const change = (await db.get(`SELECT COALESCE(SUM(tendered-amount),0) c FROM payments WHERE sale_id=? AND method='cash' AND tendered IS NOT NULL`, sale.id)).c;
+  const p = await db.get('SELECT c.points FROM customers c WHERE c.id=?', sale.customer_id), paid = (await db.get('SELECT COALESCE(SUM(amount),0) t FROM payments WHERE sale_id=?', sale.id)).t;
+  return { id: sale.id, total: sale.total, paid, points: p?.points ?? null, vat: sale.vat, change: Math.max(0, change), flags: sale.flags ? sale.flags.split(',') : [] };
 }
 
 /** One sale with its lines, and how much of each can still be refunded. */
 export async function saleDetail({ db }, key) {
   const sale = await db.get('SELECT s.*, u.name AS seller FROM sales s JOIN users u ON u.id=s.user_id WHERE s.id=?', key) ?? fail('missing', 'Sale not found', 404);
-  const lines = await db.all(`SELECT l.id, l.name, l.qty, l.unit_price, l.line_total, l.manual_reason, l.note,
+  const lines = await db.all(`SELECT l.id, l.name, l.qty, l.grams, l.points_off, l.unit_price, l.line_total, l.manual_reason, l.note,
     l.qty + COALESCE((SELECT SUM(qty) FROM sale_lines r WHERE r.refund_line=l.id),0) AS refundable FROM sale_lines l WHERE l.sale_id=? ORDER BY l.id`, key);
-  return { sale, lines, payments: await db.all('SELECT method,amount,tendered FROM payments WHERE sale_id=? ORDER BY id', key) };
+  const extras = await db.all('SELECT x.id,x.kind,x.name,x.amount,NOT EXISTS (SELECT 1 FROM sale_extras r WHERE r.refund_of=x.id) AS refundable FROM sale_extras x WHERE x.sale_id=? ORDER BY x.id', key);
+  return { sale, lines, extras, member: !!sale.customer_id, payments: await db.all('SELECT p.method,p.amount,p.tendered,g.last4 FROM payments p LEFT JOIN gift_cards g ON g.id=p.gift_id WHERE p.sale_id=? ORDER BY p.id', key) };
 }
 /** The latest sales, newest first. `before` carries on from the oldest one already shown. */
-export const recentSales = ({ db }, b, _, q) => db.all(`SELECT s.id,s.kind,s.total,s.created_at,s.flags,s.offline,u.name AS seller FROM sales s
+export const recentSales = ({ db }, b, _, q) => db.all(`SELECT s.id,s.kind,s.total,s.total+COALESCE((SELECT SUM(x.amount) FROM sale_extras x WHERE x.sale_id=s.id),0) AS paid,s.created_at,s.flags,s.offline,u.name AS seller FROM sales s
   JOIN users u ON u.id=s.user_id WHERE s.created_at<COALESCE(?::timestamptz,'infinity') ORDER BY s.created_at DESC LIMIT ?`, q.before ? moment(q.before, 'Date') : null, config.lists.most);
 
 /** A refund is a new, negative sale linked to the original. Card refunds go through the provider first. */
@@ -175,7 +220,7 @@ export async function refund(ctx, b) {
   if (b.method !== 'card') return recordRefund(ctx, b);
   uuid(b.id, 'Refund id is missing');
   const done = await claim(db, `refund:${b.saleId}`, config.till.refundClaimSeconds, async () => {
-    const seen = await db.get('SELECT id,total FROM sales WHERE id=?', b.id);
+    const seen = await db.get('SELECT id,(SELECT SUM(amount) FROM payments WHERE sale_id=sales.id) AS total FROM sales WHERE id=?', b.id);
     if (seen) return seen;
     const { total, by } = await recordRefund(ctx, b, true); // check everything before any money moves
     const paid = await db.get(`SELECT a.* FROM payments p JOIN card_attempts a ON a.id=p.attempt_id WHERE p.sale_id=? AND p.method='card'`, b.saleId) ?? fail('invalid', 'This sale was not paid on the linked card machine');
@@ -197,30 +242,50 @@ async function recordRefund(ctx, b, dryRun = false, agreed = null) {
     const original = await db.get(`SELECT * FROM sales WHERE id=? AND kind='sale'`, b.saleId) ?? fail('missing', 'Sale not found', 404);
     const shift = await db.get('SELECT * FROM shifts WHERE user_id=? AND closed_at IS NULL FOR SHARE', user.id) ?? fail('no_shift', 'Start your shift first', 409);
     const reason = text(b.reason, 'Reason');
-    const method = oneOf(b.method, 'Refund to', ['cash', 'card', 'card_unlinked']);
-    if (list(b.lines, 'Choose what to refund') && new Set(b.lines.map(l => l.lineId)).size !== b.lines.length) fail('invalid', 'Choose what to refund');
+    const method = oneOf(b.method, 'Refund to', ['cash', 'card', 'card_unlinked', 'gift']);
+    if (list(b.lines, 'Choose what to refund', { min: b.extras?.length ? 0 : 1 }) && new Set(b.lines.map(l => l.lineId)).size !== b.lines.length) fail('invalid', 'Choose what to refund');
     const lines = [];
     for (const r of b.lines) {
       const l = await db.get('SELECT * FROM sale_lines WHERE id=? AND sale_id=?', id(r?.lineId), original.id) ?? fail('invalid', 'Line not found');
-      const done = await db.get('SELECT COALESCE(-SUM(qty),0) q, COALESCE(-SUM(line_total),0) t, COALESCE(-SUM(vat),0) v FROM sale_lines WHERE refund_line=?', l.id);
+      const done = await db.get('SELECT COALESCE(-SUM(qty),0) q, COALESCE(-SUM(line_total),0) t, COALESCE(-SUM(vat),0) v, COALESCE(-SUM(points_off),0) o FROM sale_lines WHERE refund_line=?', l.id);
       const qty = int(r.qty, 'Quantity', { min: 1, max: l.qty - done.q });
       const share = v => Math.round((v * (done.q + qty)) / l.qty); // rounding always adds back to the original
       const fix = await db.get('SELECT * FROM manual_fixes WHERE line_id=?', l.id);
       const productId = l.product_id ?? fix?.product_id ?? null;
       const cost = l.cost ?? fix?.cost ?? 0;
-      lines.push({ product_id: productId, category_id: l.category_id, name: l.name, unit_price: l.unit_price, vat_rate: l.vat_rate, note: null, deal: l.deal, qty: -qty, line_total: -(share(l.line_total) - done.t), vat: -(share(l.vat) - done.v),
+      lines.push({ product_id: productId, category_id: l.category_id, name: l.name, unit_price: l.unit_price, vat_rate: l.vat_rate, note: null, deal: l.deal, qty: -qty, line_total: -(share(l.line_total) - done.t), vat: -(share(l.vat) - done.v), grams: l.grams && -l.grams, points_off: -(share(l.points_off) - done.o),
         cost: b.restock ? -Math.round((cost * qty) / l.qty) : 0, refund_line: l.id, manual_reason: null, barcode: null });
     }
-    const total = lines.reduce((s, l) => s + l.line_total, 0), when = new Date();
+    const extras = [];
+    for (const e of b.extras ?? []) {
+      const x = await db.get('SELECT * FROM sale_extras WHERE id=? AND sale_id=?', id(e?.id), original.id) ?? fail('invalid', 'Item not found'); if (extras.some(o => o.refund_of === x.id) || await db.get('SELECT 1 FROM sale_extras WHERE refund_of=?', x.id)) fail('done', `${x.name} has already been refunded`, 409);
+      if (x.gift_id) await takeBackGift(ctx, x.gift_id, x.amount); extras.push({ kind: x.kind, service: x.service, name: x.name, amount: -x.amount, gift_id: x.gift_id, refund_of: x.id });
+    }
+    const goods = lines.reduce((s, l) => s + l.line_total, 0), total = goods + extras.reduce((s, x) => s + x.amount, 0), when = new Date();
+    if (total > 0 && method !== 'cash') fail('invalid', 'Take this money back in cash', 409);
+    const giftId = method === 'gift' ? await refundGift(ctx, original.id, -total) : null;
     if (dryRun) return { total, by };
-    const sale = await insertSale(db, { id: b.method === 'card' ? b.id.toLowerCase() : randomUUID(), shop, user, shift, kind: 'refund', refundOf: original.id, lines, total,
-      vat: lines.reduce((s, l) => s + l.vat, 0), approvedBy: by, note: reason, when, at: local(shop.timezone, when), payments: [{ method, amount: total }] });
-    if (b.restock) await moveStock(db, shop.id, lines.filter(l => l.product_id).map(l => ({ productId: l.product_id, qty: -l.qty })), 'refund', sale.id, user.id);
+    const sale = await insertSale(db, { id: b.method === 'card' ? b.id.toLowerCase() : randomUUID(), shop, user, shift, kind: 'refund', refundOf: original.id, lines, total: goods, customerId: original.customer_id,
+      vat: lines.reduce((s, l) => s + l.vat, 0), approvedBy: by, note: reason, when, at: local(shop.timezone, when), payments: [{ method, amount: total, giftId }] });
+    for (const x of extras) { if (x.gift_id) await takeBackGift(ctx, x.gift_id, -x.amount, sale.id); await insertExtra(db, shop, sale.id, x); }
+    if (giftId) await refundGift(ctx, original.id, 0, sale.id, -total);
+    if (original.customer_id) await returnPoints(ctx, original, sale.id);
+    if (b.restock) await moveStock(db, shop.id, lines.filter(l => l.product_id).map(l => ({ productId: l.product_id, qty: -(l.grams ?? l.qty) })), 'refund', sale.id, user.id);
     await audit(db, shop.id, by.id, 'refund', sale.id, { of: original.id, total, reason, hash: await saleHash(db, sale.id) });
     await queueEvent(ctx, 'sale.refunded', { id: sale.id, of: original.id, total, restocked: !!b.restock });
-    await finishSale(db, shop, await settings(db, shop.id), sale, lines, [{ method, amount: total }]);
+    await finishSale(db, shop, await settings(db, shop.id), sale, lines, [{ method, amount: total }], { extras });
     return { id: sale.id, total };
   });
+}
+
+/** Put points back to how they would have been without the refunded part, however many refunds it takes. */
+async function returnPoints(ctx, original, refundId) {
+  const { db } = ctx, value = 'COALESCE(SUM(line_total+points_off),0)', all = (await db.get(`SELECT ${value} v FROM sale_lines WHERE sale_id=?`, original.id)).v, back = -(await db.get(`SELECT ${value} v FROM sale_lines l JOIN sales s ON s.id=l.sale_id WHERE s.refund_of=?`, original.id)).v;
+  if (!all || !await db.get('SELECT 1 FROM customers WHERE id=? AND erased_at IS NULL FOR UPDATE', original.customer_id)) return;
+  for (const why of ['earned', 'spent']) {
+    const first = (await db.get('SELECT COALESCE(SUM(points),0) p FROM point_moves WHERE sale_id=? AND reason=?', original.id, why)).p, undone = (await db.get(`SELECT COALESCE(SUM(m.points),0) p FROM point_moves m JOIN sales s ON s.id=m.sale_id WHERE s.refund_of=? AND m.note=?`, original.id, why)).p;
+    await movePoints(ctx, original.customer_id, -Math.round((first * back) / all) - undone, 'refund', { saleId: refundId, note: why });
+  }
 }
 
 /* ---- Manual sales to tidy up ---- */
@@ -236,8 +301,9 @@ export async function fixManual(ctx, b) {
     const l = await db.get(`SELECT * FROM sale_lines WHERE id=? AND manual_reason IS NOT NULL`, id(b.lineId)) ?? fail('missing', 'Manual sale not found', 404);
     if (await db.get('SELECT 1 FROM manual_fixes WHERE line_id=?', l.id)) fail('done', 'This one is already matched', 409);
     const p = await db.get('SELECT * FROM products WHERE id=?', id(b.productId)) ?? fail('invalid', 'Choose a product');
-    await db.run('INSERT INTO manual_fixes (line_id,shop_id,product_id,cost,user_id,at) VALUES (?,?,?,?,?,?)', l.id, shop.id, p.id, p.cost * l.qty, user.id, now());
-    await moveStock(db, shop.id, [{ productId: p.id, qty: -l.qty }], 'manual_fix', l.sale_id, user.id);
+    const sold = p.sold_by === 'weight' ? Math.max(1, Math.round((l.line_total * 1000) / Math.max(1, p.price))) : l.qty; // the weight is worked out from what was paid
+    await db.run('INSERT INTO manual_fixes (line_id,shop_id,product_id,cost,user_id,at) VALUES (?,?,?,?,?,?)', l.id, shop.id, p.id, costOf(p.cost, sold, p.sold_by), user.id, now());
+    await moveStock(db, shop.id, [{ productId: p.id, qty: -sold }], 'manual_fix', l.sale_id, user.id);
     let learned = false;
     if (l.barcode && !await findByBarcode(db, l.barcode)) {
       await db.run('INSERT INTO barcodes (shop_id,code,product_id) VALUES (?,?,?)', shop.id, barcodeForms(l.barcode)[0], p.id); learned = true;
@@ -302,9 +368,9 @@ export async function signCard(ctx, id, accepted) {
 }
 /** Print a receipt again. Never opens the drawer. */
 export async function reprint({ db, shop }, id) {
-  const { sale, lines, payments } = await saleDetail({ db, shop }, id), cfg = await settings(db, shop.id);
+  const { sale, lines, extras, payments } = await saleDetail({ db, shop }, id), cfg = await settings(db, shop.id);
   if (cfg.printer.mode === 'none') fail('no_printer', 'No receipt printer is set up', 409);
-  return { printJob: await finishSale(db, shop, cfg, sale, lines, payments, { force: true }) };
+  return { printJob: await finishSale(db, shop, cfg, sale, lines, payments, { force: true, extras }) };
 }
 
 /* ---- Shifts and the drawer ---- */

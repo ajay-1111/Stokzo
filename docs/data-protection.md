@@ -8,7 +8,15 @@ The shop decides why data is used, so it is the **controller**. Whoever runs the
 
 ## What is held
 
-The list in the app (**Privacy**) and in the [design document](lld.html) comes from one place in the code, `src/modules/privacy.js`, so the two always match. In short: staff details, hours and pay; who made each sale; sign-ins; and refused sales or incidents. Customers are not identified unless somebody writes about them in an incident. Dates of birth and card numbers are never stored.
+The list in the app (**Privacy**) and in the [design document](lld.html) comes from one place in the code, `src/modules/privacy.js`, so the two always match. In short: staff details, hours and pay; who made each sale; sign-ins; and refused sales or incidents. Customers are not identified unless they choose to join the loyalty scheme, ask for a receipt by email, or somebody writes about them in an incident. Dates of birth and card numbers are never stored.
+
+## Customers
+
+- **Loyalty** is by agreement. The till shows staff the words to say, and nobody joins without a yes. It holds a name, a phone number or email, points and purchases. Details are encrypted, staff see only a first name, and nothing is used for adverts.
+- **A copy, or removal:** **Customers > More**. Removing deletes their details at once. The sales stay without a name, because tax records must be whole.
+- **Forgotten by themselves** after 24 months without a visit.
+- **An address for one receipt** is used for that receipt, and deleted 7 days after it is sent.
+- **Gift cards** are not tied to a person.
 
 ## What the app does
 
@@ -28,6 +36,7 @@ The list in the app (**Privacy**) and in the [design document](lld.html) comes f
 
 - Pay the ICO data protection fee, if it applies, and name a contact under **Privacy**.
 - Sign agreements with the companies that host the app, send email and take cards.
+- Tell customers about the loyalty scheme in the shop's own privacy notice.
 - Tell staff about any cameras, and add that to the notice.
 - Check who is asking before handing over data.
 - Decide whether a breach must be reported to the ICO and to the people affected.

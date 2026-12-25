@@ -66,7 +66,7 @@ Make a key under **Set up > Make a key**, tick what it may do, and send it as `A
 | `POST /api/v1/stock/deliveries` | `stock:write` | `{ "reference", "lines": [{ "code", "qty", "cost", "expiresOn" }] }` |
 | `POST /api/v1/stock/counts` | `stock:write` | `{ "lines": [{ "code", "qty" }] }` |
 
-Use `code` (a barcode) or `productId`. A bad line refuses the whole request.
+Use `code` (a barcode) or `productId`. When a product's `soldBy` is `weight`, its price is for a kilogram and every quantity is in grams. `total` never includes gift cards sold, lottery or other services. A bad line refuses the whole request.
 
 ## Your own plug-in
 

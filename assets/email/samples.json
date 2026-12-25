@@ -2,28 +2,28 @@
  {
   "for": "A new employee",
   "subject": "Welcome to Corner Cellar (demo)",
-  "body": "Hi Sam Reed,\n\nyour sign-in for Corner Cellar (demo) is ready. Choose a password to start.\n\nhttps://stokzo.example/#set=RHLs-bwIDGcUWaReiaB8mv0e9IiiIpLFL-P_vN71E6Q\n\nThis link works once, for 7 days.",
+  "body": "Hi Sam Reed,\n\nyour sign-in for Corner Cellar (demo) is ready. Choose a password to start.\n\nhttps://stokzo.example/#set=I3Q4PSr4oe3fr6n9-dxuFKkFosGNnB5XgLD8IsQ--No\n\nThis link works once, for 7 days.",
   "view": {
    "pic": "security",
    "shop": "Corner Cellar (demo)",
    "title": "Welcome to Corner Cellar (demo)",
    "lead": "Hi Sam, your sign-in for Corner Cellar (demo) is ready. Choose a password to start.",
    "button": "Choose my password",
-   "link": "https://stokzo.example/#set=RHLs-bwIDGcUWaReiaB8mv0e9IiiIpLFL-P_vN71E6Q",
+   "link": "https://stokzo.example/#set=I3Q4PSr4oe3fr6n9-dxuFKkFosGNnB5XgLD8IsQ--No",
    "note": "This link works once, for 7 days."
   }
  },
  {
   "for": "Anyone who forgets their password",
   "subject": "Reset your password",
-  "body": "Hi Ella Evening,\n\nuse this link to choose a new password.\n\nhttps://stokzo.example/#set=oMiRg_AzBf_mqzWTDGC8Hgq_XcuTnzY1fLJdrJKCoKo\n\nThis link works once, for 30 minutes. If you did not ask for it, ignore this email and nothing will change.",
+  "body": "Hi Ella Evening,\n\nuse this link to choose a new password.\n\nhttps://stokzo.example/#set=B_oFQ_DwTisDFWb-julDcXPdj8yDV9s9dEhTvT5_e2Q\n\nThis link works once, for 30 minutes. If you did not ask for it, ignore this email and nothing will change.",
   "view": {
    "pic": "security",
    "shop": "Stokzo",
    "title": "Reset your password",
    "lead": "Hi Ella, use this link to choose a new password.",
    "button": "Choose a new password",
-   "link": "https://stokzo.example/#set=oMiRg_AzBf_mqzWTDGC8Hgq_XcuTnzY1fLJdrJKCoKo",
+   "link": "https://stokzo.example/#set=B_oFQ_DwTisDFWb-julDcXPdj8yDV9s9dEhTvT5_e2Q",
    "note": "This link works once, for 30 minutes. If you did not ask for it, ignore this email and nothing will change."
   }
  },
@@ -78,7 +78,7 @@
  {
   "for": "Staff",
   "subject": "Your shifts have changed",
-  "body": "Hi Ella, these are your next shifts at Corner Cellar (demo).\n\nSaturday 26 December  14:00 to 20:00\nSunday 27 December  14:00 to 20:00\n\nCorner Cellar (demo)",
+  "body": "Hi Ella, these are your next shifts at Corner Cellar (demo).\n\nSaturday 26 December  16:00 to 22:00\nSunday 27 December  16:00 to 22:00\n\nCorner Cellar (demo)",
   "view": {
    "pic": "shifts",
    "button": "See my shifts",
@@ -91,12 +91,12 @@
      "items": [
       [
        "Saturday 26 December",
-       "14:00 to 20:00",
+       "16:00 to 22:00",
        ""
       ],
       [
        "Sunday 27 December",
-       "14:00 to 20:00",
+       "16:00 to 22:00",
        ""
       ]
      ]
@@ -155,11 +155,11 @@
    "stats": [
     [
      "Left",
-     2
+     "2"
     ],
     [
      "Order",
-     36
+     "36"
     ],
     [
      "Supplier",
@@ -221,25 +221,25 @@
  {
   "for": "Owners, each morning",
   "subject": "Yesterday at Corner Cellar (demo)",
-  "body": "Corner Cellar (demo), 2026-12-24\n\nYou took £215.12 from 52 sales, 7% down on the same day last week.\n\nRecord seal: 1429-950a11a3db26ed24\nKeep this email. The seal can show later whether records were removed.",
+  "body": "Corner Cellar (demo), 2026-12-24\n\nYou took £228.43 from 54 sales, 18% up on the same day last week.\n\nRecord seal: 1547-22eafef96ae6dc67\nKeep this email. The seal can show later whether records were removed.",
   "view": {
    "pic": "daily",
    "shop": "Corner Cellar (demo)",
-   "title": "You took £215.12 yesterday",
-   "lead": "Thursday 24 December, 7% down on the same day last week.",
+   "title": "You took £228.43 yesterday",
+   "lead": "Thursday 24 December, 18% up on the same day last week.",
    "stats": [
     [
      "Sales",
-     52
+     54
     ],
     [
      "Same day last week",
-     "£232.40"
+     "£193.08"
     ]
    ],
    "tips": [],
    "button": "Open Stokzo",
-   "note": "Record seal: 1429-950a11a3db26ed24. Keep this email. The seal can show later whether records were removed."
+   "note": "Record seal: 1547-22eafef96ae6dc67. Keep this email. The seal can show later whether records were removed."
   }
  },
  {
@@ -268,6 +268,60 @@
      ]
     }
    ]
+  }
+ },
+ {
+  "for": "A customer who asks",
+  "subject": "Your receipt from Corner Cellar (demo)",
+  "body": "Corner Cellar (demo), Friday 25 December\n\nMerlot 75cl  2  £17.98\nPick and mix  0.35 kg  £4.20\nLottery tickets  £4.00\nTotal  £26.18\nVAT included  £3.70\nCard  £26.18\n\nReceipt fd1b3dc5. Thank you",
+  "view": {
+   "pic": "receipt",
+   "shop": "Corner Cellar (demo)",
+   "title": "Your receipt: £26.18",
+   "lead": "Friday 25 December. Thank you for shopping at Corner Cellar (demo).",
+   "groups": [
+    {
+     "title": "What you bought",
+     "items": [
+      [
+       "Merlot 75cl",
+       "2",
+       "£17.98"
+      ],
+      [
+       "Pick and mix",
+       "0.35 kg",
+       "£4.20"
+      ],
+      [
+       "Lottery tickets",
+       "",
+       "£4.00"
+      ]
+     ]
+    },
+    {
+     "title": "Paid by",
+     "items": [
+      [
+       "Card",
+       "",
+       "£26.18"
+      ]
+     ]
+    }
+   ],
+   "stats": [
+    [
+     "Total",
+     "£26.18"
+    ],
+    [
+     "VAT included",
+     "£3.70"
+    ]
+   ],
+   "note": "Receipt fd1b3dc5. Thank you. Your address was only used to send this receipt."
   }
  },
  {

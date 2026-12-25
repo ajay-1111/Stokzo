@@ -39,7 +39,7 @@ export async function priceHistory({ db }, b, _, q) {
 export async function labels({ db, shop }, q) {
   const wanted = q.ids ? String(q.ids).split(',').map(x => id(Number(x))) : null, most = config.printing.labels.most;
   if (wanted && wanted.length > most) fail('invalid', `Print up to ${most} labels at a time`);
-  const rows = await db.all(`SELECT p.id,p.name,p.price,p.offer_qty,p.offer_price,c.rule,(SELECT MIN(code) FROM barcodes b WHERE b.product_id=p.id) AS code FROM products p JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND ${wanted ? 'p.id=ANY(?)' : 'p.label_price IS DISTINCT FROM p.price AND ?::int IS NOT NULL'} ORDER BY p.name LIMIT ?`, wanted ?? 0, most);
+  const rows = await db.all(`SELECT p.id,p.name,p.sold_by,p.price,p.offer_qty,p.offer_price,c.rule,(SELECT MIN(code) FROM barcodes b WHERE b.product_id=p.id) AS code FROM products p JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND ${wanted ? 'p.id=ANY(?)' : 'p.label_price IS DISTINCT FROM p.price AND ?::int IS NOT NULL'} ORDER BY p.name LIMIT ?`, wanted ?? 0, most);
   if (!rows.length) fail('empty', 'No labels are needed right now', 404);
   return labelSheet(rows, { shop, start: q.start ? int(Number(q.start), 'First label', { min: 1, max: config.printing.labels.columns * config.printing.labels.rows }) : 1 });
 }

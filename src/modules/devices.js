@@ -8,7 +8,9 @@ import { id } from '../shared/Validator.js';
 import { settings } from './settings.js';
 import { printerProblem } from './printer-check.js';
 
-const { '//': _, ...LIST } = JSON.parse(readFileSync(new URL('../../config/devices.json', import.meta.url), 'utf8'));
+/** Read one settings file, without its note. */
+const readList = name => { const { '//': _, ...list } = JSON.parse(readFileSync(new URL(`../../config/${name}.json`, import.meta.url), 'utf8')); return list; };
+const LIST = { ...readList('devices'), ...readList('scales') };
 /** Everything in config/devices.json. A card machine whose connection is missing is shown as one that staff type into, never as linked. */
 export const devices = () => ({ ...LIST, cards: LIST.cards.map(c => (c.use && payments.has(c.use) ? { ...c, about: payments.get(c.use).about } : { name: c.name })) });
 

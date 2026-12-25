@@ -15,11 +15,11 @@ MOUSE = {  # laptops and monitors, including a laptop zoomed in to 200%
     "monitor": (1920, 1080), "large monitor": (2560, 1440), "very wide monitor": (3440, 1440), "4K monitor": (3840, 2160),
 }
 VIEWS = {
-    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "setup", "mine"],
+    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "customers", "setup", "mine"],
     "staff": ["home", "till", "stock", "rota", "mine"],
 }
 # Buttons that act straight away instead of opening a pop-up, or leave the page.
-NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drop", "findPrinters", "drawer", "clear", "park", "unpark", "jump", "save", "inviteAgain", "sent"}
+NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drop", "findPrinters", "drawer", "clear", "park", "points", "noCustomer", "unpark", "jump", "save", "inviteAgain", "sent"}
 KINDS = pytest.mark.parametrize("touch,sizes", [(True, TOUCH), (False, MOUSE)], ids=["touch", "mouse"])
 
 
@@ -54,10 +54,31 @@ def test_pages_before_signing_in(person, touch, sizes):
 
 @KINDS
 @pytest.mark.parametrize("who", ["owner", "staff"])
-def test_every_screen_and_popup(person, touch, sizes, who):
+def test_every_screen_and_popup(person, shop, touch, sizes, who):
     """Open every screen, press every button on it that opens a pop-up, and measure each one at every size."""
+    shop.sql("INSERT INTO customers (org_id,shop_id,points) VALUES (1,1,250)")
+    shop.sql("INSERT INTO gift_cards (org_id,shop_id,code_hash,last4,balance,expires_on) VALUES (1,1,gen_random_uuid()::text,'1234',2500,now()+interval '2 years')")
     one, wrong, done = start(person, touch, who), [], set()
     page = one.page
+
+    def popups(place: str) -> None:
+        """Press every button that has not been pressed yet and measure the pop-up it opens."""
+        page.set_viewport_size({"width": 1366, "height": 768})
+        for act in dict.fromkeys(page.eval_on_selector_all(".app [data-act]:not(:disabled)", "all => all.filter(e => e.checkVisibility()).map(e => e.dataset.act)")):
+            if act in NOT_POPUPS or act in done:
+                continue
+            done.add(act)
+            page.click(f".app [data-act={act}] >> visible=true")
+            try:
+                page.wait_for_selector("dialog[open]", timeout=2500)
+            except PlaywrightTimeout:
+                continue
+            page.wait_for_timeout(120)
+            wrong.extend(check(page, touch, sizes, f"{place}, {act}"))
+            page.set_viewport_size({"width": 1366, "height": 768})
+            page.keyboard.press("Escape")
+            page.wait_for_selector("dialog[open]", state="detached")
+
     for view in VIEWS[who]:
         page.set_viewport_size({"width": 1366, "height": 768})
         one.go(view)
@@ -72,21 +93,9 @@ def test_every_screen_and_popup(person, touch, sizes, who):
             part.click()
             page.wait_for_timeout(80)
             wrong += check(page, touch, sizes, f"{view}, {part.inner_text().splitlines()[0]}")
-        page.set_viewport_size({"width": 1366, "height": 768})
-        for act in dict.fromkeys(page.eval_on_selector_all(".app [data-act]:not(:disabled)", "all => all.filter(e => e.checkVisibility()).map(e => e.dataset.act)")):
-            if act in NOT_POPUPS or act in done:
-                continue
-            done.add(act)
-            page.click(f".app [data-act={act}] >> visible=true")
-            try:
-                page.wait_for_selector("dialog[open]", timeout=2500)
-            except PlaywrightTimeout:
-                continue
-            page.wait_for_timeout(120)
-            wrong += check(page, touch, sizes, f"{view}, {act}")
-            page.set_viewport_size({"width": 1366, "height": 768})
-            page.keyboard.press("Escape")
-            page.wait_for_selector("dialog[open]", state="detached")
+            if view == "customers":  # each part has its own buttons
+                popups(view)
+        popups(view)
     assert len(done) >= (30 if who == "owner" else 10), f"only {len(done)} pop-ups were found: {sorted(done)}"
     assert not wrong, f"{len(wrong)} out of line\n" + "\n".join(wrong)
 
@@ -99,7 +108,7 @@ def test_the_till_never_scrolls_as_a_page(person, height):
     one.page.wait_for_selector(".item")
     assert one.page.evaluate("() => document.documentElement.scrollHeight - innerHeight") <= 1
     for _ in range(3):
-        for item in one.page.locator(".item").all():
+        for item in one.page.locator(".item").filter(has_not_text="/kg").all():  # a weighed one asks for its weight
             item.click()
     one.page.wait_for_timeout(300)
     assert one.page.evaluate("() => document.documentElement.scrollHeight - innerHeight") <= 1

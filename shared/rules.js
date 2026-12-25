@@ -78,3 +78,22 @@ export function barcodeForms(code) {
   if (/^00000\d{8}$/.test(code)) f.add(code.slice(5));
   return [...f];
 }
+
+/** Pounds and pence for a weight, from a price for one kilogram. */
+export const weighTotal = (perKilo, grams) => Math.round((perKilo * grams) / 1000);
+/** A number of items, or a weight in kilograms for things sold by weight. */
+export const amountText = (n, soldBy) => (soldBy === 'weight' ? `${Number((n / 1000).toFixed(3))} kg` : String(n));
+/**
+ * Read the price or weight inside a label printed by a shop scale. `kinds` comes from config till.scaleLabels.
+ * Returns { plu, pence } or { plu, grams }, or null when it is an ordinary barcode.
+ */
+export function scaleLabel(code, kinds) {
+  if (!/^\d{13}$/.test(code) || !validBarcode(code)) return null;
+  const k = kinds.find(x => code.startsWith(x.starts)); if (!k) return null;
+  const value = Number(code.slice(...k.value)); return value > 0 ? { plu: `PLU${Number(code.slice(...k.item))}`, [k.means]: value } : null;
+}
+/** Share money off across some totals, so every line keeps its fair part and nothing is lost to rounding. Returns how much comes off each, how much in all, and the points that takes. */
+export function spendPoints(totals, points, worth) {
+  const sum = totals.reduce((t, x) => t + x, 0), pence = Math.max(0, Math.min(points * worth, sum)); let seen = 0, given = 0;
+  return { pence, points: Math.ceil(pence / worth), offs: totals.map(x => { seen += x; const upTo = sum ? Math.round((pence * seen) / sum) : 0, off = upTo - given; given = upTo; return off; }) };
+}

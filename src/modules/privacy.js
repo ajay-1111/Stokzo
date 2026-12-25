@@ -18,6 +18,9 @@ export const HOLDS = [
   { what: 'Sign-ins, with network address and browser type', who: 'Staff', why: 'To spot somebody else using your account', basis: 'Legitimate interests', keep: `${R.securityDays} days` },
   { what: 'Refused sales and incidents', who: 'Customers and staff', why: 'Licensing law and safety', basis: 'Legal obligation and legitimate interests', keep: `${R.incidentMonths} months` },
   { what: 'Age checks', who: 'Customers', why: 'Licensing law', basis: 'Legal obligation', keep: 'Only that a check was made. The date of birth is never stored' },
+  { what: 'Name, phone, email, points and what you bought', who: 'Loyalty customers', why: 'To run the points you asked to join', basis: 'Consent', keep: `Until you ask us to remove it, or ${R.customerMonths} months after your last visit` },
+  { what: 'An email address for a receipt', who: 'Customers', why: 'To send the receipt you asked for', basis: 'Contract', keep: '7 days, then deleted. It is never used for anything else' },
+  { what: 'Gift cards', who: 'Customers', why: 'To know what is left on each one', basis: 'Contract', keep: 'The last four digits and the balance. No name is kept' },
   { what: 'Card payments', who: 'Customers', why: 'To take payment', basis: 'Contract', keep: 'Only the amount and a reference. Card numbers never reach this app' },
 ];
 /** The public privacy notice for the app, or for one shop when somebody is signed in. */

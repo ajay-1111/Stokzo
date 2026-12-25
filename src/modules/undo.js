@@ -24,7 +24,7 @@ export const changesIn = (before, after) => Object.fromEntries(Object.keys(befor
 /** Say that something has moved on since, so undoing would spoil somebody else's work. */
 const stale = what => fail('changed', `${what} has been changed again since. Change it by hand instead.`, 409);
 /** The tables whose rows can be put back, and the columns that may change. */
-const ROWS = { products: ['name', 'category_id', 'supplier_id', 'price', 'cost', 'floor_price', 'offer_qty', 'offer_price', 'case_size', 'safety_stock', 'key_item', 'quick_key', 'active'], deals: ['name', 'qty', 'price', 'product_ids', 'starts_on', 'ends_on', 'active'], suppliers: ['name', 'email', 'lead_days'], categories: ['name', 'vat_rate', 'rule'], batches: ['cleared'], purchase_orders: ['status'] };
+const ROWS = { products: ['name', 'category_id', 'supplier_id', 'price', 'cost', 'floor_price', 'offer_qty', 'offer_price', 'case_size', 'safety_stock', 'key_item', 'quick_key', 'active', 'sold_by'], deals: ['name', 'qty', 'price', 'product_ids', 'starts_on', 'ends_on', 'active'], suppliers: ['name', 'email', 'lead_days'], categories: ['name', 'vat_rate', 'rule'], batches: ['cleared'], purchase_orders: ['status'] };
 /** Put rows back as they were, if nobody has touched those parts since. rows: [{ table, id, name, changes }] */
 async function putBack(ctx, rows = []) {
   const { db, shop, user } = ctx;

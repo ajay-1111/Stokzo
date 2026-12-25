@@ -3,7 +3,7 @@ import { S, changed, toast } from './store.js';
 import { VIEWS, firstView } from '../screens/views.js';
 
 /** Which screen this is, and which part of it, such as "manage/people". It is what the address bar shows after "#/". */
-const place = () => S.view + (S.view === 'devices' && S.step ? `/${S.step}` : S.view === 'manage' && S.tab ? `/${S.tab}` : '');
+const place = () => S.view + (S.view === 'devices' && S.step ? `/${S.step}` : ['manage', 'customers'].includes(S.view) && S.tab ? `/${S.tab}` : '');
 /** May this person open it? */
 const allowed = view => Object.hasOwn(VIEWS, view) && VIEWS[view][1](S.me.user);
 const seen = {}; let here = null;
@@ -13,7 +13,7 @@ export function leaving() { if (here) seen[here] = scrollY; }
 function open(at) {
   const [view, part] = at.split('/');
   if (!allowed(view)) { if (Object.hasOwn(VIEWS, view)) toast('You do not have access to that screen'); S.view = firstView(); return false; }
-  S.view = view; if (view === 'devices') S.step = Number(part) || 0; if (view === 'manage') S.tab = part; return true;
+  S.view = view; if (view === 'devices') S.step = Number(part) || 0; if (view !== 'devices') S.tab = part; return true;
 }
 /** Where to begin after a reload or a sign-in. */
 export function startAt() { const at = location.hash.match(/^#\/([a-z]+(?:\/\w+)?)$/)?.[1]; if (at) open(at); else S.view = firstView(); return S.view; }

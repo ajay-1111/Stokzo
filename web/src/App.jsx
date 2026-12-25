@@ -11,6 +11,7 @@ import './actions/stock.jsx';
 import './actions/office.jsx';
 import './actions/business.jsx';
 import './actions/account.jsx';
+import './actions/customers.jsx';
 import { Icon, Bit } from './ui/Art.jsx';
 import { Act } from './ui/controls.jsx';
 import { DialogHost } from './ui/Dialog.jsx';
@@ -18,12 +19,13 @@ import { DOORS, Display, Door, Front, LinkPage, Logo, Notice } from './screens/D
 import { Till } from './screens/Till.jsx';
 import { Dashboard, Fix, Home, Reports, Stock } from './screens/Shop.jsx';
 import { Log, Mine, Setup, Team } from './screens/Office.jsx';
+import { Customers } from './screens/Customers.jsx';
 import { Orders, Privacy, Rota, Shops } from './screens/Business.jsx';
 import { Devices } from './screens/Devices.jsx';
 import { Manage } from './screens/Manage.jsx';
 import { VIEWS, firstView, menu, roleName } from './screens/views.js';
 
-const SCREENS = { devices: Devices, manage: Manage, home: Home, dashboard: Dashboard, till: Till, stock: Stock, reports: Reports, fix: Fix, team: Team, setup: Setup, mine: Mine, log: Log, orders: Orders, rota: Rota, shops: Shops, privacy: Privacy };
+const SCREENS = { customers: Customers, devices: Devices, manage: Manage, home: Home, dashboard: Dashboard, till: Till, stock: Stock, reports: Reports, fix: Fix, team: Team, setup: Setup, mine: Mine, log: Log, orders: Orders, rota: Rota, shops: Shops, privacy: Privacy };
 
 /** Says when the till is offline or sales are waiting. */
 function NetBar() {
@@ -68,5 +70,5 @@ export function App() {
   if (S.me && !VIEWS[S.view]?.[1](S.me.user)) S.view = firstView();
   return <div className="app" onPointerMove={shine}>{S.me ? <Shell /> : <Outside />}<DialogHost />
     {S.sold && <button type="button" id="sold" key={S.sold.key} aria-live="assertive" onClick={() => { S.sold = null; changed(); }}><Bit name="sold" /><div><span>{S.sold.note}</span><b>{S.sold.head}</b></div></button>}
-    <div id="toast" data-n={S.toasts} role="status" aria-live="polite">{S.toast}{S.undo && <button type="button" id="undo" onClick={() => run('undoNow')}>Undo</button>}</div></div>;
+    <div id="toast" data-n={S.toasts} role="status" aria-live="polite">{S.toast}{S.undo && <button type="button" id="undo" onClick={() => run('undoNow')}>Undo</button>}{S.also && <button type="button" id="also" onClick={() => { const f = S.also[1]; S.toast = ''; S.undo = S.also = null; changed(); f(); }}>{S.also[0]}</button>}</div></div>;
 }

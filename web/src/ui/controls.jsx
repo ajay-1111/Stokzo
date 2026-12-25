@@ -7,7 +7,7 @@ import { Pick } from './Dialog.jsx';
 import { Bit, Scene, Goods } from './Art.jsx';
 import { run } from '../lib/actions.js';
 import { gbp, pounds } from '../lib/format.js';
-import { S, memory } from '../lib/store.js';
+import { S, amountOf, memory } from '../lib/store.js';
 import { calm } from '../lib/look.js';
 
 /** A button that runs an action by name. Anything else given is passed to the action. */
@@ -96,7 +96,7 @@ export function ProductPick({ label = 'Product', name = 'productId' }) {
     else if (e.key === 'Enter' && !got && q.trim()) { e.preventDefault(); const code = barcodeForms(normaliseScan(q)), exact = S.products.find(p => p.codes.some(c => code.includes(c))); if (exact ?? list[at]) choose(exact ?? list[at]); }
   };
   return <div className="picker"><label className="field"><span>{label}</span><input ref={box} role="combobox" aria-expanded={list.length > 0} aria-controls={id} aria-autocomplete="list" aria-activedescendant={list[at] ? `${id}${list[at].id}` : undefined} data-pickfor={name} value={q} autoComplete="off" placeholder="Type a name, or scan" onChange={e => { type(e.target.value); take(null); move(0); }} onKeyDown={key} /></label><input type="hidden" name={name} value={got?.id ?? ''} />
-    {q.trim() && !got && <div className="options" id={id} role="listbox">{guessed && <small>Did you mean:</small>}{list.map((p, i) => <button type="button" key={p.id} id={`${id}${p.id}`} role="option" aria-selected={i === at} data-choose={p.id} onClick={() => choose(p)}><Goods p={p} /><span>{p.name}</span><small>{p.stock} in stock</small></button>)}{!list.length && <small>Nothing like that is on the system.</small>}</div>}{got && <p className="chosen"><Goods p={got} /> {got.stock} in stock at {gbp(got.price)}</p>}</div>;
+    {q.trim() && !got && <div className="options" id={id} role="listbox">{guessed && <small>Did you mean:</small>}{list.map((p, i) => <button type="button" key={p.id} id={`${id}${p.id}`} role="option" aria-selected={i === at} data-choose={p.id} onClick={() => choose(p)}><Goods p={p} /><span>{p.name}</span><small>{amountOf(p, p.stock)} in stock</small></button>)}{!list.length && <small>Nothing like that is on the system.</small>}</div>}{got && <p className="chosen"><Goods p={got} /> {amountOf(got, got.stock)} in stock at {gbp(got.price)}{got.soldBy === 'weight' && ' a kilogram. Enter kilograms below'}</p>}</div>;
 }
 /** The box that asks for the person's own password again. */
 export const PasswordBox = ({ label = 'Your password', name = 'password' }) => <Field label={label} name={name} type="password" autoComplete="current-password" required />;

@@ -103,7 +103,13 @@ There are two ways to use one:
 
 - **Shelf labels** print on ordinary A4 label sheets from any office printer.
 - **Customer screen:** plug in a second monitor, open the menu behind your name, choose *Customer screen*, and drag it across.
-- **Weighing scales** are not supported yet.
+- **Weighing scale:** only for shops that sell loose things. There are three ways:
+  1. **Any scale.** Read the weight and type it into the till.
+  2. **A scale with a USB or serial cable.** In **Devices > Scale**, pick its kind and the cable. The till then reads the weight by itself. It needs Chrome or Edge on a computer. The kinds it knows are Mettler Toledo 8217, NCI (many Avery Berkel and Weigh-Tronix scales), and scales that send the weight all the time.
+  3. **A scale that prints labels.** Put the scale's product number (PLU) on the product in Stock, then scan the label like any barcode.
+
+  These were built from the makers' published instructions and have not been tried with a real scale yet. By law, a scale used for selling must be approved for trade. Your local Trading Standards office can help.
+- **Lottery and PayPoint terminals** stay as they are. Stokzo does not connect to them. Staff also type the amount into the till, so the drawer adds up.
 
 ## The first day, in order
 
@@ -116,6 +122,8 @@ There are two ways to use one:
 Nothing needs programming.
 
 **A new till, scanner or printer:** add a line to [`config/devices.json`](../config/devices.json). It appears on the home page and in the guide.
+
+**A new scale:** add what it says to [`config/scales.json`](../config/scales.json).
 
 **A new card machine:** if its company publishes instructions, copy a file in [`config/card-machines`](../config/card-machines) and change the addresses:
 

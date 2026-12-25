@@ -31,12 +31,12 @@ export async function report({ db, shop }, q) {
   const group = oneOf(q.group ?? 'day', 'Group', [...Object.keys(GROUPS), 'payment']);
   const totals = await db.get(`SELECT ${SUMS}, COUNT(DISTINCT CASE WHEN s.kind='sale' THEN s.id END) AS transactions ${FROM} WHERE s.local_date BETWEEN ? AND ?`, q.from, q.to);
   const rows = group === 'payment'
-    ? await db.all(`SELECT CASE p.method WHEN 'cash' THEN 'Cash' WHEN 'card' THEN 'Card' ELSE 'Card (separate machine)' END AS label, SUM(p.amount) AS sales, COUNT(*) AS count FROM payments p JOIN sales s ON s.id=p.sale_id
+    ? await db.all(`SELECT CASE p.method WHEN 'cash' THEN 'Cash' WHEN 'card' THEN 'Card' WHEN 'gift' THEN 'Gift card' ELSE 'Card (separate machine)' END AS label, SUM(p.amount) AS sales, COUNT(*) AS count FROM payments p JOIN sales s ON s.id=p.sale_id
         WHERE s.local_date BETWEEN ? AND ? GROUP BY p.method ORDER BY 2 DESC`, q.from, q.to)
     : await db.all(`SELECT ${GROUPS[group]} AS label, SUM(l.qty) AS items, ${SUMS} ${FROM} WHERE s.local_date BETWEEN ? AND ? GROUP BY 1
         ORDER BY ${['category', 'product', 'staff'].includes(group) ? '3 DESC, 1' : '1'} LIMIT 1000`, q.from, q.to);
   const wages = (await db.get(`SELECT COALESCE(SUM(gross),0) t FROM payslips WHERE status='issued' AND pay_date BETWEEN ? AND ?`, q.from, q.to)).t;
-  const waste = (await db.get(`SELECT COALESCE(SUM(-m.qty*p.cost),0) t FROM stock_movements m JOIN products p ON p.id=m.product_id WHERE m.reason IN ('breakage','expired','theft','own_use')
+  const waste = (await db.get(`SELECT COALESCE(SUM(CASE p.sold_by WHEN 'weight' THEN round(-m.qty*p.cost/1000.0) ELSE -m.qty*p.cost END),0)::bigint t FROM stock_movements m JOIN products p ON p.id=m.product_id WHERE m.reason IN ('breakage','expired','theft','own_use')
     AND (m.at AT TIME ZONE ?)::date BETWEEN ? AND ?`, shop.timezone, q.from, q.to)).t;
   return { from: q.from, to: q.to, group, totals: { ...totals, wages, waste }, rows };
 }

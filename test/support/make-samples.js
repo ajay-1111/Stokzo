@@ -1,5 +1,6 @@
 // Does one of everything that sends an email in a made-up shop, and keeps the emails in assets/email/samples.json, for scripts/sample-emails.js to show or send.
 // Run it after changing what an email says: TEST_DATABASE_ADMIN_URL=postgres://... node test/support/make-samples.js
+import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { TestShop } from './TestShop.js';
 import { local, addDays } from '../../src/shared/Clock.js';
@@ -24,6 +25,7 @@ await t.sql('UPDATE products SET key_item=1 WHERE id=$1', t.item('Merlot').id); 
 await t.sql(`INSERT INTO settings VALUES (${t.d.shopId},'stock','{"coverDays":7,"alertHour":0}') ON CONFLICT DO NOTHING`); await new Jobs({ db: t.db, send: async () => 'sent', appUrl: site, log: e => { if (e.level === 'error') console.log(e); } }).daily(); await keep('Owners, each morning');
 const [sup] = (await call('owner', '/api/suppliers')).list; await call('owner', '/api/suppliers', { ...sup, email: 'orders@demo.test' });
 const order = await call('owner', '/api/orders', { supplierId: sup.id, lines: [{ productId: t.item('Merlot').id, qty: 24 }, { productId: t.item('Cola').id, qty: 48 }] }); await call('owner', '/api/orders/send', { id: order.id, email: true }); await keep('A supplier');
+await call('staff', '/api/shift/open', { float: 5000 }); const wine = { id: randomUUID(), age: { method: 'looks25' }, lines: [{ productId: t.item('Merlot').id, qty: 2 }, { productId: t.item('Pick and mix').id, qty: 1, grams: 350 }], extras: [{ kind: 'service', service: 'lottery', amount: 400 }] }; await call('staff', '/api/sales', { ...wine, payments: [{ method: 'card_unlinked', amount: (await call('staff', '/api/sales/check', wine)).due }] }); await call('staff', `/api/sales/${wine.id}/email`, { email: 'customer@example.com' }); await keep('A customer who asks');
 await call('staff', '/api/my/privacy', { kind: 'access', detail: 'Please send me a copy' }); await keep('Owners');
 await t.call('owner', '/api/login', { email: 'owner@demo.test', password: 'demo-owner-1' }, { headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari/604.1' } }); await keep('Anyone signing in on a new device');
 writeFileSync(new URL('../../assets/email/samples.json', import.meta.url), JSON.stringify([...kept.values()], null, 1)); console.log([...kept.values()].map(m => `${m.view.pic}: ${m.subject}`).join('\n')); await t.close();

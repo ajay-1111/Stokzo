@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, reloadMe } from '../lib/api.js';
 import { run } from '../lib/actions.js';
 import { canPrint, pickPrinter } from '../lib/printer.js';
+import { canWeigh, hasScale, pickScale, weigh } from '../lib/scale.js';
 import { S, changed, memory, refresh, toast } from '../lib/store.js';
 import { Act, Buttons, Panel, Progress, Top } from '../ui/controls.jsx';
 import { Bit } from '../ui/Art.jsx';
@@ -73,7 +74,16 @@ function CardStep({ list, c }) {
     {one?.use && <><p>{one.about}</p><Steps list={one.steps} /><p className="muted">You need an internet connection and your own account with {one.name.split(' ')[0]}. The key is stored encrypted and never shown again.</p><Act act="connect" kind="payments" provider={one.use} look="go">Connect {one.name}</Act></>}
     {one && !one.use && <><Steps list={['Finish the sale in Stokzo and press Card. Stokzo shows the amount in big numbers.', 'Type that amount into the card machine, and let the customer tap.', 'When the machine says approved, press "Machine says approved" in Stokzo.']} /><p>This works with every card machine in the UK, and nothing needs connecting. The amount can go across by itself with {linked.slice(0, -1).join(', ')} and {linked.at(-1)}.</p>{now.chosen !== 'separate' && <Act act="connect" kind="payments" provider="separate" look="go">Use it this way</Act>}</>}</>;
 }
-/** Step 5: prove it all works with one real sale. */
+/** Step 5: a counter scale, for shops that sell by weight. */
+function ScaleStep({ list }) {
+  const [kind, set] = useState(memory.get('scaleKind')), [said, say] = useState(''), [busy, wait] = useState(false), one = list.find(k => k.name === kind?.name);
+  /** Pick the scale, or use the one already picked, and read it once. */
+  const read = async fresh => { wait(true); say(''); try { if (fresh && !await pickScale(one)) return say('No scale was chosen'); say(`It works. It says ${await weigh() / 1000} kg.`); changed(); } catch (e) { say(e.message); } finally { wait(false); } };
+  return <><p>Only for shops that sell loose things by weight, such as fruit or pick and mix. Skip this step if you do not.</p><Steps list={['In Stock, open the product and set "Sold by" to Weight. Its price is now for a kilogram.', 'At the till, press the product. Type the weight, or let a connected scale fill it in.', 'If your scale prints its own price labels, put its PLU number on the product. Then just scan the label.']} />
+    <h3>Connect a scale to this till</h3>{canWeigh() ? <><p>It needs a scale with a serial or USB cable. Which is yours?</p><Kinds list={list} value={kind?.name} pick={set} />{one && <Buttons><button type="button" className="go" disabled={busy} onClick={() => read(true)}>{busy ? 'Reading' : 'Pick it and read the weight'}</button>{hasScale() && <button type="button" disabled={busy} onClick={() => read()}>Read again</button>}</Buttons>}{said && <p role="status">{said}</p>}</> : <p>This browser cannot read a scale. Use Chrome or Edge on Windows, Mac, Linux or a Chromebook, or type the weight in.</p>}
+    <p className="muted">By law, a scale used to sell must be approved for trade and checked. Your local Trading Standards office can tell you what is needed.</p></>;
+}
+/** Step 6: prove it all works with one real sale. */
 const TryStep = () => <><p>Do this once before you open. It takes two minutes.</p><Steps list={['Open the Till and scan something cheap.', 'Press Cash and take the money. The receipt should print and the drawer should open.', 'Scan it again and press Card. Pay with your own card.', 'Open Recent sales and refund both, so your takings are right.']} /><Buttons><Act act="go" view="till" look="go">Open the till</Act><Act act="go" view="setup">All settings</Act></Buttons></>;
 
 /** The guide. The steps that are done are worked out from what is really connected, not from boxes somebody ticked. */
@@ -81,7 +91,7 @@ export const Devices = loaded(async () => { const [list, c] = await Promise.all(
   const card = c.integrations.find(x => x.kind === 'payments'), steps = [
     ['Till', 'phone', true, <TillStep key="t" list={list.tills} />, 'This screen'], ['Scanner', 'scanner', !!memory.get('scanner'), <ScannerStep key="s" list={list.scanners} />, memory.get('scanner') ? 'Working' : 'Not tried yet'],
     ['Printer and drawer', 'printer', c.printer.mode !== 'none' && c.lastJob?.status === 'printed', <PrinterStep key="p" list={list.printers} c={c} />, c.printer.mode === 'none' ? 'Not connected' : c.lastJob?.status === 'printed' ? 'Working' : 'Chosen, not tried'],
-    ['Card machine', 'card', card.chosen !== 'simulator', <CardStep key="c" list={list.cards} c={c} />, card.chosen === 'separate' ? 'You type the amount' : card.live ? card.label || 'Connected' : 'Practice only'], ['Try it all', 'done', false, <TryStep key="y" />, 'One real sale'],
+    ['Card machine', 'card', card.chosen !== 'simulator', <CardStep key="c" list={list.cards} c={c} />, card.chosen === 'separate' ? 'You type the amount' : card.live ? card.label || 'Connected' : 'Practice only'], ['Scale', 'count', false, <ScaleStep key="w" list={list.scales} />, hasScale() ? 'Connected' : 'Only if you need one'], ['Try it all', 'done', false, <TryStep key="y" />, 'One real sale'],
   ], at = Math.min(S.step ?? 0, steps.length - 1), done = steps.slice(0, 4).filter(s => s[2]).length, go = n => { S.step = n; changed(); };
   return <><Top title="Connect your devices" pic="setup" line={done === 4 ? 'Everything is connected. Finish with one real sale.' : `${done} of 4 ready. Take them one at a time, in any order.`} extra={<Progress done={done} all={4} />} />
     <div className="stops" role="group" aria-label="Devices">{steps.map(([t, pic, ok, , now], i) => <button type="button" key={t} data-step={i} aria-current={i === at ? 'step' : undefined} onClick={() => go(i)}><Bit name={pic} /><span><b>{t}</b><small className={ok ? 'yes' : ''}>{now}</small></span></button>)}</div>

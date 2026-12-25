@@ -11,23 +11,31 @@
     "limits": {
       "login": { "max": 5, "minutes": 5 }, "loginAccount": { "max": 30, "minutes": 60 }, "loginAddress": { "max": 60, "minutes": 5 },
       "pin": { "max": 5, "minutes": 5 }, "pinDay": { "max": 20, "minutes": 1440 }, "confirm": { "max": 5, "minutes": 5 }, "code": { "max": 5, "minutes": 5 },
-      "reset": { "max": 5, "minutes": 60 }, "resetAddress": { "max": 20, "minutes": 60 }, "link": { "max": 30, "minutes": 60 }, "signup": { "max": 5, "minutes": 60 }, "privacy": { "max": 10, "minutes": 60 }, "apiKey": { "max": 1200, "minutes": 1 }
+      "reset": { "max": 5, "minutes": 60 }, "resetAddress": { "max": 20, "minutes": 60 }, "link": { "max": 30, "minutes": 60 }, "signup": { "max": 5, "minutes": 60 }, "privacy": { "max": 10, "minutes": 60 }, "apiKey": { "max": 1200, "minutes": 1 }, "customer": { "max": 120, "minutes": 60 }, "gift": { "max": 30, "minutes": 60 }, "receipt": { "max": 60, "minutes": 60 }
     }
   },
-  "retention": { "payYears": 6, "salesYears": 7, "securityDays": 180, "incidentMonths": 12, "logDays": 30, "backupDays": 14 },
+  "retention": { "payYears": 6, "salesYears": 7, "securityDays": 180, "incidentMonths": 12, "customerMonths": 24, "logDays": 30, "backupDays": 14 },
   "backup": { "madeByHost": false },
   "privacy": { "replyDays": 30, "acknowledgeDays": 30, "breachHours": 72, "regulator": "Information Commissioner's Office", "regulatorUrl": "https://ico.org.uk/make-a-complaint/" },
   "tax": { "vatRates": [0, 5, 20] },
   "age": {
     "adult": 18, "looksOver": 25,
-    "rules": { "none": { "label": "No age check" }, "alcohol": { "label": "Alcohol, 18 or over", "minimum": 18, "hours": true, "floorPrice": true }, "tobacco": { "label": "Tobacco, 18 or over", "minimum": 18, "neverBornFrom": "2009-01-01", "neverFrom": "2027-01-01" }, "nicotine": { "label": "Vapes, 18 or over", "minimum": 18 } },
+    "rules": { "none": { "label": "No age check" }, "alcohol": { "label": "Alcohol, 18 or over", "minimum": 18, "hours": true, "floorPrice": true }, "tobacco": { "label": "Tobacco, 18 or over", "minimum": 18, "neverBornFrom": "2009-01-01", "neverFrom": "2027-01-01" }, "nicotine": { "label": "Vapes, 18 or over", "minimum": 18 }, "gambling": { "label": "Lottery, 18 or over", "minimum": 18 } },
     "multibuyBanned": { "scotland": ["alcohol"] }
   },
   "pay": {
     "minimumWage": [{ "from": "2026-04-01", "21+": 1271, "18-20": 1085, "under18": 800, "apprentice": 800 }],
     "defaultLeaveDays": 28, "monthsPerYear": 12, "beforeTax": true
   },
-  "till": { "manualLimit": 2500, "ownerManualLimit": 100000, "maxLines": 200, "maxQty": 999, "maxPayments": 5, "offlineDays": 7, "refundClaimSeconds": 60, "reasons": { "damaged": "Barcode damaged", "not_found": "Not on the system", "scanner": "Scanner not working", "price_differs": "Price differs from shelf", "loose": "Loose or single item", "other": "Other" } },
+  "till": { "manualLimit": 2500, "ownerManualLimit": 100000, "maxLines": 200, "maxQty": 999, "maxPayments": 5, "offlineDays": 7, "refundClaimSeconds": 60, "maxGrams": 50000, "scaleLabels": [{ "starts": "20", "item": [2, 7], "value": [7, 12], "means": "pence" }, { "starts": "21", "item": [2, 7], "value": [7, 12], "means": "grams" }], "reasons": { "damaged": "Barcode damaged", "not_found": "Not on the system", "scanner": "Scanner not working", "price_differs": "Price differs from shelf", "loose": "Loose or single item", "other": "Other" } },
+  "//loyalty": "Points are never earned or spent on these. Tobacco and vapes are left out because they may not be promoted.",
+  "loyalty": { "never": ["tobacco", "nicotine"], "perPound": 1, "worth": 1, "least": 100 },
+  "gifts": { "starts": "98", "digits": 16, "min": 500, "max": 20000, "months": 24 },
+  "//services": "Money handled for other companies. out means the shop pays the customer. age is one of the age rules. max is the most in one go, in pence.",
+  "services": {
+    "lottery": { "label": "Lottery tickets", "company": "National Lottery", "age": "gambling", "max": 50000 }, "scratchcards": { "label": "Scratchcards", "company": "National Lottery", "age": "gambling", "max": 50000 }, "prizes": { "label": "Lottery prize paid out", "company": "National Lottery", "out": true, "age": "gambling", "max": 50000 },
+    "topups": { "label": "Phone and energy top-ups", "company": "PayPoint", "max": 50000 }, "bills": { "label": "Bill payments", "company": "PayPoint", "max": 100000 }, "cashout": { "label": "Cash paid out", "company": "PayPoint", "out": true, "max": 50000 }, "parcels": { "label": "Parcel charges", "company": "Parcel company", "max": 50000 }
+  },
   "stock": { "demandDays": 28, "minimumDemandDays": 7, "coverDays": 7, "leadDays": 2, "expiryDays": 14, "alertHour": 8, "roundPriceTo": 5, "importRows": 5000, "sharedNamesNeeded": 3 },
   "printing": { "jobSeconds": 60, "agentOnlineSeconds": 15, "jobsAtOnce": 10,
     "labels": { "columns": 3, "rows": 7, "width": 63.5, "height": 38.1, "left": 7.2, "top": 15.1, "gapX": 2.5, "gapY": 0, "most": 420 } },
