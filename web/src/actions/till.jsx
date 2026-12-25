@@ -156,7 +156,7 @@ export async function watchPrint(job, cash) {
     await new Promise(x => setTimeout(x, ms));
     const j = await api('/print/' + job).catch(() => null);
     if (!j || j.status === 'printed') return;
-    if (j.status === 'failed' || ms === 4000) return toast(`${cash ? 'The drawer or receipt did not work. Open the drawer with its key.' : 'The receipt did not print.'}${j.error ? ` (${j.error})` : ''}`);
+    if (j.status === 'failed' || ms === 4000) { if (S.undo || S.also) undoable.offer(S.undo, S.also); return toast(`${cash ? 'The drawer or receipt did not work. Open the drawer with its key.' : 'The receipt did not print.'}${j.error ? ` (${j.error})` : ''}`); } // the buttons of a newer message are kept
   }
 }
 let syncing = false;

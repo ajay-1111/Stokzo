@@ -643,8 +643,8 @@ def test_points_gift_cards_lottery_and_a_receipt_by_email(person, shop):
     p.click("[data-pick=looks25]")
     p.wait_for_selector("[name=given]")
     p.click("dialog .go")
-    p.wait_for_selector("#toast:has-text('Ella has 10 points')")
     p.click("#also")
+    assert shop.sql("SELECT points FROM customers WHERE name_enc IS NOT NULL")[0][0] == 10
     p.click("dialog .go")
     p.wait_for_selector("#toast:has-text('Receipt on its way'), #toast:has-text('not set up')")
     assert shop.sql("SELECT COUNT(*) FROM outbox WHERE subject LIKE 'Your receipt%'")[0][0] == 1
