@@ -5,6 +5,7 @@ import { settings } from '../modules/settings.js';
 import { morningList } from '../modules/stock.js';
 import { dailySummary } from '../modules/reports.js';
 import { flushOutbox, queueEmail, addressOf } from '../modules/notify.js';
+import { sendNotices } from '../modules/notices.js';
 import { sealOf } from '../modules/records.js';
 
 /** Work that happens by itself: sending emails and events, morning emails, and deleting what is past its date. Safe to run on several servers. */
@@ -13,7 +14,9 @@ export class Jobs {
   /** `send` hands an email to the chosen provider. */
   constructor({ db, send, appUrl, log }) { this.#db = db; this.#send = send; this.#appUrl = appUrl; this.#log = log; }
   /** Begin, and repeat. */
-  start() { this.#timers = [setInterval(() => this.sendWaiting(), config.email.everyMs), setInterval(() => this.daily(), 60_000)]; this.daily(); }
+  start() { this.#timers = [setInterval(() => this.sendWaiting(), config.email.everyMs), setInterval(() => this.everyMinute(), 60_000)]; this.everyMinute(); }
+  /** The jobs that look for work once a minute. */
+  async everyMinute() { await this.tellPeople().catch(e => this.#log({ level: 'error', event: 'notices_failed', reason: String(e.stack) })); await this.daily(); }
   /** Send what is waiting, one batch at a time. */
   async sendWaiting() {
     if (this.#busy) return; this.#busy = true;
@@ -26,6 +29,10 @@ export class Jobs {
       for (const s of await this.#db.all('SELECT * FROM all_shops()')) await this.#db.as({ org: s.org_id, shop: s.id }, () => this.#morning(s.id)).catch(e => this.#log({ level: 'error', event: 'morning_failed', shop: s.id, reason: String(e.stack) }));
       await this.#tidy();
     }).catch(e => this.#log({ level: 'error', event: 'daily_failed', reason: String(e.stack) }));
+  }
+  /** Tell people about changed shifts, checked hours and answered holidays. */
+  async tellPeople() {
+    for (const s of await this.#db.all('SELECT * FROM all_shops()')) await this.#db.as({ org: s.org_id, shop: s.id }, async () => sendNotices(this.#db, await this.#db.get('SELECT * FROM shops WHERE id=?', s.id))).catch(e => this.#log({ level: 'error', event: 'notices_failed', shop: s.id, reason: String(e.stack) }));
   }
   /** One shop's morning emails. Each goes out once a day however often this runs. */
   async #morning(id) {

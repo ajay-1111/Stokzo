@@ -25,13 +25,15 @@
   },
   "pay": {
     "minimumWage": [{ "from": "2026-04-01", "21+": 1271, "18-20": 1085, "under18": 800, "apprentice": 800 }],
-    "defaultLeaveDays": 28, "monthsPerYear": 12
+    "defaultLeaveDays": 28, "monthsPerYear": 12, "beforeTax": true
   },
   "till": { "manualLimit": 2500, "ownerManualLimit": 100000, "maxLines": 200, "maxQty": 999, "maxPayments": 5, "offlineDays": 7, "refundClaimSeconds": 60, "reasons": { "damaged": "Barcode damaged", "not_found": "Not on the system", "scanner": "Scanner not working", "price_differs": "Price differs from shelf", "loose": "Loose or single item", "other": "Other" } },
-  "stock": { "demandDays": 28, "minimumDemandDays": 7, "coverDays": 7, "leadDays": 2, "expiryDays": 14, "alertHour": 8, "roundPriceTo": 5, "importRows": 5000 },
-  "printing": { "jobSeconds": 60, "agentOnlineSeconds": 15, "jobsAtOnce": 10 },
-  "email": { "batch": 25, "everyMs": 5000, "attempts": 8, "retrySeconds": 20 },
+  "stock": { "demandDays": 28, "minimumDemandDays": 7, "coverDays": 7, "leadDays": 2, "expiryDays": 14, "alertHour": 8, "roundPriceTo": 5, "importRows": 5000, "sharedNamesNeeded": 3 },
+  "printing": { "jobSeconds": 60, "agentOnlineSeconds": 15, "jobsAtOnce": 10,
+    "labels": { "columns": 3, "rows": 7, "width": 63.5, "height": 38.1, "left": 7.2, "top": 15.1, "gapX": 2.5, "gapY": 0, "most": 420 } },
+  "email": { "batch": 25, "everyMs": 5000, "attempts": 8, "retrySeconds": 20, "quietMinutes": 5 },
   "insights": { "forecastWeeks": 4, "forecastNeeds": 3, "forecastDays": 7, "forecastTestDays": 14, "quietDates": "-(12-2[4-6]|12-31|01-01)$", "deadStockDays": 45, "thinMarginPercent": 10, "scannerFaults": 5, "unknownBarcode": 3, "peopleRatio": 3, "shortDrawers": 3, "show": 8 },
   "advice": { "url": "http://127.0.0.1:8100", "host": "127.0.0.1", "port": 8100, "timeoutMs": 3000, "restSeconds": 30, "signatureSeconds": 60, "keepSeconds": 60, "poolSize": 2 },
-  "integrations": { "timeoutMs": 15000, "maxResponseBytes": 2000000, "allowPrivateHosts": false, "webhookAttempts": 8 }
+  "integrations": { "timeoutMs": 15000, "maxResponseBytes": 2000000, "allowPrivateHosts": false, "webhookAttempts": 8,
+    "dojo": { "url": "https://api.dojo.tech", "version": "2026-02-27", "softwareHouseId": "", "resellerId": "", "practiceSoftwareHouseId": "softwareHouse1", "practiceResellerId": "reseller1" } }
 }

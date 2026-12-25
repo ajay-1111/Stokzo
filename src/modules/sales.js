@@ -266,7 +266,7 @@ const settle = async ({ db, shop, user }, id, r) => await db.tx(async () => {
     await db.run('UPDATE card_attempts SET status=? WHERE id=?', r.status, id);
     await audit(db, shop.id, user.id, 'card_' + r.status, id);
   }
-  return { id, status: (await db.get('SELECT status FROM card_attempts WHERE id=?', id)).status, message: r.message };
+  return { id, status: (await db.get('SELECT status FROM card_attempts WHERE id=?', id)).status, message: r.message, ask: r.ask };
 });
 /** Ask the linked card machine for a payment. */
 export async function takeCard(ctx, b) {
@@ -292,6 +292,14 @@ const again = how => async (ctx, id) => {
   return await settle(ctx, id, r);
 };
 export const lookupCard = again('lookup'), cancelCard = again('cancel');
+/** Say whether the signature on a card slip matches, for card machines that ask. */
+export async function signCard(ctx, id, accepted) {
+  const a = await ctx.db.get('SELECT * FROM card_attempts WHERE id=?', id) ?? fail('missing', 'Payment not found', 404), { provider, options } = await attemptOptions(ctx, a);
+  if (['approved', 'declined'].includes(a.status) || !provider.sign) return { id, status: a.status };
+  await audit(ctx.db, ctx.shop.id, ctx.user.id, accepted ? 'signature_accepted' : 'signature_refused', id);
+  let r; try { r = await provider.sign(options, accepted); } catch { r = { status: 'unknown' }; }
+  return await settle(ctx, id, r);
+}
 /** Print a receipt again. Never opens the drawer. */
 export async function reprint({ db, shop }, id) {
   const { sale, lines, payments } = await saleDetail({ db, shop }, id), cfg = await settings(db, shop.id);

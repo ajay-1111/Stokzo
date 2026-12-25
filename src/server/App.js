@@ -12,6 +12,7 @@ import { routes, NEEDS, RANK, STREAM } from './routes.js';
 import { signIn, startSession, askReset, useLink, deviceName } from '../modules/account.js';
 import { signUp } from '../modules/business.js';
 import { permsOf } from '../modules/people.js';
+import { devices } from '../modules/devices.js';
 import { useAdvice } from '../modules/advice.js';
 import { notice } from '../modules/privacy.js';
 
@@ -19,7 +20,7 @@ import { notice } from '../modules/privacy.js';
 const SUSPICIOUS = new Set(['not_allowed', 'approval', 'locked', 'too_young', 'origin']);
 /** Sent with every answer. */
 const HEADERS = {
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Permitted-Cross-Domain-Policies': 'none', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Permitted-Cross-Domain-Policies': 'none', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(self), serial=(self), interest-cohort=()',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
@@ -116,6 +117,7 @@ export class App {
       case '/api/signup': return this.#json(res, await signUp(open, b, from));
     }
     if (path === '/api/public') return this.#json(res, { signup: config.app.signup, privacy: await notice(), passwordMin: config.security.passwordMin });
+    if (path === '/api/devices') return this.#json(res, devices());
     if (path === '/api/print-jobs') return this.#json(res, await this.#partners.print(req, b));
     return this.#signedIn(req, res, url, b, trace);
   }

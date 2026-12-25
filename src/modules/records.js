@@ -19,8 +19,8 @@ async function saleHashes(db, ids) {
 }
 /** The fingerprint of one sale. */
 export const saleHash = async (db, id) => (await saleHashes(db, [id])).get(id);
-/** The fingerprint of one payslip. */
-export const payslipHash = async (db, id) => digest(await db.get(`SELECT ${COLS.payslips} FROM payslips WHERE id=?`, id) ?? null);
+/** The fingerprint of one payslip. A pay summary also says that it is one; older payslips keep the fingerprint they were sealed with. */
+export async function payslipHash(db, id) { const p = await db.get(`SELECT ${COLS.payslips},before_tax FROM payslips WHERE id=?`, id); if (p && !p.before_tax) delete p.before_tax; return digest(p ?? null); }
 
 /** Walk every record of this shop. Any edit, removal or reordering breaks the chain; any changed sale no longer matches its entry. */
 export async function verifyRecords(db) {

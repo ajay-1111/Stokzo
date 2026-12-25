@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { printerProblem } from '../src/modules/printer-check.js';
+import { findAll } from '../src/modules/find-printers.js';
 const run = promisify(execFile), wait = ms => new Promise(r => setTimeout(r, ms));
 const { SERVER_URL = 'http://localhost:3000', AGENT_TOKEN } = process.env;
 if (!AGENT_TOKEN) { console.error('Set AGENT_TOKEN. The owner can make one on the Set up screen.'); process.exit(1); }
@@ -35,7 +36,8 @@ for (;;) {
   try {
     const r = await fetch(`${SERVER_URL}/api/print-jobs`, { headers, signal: AbortSignal.timeout(10000) });
     if (!r.ok) throw new Error(r.status === 401 ? 'The token is not right. Make a new one on the Set up screen.' : `Server said ${r.status}`);
-    const { printer, jobs } = await r.json();
+    const { printer, jobs, find } = await r.json();
+    if (find) { console.log('Looking for printers'); const found = await findAll(); console.log(`Found ${found.length}`); await fetch(`${SERVER_URL}/api/print-jobs`, { method: 'POST', headers, body: JSON.stringify({ found }) }); }
     for (const j of jobs) {
       let error = null;
       try { const bad = printerProblem(printer); if (bad) throw new Error(bad); await SEND[printer.mode](Buffer.from(j.data, 'base64'), printer); } // checked here too, in case the server is compromised

@@ -4,7 +4,7 @@ import { config } from '../shared/Config.js';
 import { int, id, text, list } from '../shared/Validator.js';
 import { audit } from '../shared/AuditTrail.js';
 import { normaliseScan, validBarcode } from '../../shared/rules.js';
-import { findByBarcode, saveProduct } from './stock.js';
+import { currentAs, findByBarcode, saveProduct } from './stock.js';
 import { integration } from './settings.js';
 
 /** Read one row, or say what is wrong with it. */
@@ -30,7 +30,7 @@ export async function importProducts(ctx, b) {
   if (!b.apply) return summary;
   await db.tx(async () => {
     for (const r of add) await saveProduct(ctx, { name: r.name, categoryId: category.id, supplierId: supplier?.id, price: r.price, cost: r.cost ?? 0, caseSize: r.caseSize ?? 1, codes: [r.code] });
-    for (const { p, ...r } of change) await saveProduct(ctx, { id: p.id, name: p.name, categoryId: p.category_id, supplierId: p.supplier_id, price: b.prices && r.price != null ? r.price : p.price, cost: r.cost ?? p.cost, floor: p.floor_price, offerQty: p.offer_qty, offerPrice: p.offer_price, caseSize: r.caseSize ?? p.case_size, safety: p.safety_stock, keyItem: p.key_item, quick: p.quick_key, active: !!p.active });
+    for (const { p, ...r } of change) await saveProduct(ctx, { ...currentAs(p), price: b.prices && r.price != null ? r.price : p.price, cost: r.cost ?? p.cost, caseSize: r.caseSize ?? p.case_size });
     await audit(db, shop.id, user.id, 'products_imported', '', { add: add.length, change: change.length });
   });
   return { ...summary, saved: true };
@@ -40,5 +40,5 @@ export async function lookupBarcode({ db, shop }, b) {
   const code = normaliseScan(text(b.code, 'Barcode', { max: 60 })), have = await findByBarcode(db, code);
   if (have) return { productId: have };
   const i = await integration(db, shop.id, 'catalogue');
-  try { return { found: await i.plugin.find(code, i.options), source: i.plugin.title }; } catch { fail('lookup', 'The product database did not answer. Type the details in.', 409); }
+  try { return { found: await i.plugin.find(code, i.options, { db }), source: i.plugin.title }; } catch { fail('lookup', 'The product database did not answer. Type the details in.', 409); }
 }

@@ -20,3 +20,5 @@ export class Clock {
   static niceDay(d) { return new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }); }
 }
 export const { now, fromNow, local, addDays, daysBetween, niceDay } = Clock;
+/** Wait a moment. */
+export const wait = ms => new Promise(done => setTimeout(done, ms));

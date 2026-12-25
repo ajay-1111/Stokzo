@@ -4,6 +4,7 @@ import { Validator } from '../shared/Validator.js';
 import { sha } from '../shared/tokens.js';
 import { limit } from '../shared/Guard.js';
 import { settings } from '../modules/settings.js';
+import { printDone, savePrinters } from '../modules/devices.js';
 import { demandList, receive, adjust, findByBarcode } from '../modules/stock.js';
 
 /** Programs that sign in with a key instead of a person: the print helper in the shop, and other systems through /api/v1. */
@@ -18,9 +19,11 @@ export class Partners {
   async print(req, b) {
     const db = this.#db, s = await db.get('SELECT * FROM agent_shop(?)', sha(this.#key(req))) ?? fail('signed_out', 'Agent token is not right', 401);
     return db.as({ org: s.org_id, shop: s.id }, async () => {
-      if (req.method === 'POST') { await db.run(`UPDATE print_jobs SET status=?, error=?, data=''::bytea WHERE id=? AND status='taken'`, b.ok ? 'printed' : 'failed', b.error ? String(b.error).slice(0, 200) : null, Validator.id(b.id)); return { ok: true }; }
+      if (req.method === 'POST') { if (b.found) { await savePrinters(db, s.id, b.found); return { ok: true }; } return printDone({ db }, b.id, b); }
+      const { printer } = await settings(db, s.id), find = !!(await db.get('SELECT 1 FROM shops WHERE id=? AND agent_find_at>now()-interval \'2 minutes\'', s.id));
+      if (printer.mode === 'till') return { printer, jobs: [], find }; // each till prints its own
       const jobs = await db.all(`UPDATE print_jobs SET status='taken' WHERE id IN (SELECT id FROM print_jobs WHERE status='queued' AND expires_at>now() ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED) RETURNING id,data`, config.printing.jobsAtOnce);
-      return { printer: (await settings(db, s.id)).printer, jobs: jobs.sort((x, y) => x.id - y.id).map(j => ({ id: j.id, data: Buffer.from(j.data).toString('base64') })) };
+      return { printer, find, jobs: jobs.sort((x, y) => x.id - y.id).map(j => ({ id: j.id, data: Buffer.from(j.data).toString('base64') })) };
     });
   }
   /** Requests from other systems, such as a stock database. See docs/integrations.md. */

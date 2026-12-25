@@ -4,7 +4,7 @@ import { A } from '../lib/actions.js';
 import { api, download, refreshProducts, reloadMe } from '../lib/api.js';
 import { S, byId, rank, refresh, toast } from '../lib/store.js';
 import { gbp, many, need, pence, pounds } from '../lib/format.js';
-import { readCsv } from '../lib/csv.js';
+import { readCsv } from '../../../shared/csv.js';
 import { ask, Pick } from '../ui/Dialog.jsx';
 import { Area, Check, Choices, Field, Money, ProductPick, Row, Select, Table } from '../ui/controls.jsx';
 

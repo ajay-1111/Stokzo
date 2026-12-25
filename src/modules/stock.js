@@ -7,7 +7,7 @@ import { gbp } from '../shared/Money.js';
 import { audit } from '../shared/AuditTrail.js';
 import { barcodeForms, normaliseScan } from '../../shared/rules.js';
 import { queueEmail, queueEvent, addressOf } from './notify.js';
-import { settings } from './settings.js';
+import { settings, integration } from './settings.js';
 
 /** Record stock going in or out. items: [{ productId, qty }]. Always in the same order, so two tills never block each other. */
 export const moveStock = (db, shopId, items, reason, ref, userId, note = null) => (items.length
@@ -58,10 +58,12 @@ export async function products({ db, shop, user }) {
     const o = { id: p.id, name: p.name, categoryId: p.category_id, category: p.category, rule: p.rule, price: p.price, offerQty: offer ? p.offer_qty : null, offerPrice: offer ? p.offer_price : null,
       quick: p.quick_key, stock: p.stock, low: p.low, reorderAt: p.reorderAt, suggest: p.suggest, perDay: p.perDay, supplier: p.supplier, supplierId: p.supplier_id,
       caseSize: p.case_size, safety: p.safety_stock, keyItem: p.key_item, codes: codes.get(p.id) ?? [] };
-    return user.role === 'staff' ? o : { ...o, cost: p.cost, floor: p.floor_price };
+    return user.role === 'staff' ? o : { ...o, cost: p.cost, floor: p.floor_price, labelDue: p.label_price !== p.price };
   });
 }
 
+/** A stored product in the shape saveProduct() takes, so one part can be changed and the rest kept. */
+export const currentAs = p => ({ id: p.id, name: p.name, categoryId: p.category_id, supplierId: p.supplier_id, price: p.price, cost: p.cost, floor: p.floor_price, offerQty: p.offer_qty, offerPrice: p.offer_price, caseSize: p.case_size, safety: p.safety_stock, keyItem: p.key_item, quick: p.quick_key, active: !!p.active });
 /** Add a product or change one. Prices below the lowest legal price are refused. */
 export async function saveProduct(ctx, b) {
   const { db, shop, user } = ctx;
@@ -92,6 +94,7 @@ export async function saveProduct(ctx, b) {
       if (owner && owner !== key) fail('barcode_used', `Barcode ${code} already belongs to another product`, 409);
       if (!owner) await db.run('INSERT INTO barcodes (shop_id,code,product_id) VALUES (?,?,?)', shop.id, code, key);
     }
+    const lookup = await integration(db, shop.id, 'catalogue'); if (lookup.plugin.learn) await lookup.plugin.learn(ctx, { name, codes: b.codes ?? [] });
     await queueEvent(ctx, 'product.saved', { id: key, name, price, codes: b.codes ?? [] });
     return { id: key };
   });
@@ -180,11 +183,14 @@ export const expiringSoon = ({ db, shop }) => db.all(`SELECT b.id,p.name,b.expir
   WHERE b.cleared=0 AND b.expires_on<=? ORDER BY b.expires_on`, addDays(local(shop.timezone).date, config.stock.expiryDays));
 /** Mark a batch as sold or cleared from the shelf. */
 export const clearBatch = async ({ db }, b) => { await db.run('UPDATE batches SET cleared=1 WHERE id=?', id(b.id)); return { ok: true }; };
-/** Add a supplier. */
-export async function addSupplier({ db, shop, user }, b) {
-  const name = text(b.name, 'Name'), email = emailAddress(b.email, { optional: true });
-  if (await db.get('SELECT 1 FROM suppliers WHERE lower(name)=lower(?)', name)) fail('exists', 'That supplier is already saved', 409);
-  const key = await db.insert('INSERT INTO suppliers (shop_id,name,email,lead_days) VALUES (?,?,?,?)', shop.id, name, email, int(b.leadDays ?? config.stock.leadDays, 'Delivery days', { max: 60 }));
+/** Every supplier with all their details. */
+export const suppliers = ({ db }) => db.all('SELECT id,name,email,lead_days AS "leadDays" FROM suppliers ORDER BY name');
+/** Add a supplier, or change one. */
+export async function saveSupplier({ db, shop, user }, b) {
+  const name = text(b.name, 'Name'), email = emailAddress(b.email, { optional: true }), days = int(b.leadDays ?? config.stock.leadDays, 'Delivery days', { max: 60 }), have = b.id == null ? null : id(b.id);
+  if (await db.get('SELECT 1 FROM suppliers WHERE lower(name)=lower(?) AND id IS DISTINCT FROM ?', name, have)) fail('exists', 'That supplier is already saved', 409);
+  if (have) { if (!await db.run('UPDATE suppliers SET name=?,email=?,lead_days=? WHERE id=?', name, email, days, have)) fail('missing', 'Supplier not found', 404); await audit(db, shop.id, user.id, 'supplier_changed', have, { name, leadDays: days }); return { id: have }; }
+  const key = await db.insert('INSERT INTO suppliers (shop_id,name,email,lead_days) VALUES (?,?,?,?)', shop.id, name, email, days);
   await audit(db, shop.id, user.id, 'supplier_added', key);
   return { id: key };
 }

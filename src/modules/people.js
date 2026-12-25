@@ -2,7 +2,8 @@
 import { fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
 import { int, id, text, oneOf, emailAddress, moment } from '../shared/Validator.js';
-import { now } from '../shared/Clock.js';
+import { now, local, niceDay } from '../shared/Clock.js';
+import { tell } from './notices.js';
 import { audit } from '../shared/AuditTrail.js';
 import { addressOf } from './notify.js';
 import { goodPassword, goodPin, invite, endSessions } from './account.js';
@@ -78,7 +79,8 @@ export async function queryHours({ db, user }, b) {
   return await db.run('UPDATE time_entries SET query=? WHERE id=? AND user_id=? AND payslip_id IS NULL', text(b.query, 'Message'), id(b.id), user.id) ? { ok: true } : fail('missing', 'Those hours can no longer be queried', 404);
 }
 /** Correct or approve hours. */
-export async function editHours({ db, shop, user }, b) {
+export async function editHours(ctx, b) {
+  const { db, shop, user } = ctx;
   return db.tx(async () => {
     const e = await db.get('SELECT * FROM time_entries WHERE id=? FOR UPDATE', id(b.id)) ?? fail('missing', 'Hours not found', 404);
     if (e.payslip_id) fail('locked', 'These hours are already on a payslip', 409);
@@ -87,6 +89,7 @@ export async function editHours({ db, shop, user }, b) {
     const br = int(b.breakMinutes ?? 0, 'Break', { max: Math.floor(span / 6e4) });
     await db.run('UPDATE time_entries SET started_at=?,ended_at=?,break_minutes=?,approved_by=?,query=? WHERE id=?', from, to, br, b.approve ? user.id : null, b.approve ? null : e.query, e.id);
     await audit(db, shop.id, user.id, 'hours_edited', e.id, { from: [e.started_at, e.ended_at, e.break_minutes], to: [from, to, br], approved: !!b.approve });
+    if (b.approve) { const t = d => local(shop.timezone, d), paid = Math.round(span / 6e4) - br; await tell(ctx, e.user_id, 'hours', `${niceDay(t(from).date)}|${t(from).time} to ${t(to).time}, ${Math.floor(paid / 60)}h ${paid % 60}m paid|${[e.started_at, e.ended_at].map(Date.parse).join() === [from, to].map(Date.parse).join() && e.break_minutes === br ? 'Approved' : 'Corrected'}`); }
     return { ok: true };
   });
 }

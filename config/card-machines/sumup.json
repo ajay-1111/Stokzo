@@ -1,0 +1,16 @@
+{
+  "//": "SumUp Solo, through the SumUp Cloud API. From https://developer.sumup.com/terminal-payments/cloud-api",
+  "name": "sumup", "title": "SumUp Solo", "about": "The amount goes to your SumUp Solo by itself. The older SumUp Air, which needs a phone, cannot do this.",
+  "fields": [
+    { "name": "key", "label": "SumUp API key", "type": "password", "secret": true, "pattern": "^sup_sk_[A-Za-z0-9]{10,}$", "hint": "It starts with sup_sk_" },
+    { "name": "merchant", "label": "Merchant code", "type": "text", "pattern": "^[A-Z0-9]{6,12}$", "hint": "Letters and numbers, such as MK10CL2A" },
+    { "name": "app", "label": "App ID", "type": "text", "pattern": "^[A-Za-z0-9._-]{2,100}$", "hint": "The name you gave the affiliate key" },
+    { "name": "affiliate", "label": "Affiliate key", "type": "password", "secret": true }
+  ],
+  "url": { "live": "https://api.sumup.com" }, "headers": { "Authorization": "Bearer {key}" }, "error": "message",
+  "machines": { "get": "/v0.1/merchants/{merchant}/readers", "list": "items", "id": "id", "name": "name", "on": { "path": "status", "is": ["paired"] } },
+  "start": [{ "post": "/v0.1/merchants/{merchant}/readers/{machineId}/checkout", "body": { "total_amount": { "currency": "{currency}", "minor_unit": 2, "value": "{amount}" }, "affiliate": { "app_id": "{app}", "key": "{affiliate}", "foreign_transaction_id": "{id}" } }, "keep": { "payment": "data.client_transaction_id" } }],
+  "check": { "get": "/v2.1/merchants/{merchant}/transactions?client_transaction_id={payment}", "status": "status", "approved": ["SUCCESSFUL", "REFUNDED"], "declined": ["FAILED", "CANCELLED"], "goneAfterSeconds": 300 },
+  "cancel": { "post": "/v0.1/merchants/{merchant}/readers/{machineId}/terminate" },
+  "refund": { "first": { "get": "/v2.1/merchants/{merchant}/transactions?client_transaction_id={payment}", "keep": { "paid": "id" } }, "post": "/v1.0/merchants/{merchant}/payments/{paid}/refunds", "body": { "amount": "{pounds}" }, "id": "id", "repeatable": false }
+}

@@ -17,6 +17,7 @@ export const DEFAULTS = {
   receipt: { print: 'always', header: '', footer: 'Thank you' },
   stock: { coverDays: config.stock.coverDays, alertHour: config.stock.alertHour },
   daily: { summary: true },
+  notices: { shifts: true, hours: true, leave: true },
   privacy: { contact: '', extra: '' },
   ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { provider: v.start, values: {}, live: false, label: '' }])),
 };
@@ -47,7 +48,7 @@ export async function integration(db, shopId, kind, name) {
 const CHECK = {
   /** How receipts are printed. */
   printer: b => {
-    const p = { mode: oneOf(b.mode, 'Connection', ['none', 'network', 'windows', 'cups', 'device']), address: String(b.address ?? '').trim(), port: int(b.port ?? 9100, 'Port', { min: 1, max: 65535 }), name: String(b.name ?? '').trim(),
+    const p = { mode: oneOf(b.mode, 'Connection', ['none', 'till', 'network', 'windows', 'cups', 'device']), address: String(b.address ?? '').trim(), port: int(b.port ?? 9100, 'Port', { min: 1, max: 65535 }), name: String(b.name ?? '').trim(),
       width: oneOf(b.width, 'Paper width', [32, 42, 48]), pound: oneOf(b.pound, '£ sign', ['cp858', 'cp437', 'cp1252']), cut: flag(b.cut) };
     const bad = printerProblem(p); if (bad) fail('invalid', bad); return p;
   },
@@ -59,6 +60,8 @@ const CHECK = {
   stock: b => ({ coverDays: int(b.coverDays, 'Days each order should last', { min: 1, max: 60 }), alertHour: int(b.alertHour, 'Hour', { max: 23 }) }),
   /** The owner's morning email. */
   daily: b => ({ summary: flag(b.summary) }),
+  /** Which emails the team gets about their own work. */
+  notices: b => ({ shifts: flag(b.shifts), hours: flag(b.hours), leave: flag(b.leave) }),
   /** What the privacy notice says about this shop. */
   privacy: b => ({ contact: text(b.contact, 'Contact', { max: 200, optional: true }) ?? '', extra: text(b.extra, 'Anything else', { max: 2000, optional: true }) ?? '' }),
 };
@@ -70,7 +73,7 @@ export async function getAll({ db, shop }) {
   return { ...Object.fromEntries(Object.keys(CHECK).map(k => [k, all[k]])), shop: { name: shop.name, vatNumber: shop.vat_number ?? '', alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, nation: shop.nation },
     integrations: Object.entries(KINDS).map(([kind, k]) => ({ kind, title: k.title, chosen: all[kind].provider, values: all[kind].values, live: all[kind].live, label: all[kind].label, plugins: k.registry.describe().map(p => ({ ...p, fields: p.fields.map(f => (f.secret ? { ...f, saved: saved.has(`${kind}:${p.name}:${f.name}`) } : f)) })) })),
     keys: await db.all('SELECT id,name,scopes,created_at,last_used_at FROM api_keys WHERE revoked_at IS NULL ORDER BY id'),
-    agent: { seenAt: seen, online: !!seen && Date.now() - Date.parse(seen) < config.printing.agentOnlineSeconds * 1e3 }, lastJob };
+    agent: { seenAt: seen, online: !!seen && Date.now() - Date.parse(seen) < config.printing.agentOnlineSeconds * 1e3, looking: !!shop.agent_find_at && Date.now() - Date.parse(shop.agent_find_at) < 120_000, found: shop.agent_found ? JSON.parse(shop.agent_found) : null }, lastJob };
 }
 /** Change one group of settings. */
 export async function saveSettings({ db, shop, user }, b) {
@@ -93,7 +96,7 @@ export async function saveSettings({ db, shop, user }, b) {
 export const NATIONS = ['england', 'wales', 'scotland', 'northern_ireland'];
 
 /** Choose and set up a plug-in. It is only switched on once it has answered. */
-export async function saveIntegration({ db, shop, user, http }, b) {
+export async function saveIntegration({ db, shop, org, user, http }, b) {
   await Guard.password(db, user, b.password);
   const kind = oneOf(b.kind, 'Kind', Object.keys(KINDS)), { registry } = KINDS[kind], plugin = registry.get(b.provider), { plain, secret: typed } = registry.check(b.provider, b.values ?? {});
   const secrets = {};
@@ -102,9 +105,10 @@ export async function saveIntegration({ db, shop, user, http }, b) {
   if (plugin.setup) { const r = await plugin.setup({ ...plain, ...secrets, http }); if (r.choose) return r; live = r.live; label = r.label ?? ''; }
   await db.tx(async () => {
     const from = (await settings(db, shop.id))[kind];
+    if (from.provider !== b.provider) await registry.get(from.provider).leave?.({ db, org });
     await db.run('DELETE FROM secrets WHERE shop_id=? AND name LIKE ?', shop.id, `${kind}:%`);
     for (const [k, v] of Object.entries(secrets)) await saveSecret(db, shop.id, `${kind}:${b.provider}:${k}`, v);
-    await save(db, shop.id, kind, { provider: b.provider, values: plain, live, label });
+    await save(db, shop.id, kind, { provider: b.provider, values: plain, live, label }); await plugin.join?.({ db, org });
     await audit(db, shop.id, user.id, 'settings_changed', kind, { from: from.provider, to: b.provider, live });
   });
   return { ok: true };
@@ -151,11 +155,16 @@ export async function newAgentToken({ db, shop, user }, b) {
   await audit(db, shop.id, user.id, 'agent_token_changed', shop.id);
   return { token: t };
 }
-/** Add a category for this shop only. */
-export async function addCategory({ db, shop, user }, b) {
+/** Add a category for this shop only, or change one it added. */
+export async function saveCategory({ db, shop, user }, b) {
   const name = text(b.name, 'Name', { max: 40 });
-  if (await db.get('SELECT 1 FROM categories WHERE lower(name)=lower(?)', name)) fail('exists', 'That category already exists', 409);
-  const n = await db.insert('INSERT INTO categories (shop_id,name,vat_rate,rule) VALUES (?,?,?,?)', shop.id, name, oneOf(b.vatRate, 'VAT rate', config.tax.vatRates), oneOf(b.rule, 'Age rule', Object.keys(config.age.rules)));
+  const have = b.id == null ? null : id(b.id), v = [name, oneOf(b.vatRate, 'VAT rate', config.tax.vatRates), oneOf(b.rule, 'Age rule', Object.keys(config.age.rules))];
+  if (await db.get('SELECT 1 FROM categories WHERE lower(name)=lower(?) AND id IS DISTINCT FROM ?', name, have)) fail('exists', 'That category already exists', 409);
+  if (have) {
+    const old = await db.get('SELECT name,vat_rate,rule FROM categories WHERE id=? AND shop_id=?', have, shop.id) ?? fail('standard', 'The standard categories cannot be changed. Add your own instead.', 409);
+    await db.run('UPDATE categories SET name=?,vat_rate=?,rule=? WHERE id=?', ...v, have); await audit(db, shop.id, user.id, 'category_changed', have, { from: old, to: v }); return { id: have };
+  }
+  const n = await db.insert('INSERT INTO categories (shop_id,name,vat_rate,rule) VALUES (?,?,?,?)', shop.id, ...v);
   await audit(db, shop.id, user.id, 'category_added', n, { name, vatRate: b.vatRate, rule: b.rule });
   return { id: n };
 }
