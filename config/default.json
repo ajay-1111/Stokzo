@@ -1,0 +1,35 @@
+{
+  "//": "Every business rule and limit lives here. To change one, copy it into config/local.json or a file named by CONFIG_FILE, or set STOKZO__section__name in the environment. Nothing in the code needs to change.",
+  "app": { "name": "stokzo", "title": "Stokzo", "currency": "GBP", "currencySign": "£", "locale": "en-GB", "timezone": "Europe/London", "nation": "england", "signup": false, "privacyEmail": "" },
+  "server": { "port": 3000, "host": "0.0.0.0", "bodyLimit": 2000000, "requestTimeoutMs": 90000, "headersTimeoutMs": 10000, "maxRequestsPerMinute": 600, "liveHeartbeatMs": 20000, "trustProxy": false },
+  "database": { "poolSize": 10, "sideConnections": 2, "statementTimeoutMs": 15000, "lockTimeoutMs": 8000, "slowQueryMs": 500, "retries": 5 },
+  "security": {
+    "passwordMin": 12, "passwordMax": 200, "pinMin": 4, "managerPinMin": 6, "pinMax": 8,
+    "checkBreachedPasswords": true, "breachUrl": "https://api.pwnedpasswords.com/range/",
+    "hashing": { "algorithm": "scrypt", "password": { "N": 131072, "r": 8, "p": 1 }, "pin": { "N": 32768, "r": 8, "p": 1 }, "atOnce": 2 },
+    "session": { "hours": 14, "idleMinutes": 240 }, "resetMinutes": 30, "inviteDays": 7, "recoveryCodes": 8, "ownersNeedTwoStep": false,
+    "limits": {
+      "login": { "max": 5, "minutes": 5 }, "loginAccount": { "max": 30, "minutes": 60 }, "loginAddress": { "max": 60, "minutes": 5 },
+      "pin": { "max": 5, "minutes": 5 }, "pinDay": { "max": 20, "minutes": 1440 }, "confirm": { "max": 5, "minutes": 5 }, "code": { "max": 5, "minutes": 5 },
+      "reset": { "max": 5, "minutes": 60 }, "resetAddress": { "max": 20, "minutes": 60 }, "link": { "max": 30, "minutes": 60 }, "signup": { "max": 5, "minutes": 60 }, "privacy": { "max": 10, "minutes": 60 }, "apiKey": { "max": 1200, "minutes": 1 }
+    }
+  },
+  "retention": { "payYears": 6, "salesYears": 7, "securityDays": 180, "incidentMonths": 12, "logDays": 30, "backupDays": 14 },
+  "privacy": { "replyDays": 30, "acknowledgeDays": 30, "breachHours": 72, "regulator": "Information Commissioner's Office", "regulatorUrl": "https://ico.org.uk/make-a-complaint/" },
+  "tax": { "vatRates": [0, 5, 20] },
+  "age": {
+    "adult": 18, "looksOver": 25,
+    "rules": { "none": { "label": "No age check" }, "alcohol": { "label": "Alcohol, 18 or over", "minimum": 18, "hours": true, "floorPrice": true }, "tobacco": { "label": "Tobacco, 18 or over", "minimum": 18, "neverBornFrom": "2009-01-01", "neverFrom": "2027-01-01" }, "nicotine": { "label": "Vapes, 18 or over", "minimum": 18 } },
+    "multibuyBanned": { "scotland": ["alcohol"] }
+  },
+  "pay": {
+    "minimumWage": [{ "from": "2026-04-01", "21+": 1271, "18-20": 1085, "under18": 800, "apprentice": 800 }],
+    "defaultLeaveDays": 28, "monthsPerYear": 12
+  },
+  "till": { "manualLimit": 2500, "ownerManualLimit": 100000, "maxLines": 200, "maxQty": 999, "maxPayments": 5, "offlineDays": 7, "refundClaimSeconds": 60, "reasons": { "damaged": "Barcode damaged", "not_found": "Not on the system", "scanner": "Scanner not working", "price_differs": "Price differs from shelf", "loose": "Loose or single item", "other": "Other" } },
+  "stock": { "demandDays": 28, "minimumDemandDays": 7, "coverDays": 7, "leadDays": 2, "expiryDays": 14, "alertHour": 8, "roundPriceTo": 5, "importRows": 5000 },
+  "printing": { "jobSeconds": 60, "agentOnlineSeconds": 15, "jobsAtOnce": 10 },
+  "email": { "batch": 25, "everyMs": 5000, "attempts": 8, "retrySeconds": 20 },
+  "insights": { "forecastWeeks": 4, "quietDates": "-(12-2[4-6]|12-31|01-01)$", "deadStockDays": 45, "thinMarginPercent": 10, "scannerFaults": 5, "unknownBarcode": 3, "peopleRatio": 3, "shortDrawers": 3, "show": 8 },
+  "integrations": { "timeoutMs": 15000, "maxResponseBytes": 2000000, "allowPrivateHosts": false, "webhookAttempts": 8 }
+}

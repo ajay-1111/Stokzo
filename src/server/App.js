@@ -1,0 +1,142 @@
+import http from 'node:http';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { AppError, fail } from '../shared/errors.js';
+import { config } from '../shared/Config.js';
+import { sha } from '../shared/tokens.js';
+import { securityEvent } from '../shared/AuditTrail.js';
+import { StaticFiles } from './StaticFiles.js';
+import { Live } from './Live.js';
+import { Metrics } from './Metrics.js';
+import { Partners } from './Partners.js';
+import { routes, NEEDS, RANK, STREAM } from './routes.js';
+import { signIn, startSession, askReset, useLink, deviceName } from '../modules/account.js';
+import { signUp } from '../modules/business.js';
+import { permsOf } from '../modules/people.js';
+import { notice } from '../modules/privacy.js';
+
+/** Problems worth remembering in the security log. */
+const SUSPICIOUS = new Set(['not_allowed', 'approval', 'locked', 'too_young', 'origin']);
+/** Sent with every answer. */
+const HEADERS = {
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Permitted-Cross-Domain-Policies': 'none', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+};
+
+/** The web server. Every request passes through the same checks, in the same order, before any feature sees it. */
+export class App {
+  #db; #o; #static = new StaticFiles(); #rates = new Map(); #exact = new Map(); #patterns = []; #partners; #cookieName;
+  /** options: { db, appUrl, log, mailOn, http, cardTiming, metricsToken }. The last few exist so tests can stand in for the outside world. */
+  constructor({ db, appUrl = `http://localhost:${config.server.port}`, log = () => {}, mailOn = false, http: outbound, cardTiming, metricsToken = '' }) {
+    this.#db = db; this.#o = { appUrl, log, mailOn, http: outbound, cardTiming, metricsToken, secure: appUrl.startsWith('https:'), origin: new URL(appUrl).origin };
+    this.#cookieName = this.#o.secure ? '__Host-sid' : 'sid';
+    this.live = new Live(db); this.metrics = new Metrics(); this.#partners = new Partners(db);
+    for (const r of routes({ live: this.live, cookies: { set: (res, t) => this.#setCookie(res, t), clear: res => this.#setCookie(res, '', 0) } })) if (typeof r[1] === 'string') this.#exact.set(`${r[0]} ${r[1]}`, r); else this.#patterns.push(r);
+    this.server = http.createServer({ maxHeaderSize: 16384 }, (req, res) => this.#receive(req, res));
+    Object.assign(this.server, { requestTimeout: config.server.requestTimeoutMs, headersTimeout: config.server.headersTimeoutMs, keepAliveTimeout: 65000, maxRequestsPerSocket: 1000 });
+  }
+  /** Start answering. Port 0 picks a free one. */
+  async listen(port = config.server.port, host = config.server.host) { await this.live.start(); await new Promise((ok, no) => this.server.once('error', no).listen(port, host, ok)); return this.server.address().port; }
+  /** Stop taking new work, finish what is running, then close. */
+  async close() { const done = new Promise(r => this.server.close(r)); await this.live.stop(); this.server.closeIdleConnections(); const t = setTimeout(() => this.server.closeAllConnections(), 5000); await done; clearTimeout(t); }
+
+  /** The first stop for every request: give it a number, time it, log it, and turn any failure into a safe answer. */
+  #receive(req, res) {
+    const ip = (config.server.trustProxy && req.headers['x-forwarded-for']?.split(',').pop().trim()) || req.socket.remoteAddress;
+    const trace = { id: randomUUID().slice(0, 13), ip, device: deviceName(req.headers['user-agent']) }, start = performance.now();
+    res.setHeader('X-Request-Id', trace.id); for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
+    if (this.#o.secure) res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
+    res.on('close', () => {
+      const ms = Math.round(performance.now() - start); if (trace.path === '/api/events') return;
+      this.metrics.request(res.statusCode, ms);
+      if (trace.path?.startsWith('/api/') && trace.path !== '/api/print-jobs' || trace.error) this.#o.log({ level: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info', event: 'request', id: trace.id, method: req.method, path: trace.path, status: res.statusCode, ms, shop: trace.shop, user: trace.user, ip, reason: trace.error });
+    });
+    this.#handle(req, res, trace).catch(e => this.#failed(e, req, res, trace));
+  }
+  /** Answer a failure. People see a plain message; details of a fault stay in the log under the same number. */
+  #failed(e, req, res, trace) {
+    if (e.busy) e = new AppError(503, 'busy', 'Very busy. Try again in a moment.');
+    if (e.code === '22P02' || e.code === '22003' || e.code === '22021') e = new AppError(400, 'invalid', 'Something in that request is not valid');
+    if (e.code === '23505') e = new AppError(409, 'exists', 'That already exists');
+    const known = e instanceof AppError; trace.error = known ? e.code : String(e.stack);
+    if (trace.c && known && SUSPICIOUS.has(e.code)) { const { org, shop, person } = trace.c; securityEvent(this.#db, { org, shop: shop.id, user: person.id, event: 'blocked', detail: `${e.code} ${trace.path}`, ip: trace.ip, device: trace.device }).catch(() => {}); }
+    if (res.headersSent) return res.end();
+    if (e.status === 429) res.setHeader('Retry-After', '60');
+    if (e.status === 413) res.setHeader('Connection', 'close');
+    this.#json(res, { error: known ? e.message : `Something went wrong. Quote ${trace.id} to your support person.`, code: known ? e.code : 'server' }, known ? e.status : 500);
+  }
+  /** Send JSON. */
+  #json(res, v, status = 200) { const b = Buffer.from(JSON.stringify(v ?? null)); res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': b.length }); res.end(b); }
+  /** Set the one cookie. Scripts cannot read it, and other sites cannot use it. */
+  #setCookie(res, value, age = config.security.session.hours * 3600) { res.setHeader('Set-Cookie', `${this.#cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${this.#o.secure ? '; Secure' : ''}`); }
+  /** Read the cookie. */
+  #cookie(req) { return req.headers.cookie?.split(/;\s*/).find(c => c.startsWith(`${this.#cookieName}=`))?.slice(this.#cookieName.length + 1).match(/^[\w-]{40,50}$/)?.[0]; }
+  /** Stop one address from flooding the server. */
+  #meter(ip) {
+    const minute = Math.floor(Date.now() / 6e4); if (this.#rates.minute !== minute) { this.#rates.clear(); this.#rates.minute = minute; }
+    const n = (this.#rates.get(ip) ?? 0) + 1; this.#rates.set(ip, n); if (n > config.server.maxRequestsPerMinute) fail('locked', 'Too many requests. Wait a minute.', 429);
+  }
+  /** Another website must not be able to use a signed-in browser. */
+  #sameSite(req) {
+    if (req.method === 'GET' || req.method === 'HEAD') return;
+    const { origin, 'sec-fetch-site': site } = req.headers;
+    if ((origin && origin !== this.#o.origin && !(!this.#o.secure && origin === `http://${req.headers.host}`)) || (site && !['same-origin', 'none'].includes(site))) fail('origin', 'This request came from another website', 403);
+  }
+  /** Read a JSON object, up to a size limit. */
+  async #body(req) {
+    if (req.method !== 'POST') return {};
+    if (!req.headers['content-type']?.startsWith('application/json')) fail('invalid', 'Send JSON', 415);
+    let size = 0; const parts = [];
+    for await (const p of req) { size += p.length; if (size > config.server.bodyLimit) fail('too_big', 'Too much data', 413); parts.push(p); }
+    try { const v = JSON.parse(Buffer.concat(parts).toString() || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* answered below */ }
+    fail('invalid', 'That request could not be read');
+  }
+
+  /** Decide what a request is for. */
+  async #handle(req, res, trace) {
+    const url = new URL(req.url, 'http://x'), path = trace.path = url.pathname, { log, appUrl } = this.#o;
+    if (!['GET', 'POST', 'HEAD'].includes(req.method)) fail('method', 'Not allowed', 405);
+    if (path === '/healthz') return this.#json(res, { ok: true });
+    if (path === '/readyz') { await this.#db.side('SELECT 1'); return this.#json(res, { ok: true }); }
+    if (path === '/metrics') { const want = Buffer.from(sha(this.#o.metricsToken)), got = Buffer.from(sha(req.headers.authorization?.replace(/^Bearer /, '') ?? '')); if (!this.#o.metricsToken || !timingSafeEqual(want, got)) fail('missing', 'Page not found', 404); res.setHeader('Content-Type', 'text/plain; version=0.0.4'); return res.end(this.metrics.page({ db: this.#db.stats(), live: this.live.count })); }
+    if (path !== '/api/print-jobs') this.#meter(trace.ip);
+    if (!path.startsWith('/api/')) { if (req.method === 'POST' || !this.#static.send(req, res, path)) fail('missing', 'Page not found', 404); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    if (path.startsWith('/api/v1/')) return this.#json(res, await this.#partners.handle(req, path, url.searchParams, () => this.#body(req), trace, shop => this.live.changed(shop)));
+    this.#sameSite(req);
+    const b = await this.#body(req), from = { ip: trace.ip, device: trace.device }, open = { db: this.#db, appUrl, log };
+    if (req.method === 'POST') switch (path) {
+      case '/api/login': { const r = await signIn(this.#db, b, from); if (r.needsCode) return this.#json(res, r); trace.user = r.user.id; this.#setCookie(res, await this.#db.as({ org: r.user.org_id, shop: r.user.shop_id }, () => startSession(this.#db, r.user, 'password', from))); return this.#json(res, { ok: true }); }
+      case '/api/reset': return this.#json(res, await askReset(open, b, from));
+      case '/api/use-link': return this.#json(res, await useLink(open, b, from));
+      case '/api/signup': return this.#json(res, await signUp(open, b, from));
+    }
+    if (path === '/api/public') return this.#json(res, { signup: config.app.signup, privacy: await notice(), passwordMin: config.security.passwordMin });
+    if (path === '/api/print-jobs') return this.#json(res, await this.#partners.print(req, b));
+    return this.#signedIn(req, res, url, b, trace);
+  }
+  /** Everything that needs somebody to be signed in. */
+  async #signedIn(req, res, url, b, trace) {
+    const db = this.#db, { path } = trace, sid = this.#cookie(req);
+    const s = sid && await db.get('SELECT * FROM session_get(?,make_interval(mins=>?))', sha(sid), config.security.session.idleMinutes);
+    if (!s) fail('signed_out', 'Sign in first', 401);
+    trace.user = s.user_id; trace.shop = s.shop_id;
+    let hit = this.#exact.get(`${req.method} ${path}`), args = [];
+    if (!hit) for (const r of this.#patterns) if (r[0] === req.method && (args = path.match(r[1])?.slice(1))) { hit = r; break; }
+    if (!hit) fail('missing', 'Not found', 404);
+    return db.as({ org: s.org_id, shop: s.shop_id }, async () => {
+      const [, , who, fn, updates] = hit, person = await db.get('SELECT * FROM users WHERE id=?', s.user_id), shop = await db.get('SELECT * FROM shops WHERE id=?', s.shop_id), pin = s.auth === 'pin';
+      // A PIN sign-in always acts as an employee: pay, costs, reports and settings need a password.
+      const c = trace.c = { db, person, user: pin ? { ...person, role: 'staff' } : person, shop, org: s.org_id, auth: s.auth, level: pin ? 1 : RANK[person.role], sid, res, device: trace.device, live: this.live, ...this.#o };
+      const allowed = who === 'staff+' ? !pin : who === 'reports' ? c.level === 3 || (!pin && !!person.can_reports) : c.level >= RANK[who];
+      if (!allowed) fail('not_allowed', pin ? 'Sign in with your password to see this' : 'You do not have access to this', 403);
+      const need = req.method === 'POST' && NEEDS[path];
+      if (need && !permsOf(person)[need]) fail('not_allowed', 'The owner has not switched this on for you', 403);
+      if (config.security.ownersNeedTwoStep && person.role === 'owner' && !person.totp_on && !['/api/me', '/api/two-step', '/api/logout'].includes(path)) fail('two_step', 'Turn on two-step sign-in first', 403);
+      const out = await fn(c, b, args[0], Object.fromEntries(url.searchParams));
+      if (updates) this.live.changed(shop.id);
+      if (out === STREAM) return;
+      if (out?.raw !== undefined) { res.setHeader('Content-Type', out.type); res.setHeader('Content-Disposition', `attachment; filename="${out.name}"`); return res.end(out.raw); }
+      this.#json(res, out);
+    });
+  }
+}

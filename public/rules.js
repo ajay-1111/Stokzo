@@ -6,20 +6,43 @@ export function lineTotal(unit, qty, offerQty, offerPrice) {
   return Math.floor(qty / offerQty) * offerPrice + (qty % offerQty) * unit;
 }
 
+/**
+ * Price a whole basket. A deal is "any qty of these products for price"; a product may also have its own "n for £x".
+ * lines: [{ productId, qty, price, offerQty, offerPrice }]. Returns [{ total, deal }]. The customer always gets the cheaper way.
+ */
+export function priceLines(lines, deals = []) {
+  const plain = lines.map(l => ({ total: lineTotal(l.price, l.qty, l.offerQty, l.offerPrice), deal: null }));
+  const left = lines.map(l => (l.productId ? l.qty : 0)), taken = lines.map(() => 0), names = lines.map(() => null);
+  for (const d of deals) {
+    const units = lines.flatMap((l, i) => (l.productId && d.productIds.includes(l.productId) ? Array.from({ length: left[i] }, () => i) : [])).sort((a, b) => lines[b].price - lines[a].price || a - b);
+    for (let g = 0; (g + 1) * d.qty <= units.length; g++) {
+      const group = units.slice(g * d.qty, (g + 1) * d.qty), full = group.reduce((s, i) => s + lines[i].price, 0);
+      if (d.price >= full) break;
+      let seen = 0, given = 0; // share the deal price fairly, so VAT and refunds stay right to the penny
+      for (const i of group) { seen += lines[i].price; const upTo = Math.round((d.price * seen) / full); taken[i] += upTo - given; given = upTo; left[i]--; names[i] = d.name; }
+    }
+  }
+  const withDeals = lines.map((l, i) => ({ total: l.productId ? taken[i] + lineTotal(l.price, left[i], l.offerQty, l.offerPrice) : plain[i].total, deal: names[i] }));
+  const sum = x => x.reduce((s, l) => s + l.total, 0);
+  return sum(withDeals) < sum(plain) ? withDeals : plain;
+}
+
 /** VAT already inside a VAT-inclusive price. */
 export const vatInside = (total, rate) => Math.round((total * rate) / (100 + rate));
 
+/** Is this a real calendar date, as YYYY-MM-DD? */
 export const isRealDate = d =>
   /^\d{4}-\d{2}-\d{2}$/.test(d ?? '') && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 
-/** Is a customer with this date of birth old enough today? Dates are YYYY-MM-DD. */
+/**
+ * Is a customer with this date of birth old enough today? Dates are YYYY-MM-DD.
+ * rule comes from config age.rules: { minimum, neverBornFrom, neverFrom }. The last two mean "nobody born on or after this date, ever, once the law starts".
+ */
 export function oldEnough(rule, dob, today) {
-  if (rule === 'none') return true;
+  if (!rule?.minimum) return true;
   if (!isRealDate(dob) || dob > today) return false;
-  // Tobacco: from 1 January 2027 nobody born on or after 1 January 2009 can ever be sold it.
-  if (rule === 'tobacco' && today >= '2027-01-01' && dob >= '2009-01-01') return false;
-  const eighteenth = `${Number(dob.slice(0, 4)) + 18}${dob.slice(4)}`;
-  return today >= eighteenth;
+  if (rule.neverBornFrom && today >= rule.neverFrom && dob >= rule.neverBornFrom) return false;
+  return today >= `${Number(dob.slice(0, 4)) + rule.minimum}${dob.slice(4)}`;
 }
 
 /** Is "HH:MM" inside licensed hours? Handles hours that run past midnight. */
@@ -55,8 +78,3 @@ export function barcodeForms(code) {
   if (/^00000\d{8}$/.test(code)) f.add(code.slice(5));
   return [...f];
 }
-
-export const REASONS = {
-  damaged: 'Barcode damaged', not_found: 'Not on the system', scanner: 'Scanner not working',
-  price_differs: 'Price differs from shelf', loose: 'Loose or single item', other: 'Other',
-};

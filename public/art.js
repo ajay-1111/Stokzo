@@ -202,6 +202,7 @@ const SCENES = {
 };
 SCENES.van = () => `${floor()}${van(4, 184, .86)}${who(258, 184, 'driver', { look: -1, L: [-38, -108, -14, -104], R: [38, -108, 14, -104], front: at(0, -92, goods.carton(54, 42)) }, .84)}${at(306, 184, goods.carton(38, 28, '#e8b27a'))}`;
 SCENES.wages = () => `${floor()}${who(104, 184, 'cashier', { look: 1, L: [-40, -112, -14, -98], R: [44, -124, 56, -142] }, .86)}${phone(160, 52, 1.05, 8)}${[0, 1, 2, 3, 4].map(i => coin(214, 178 - i * 7, 1)).join('')}${[0, 1, 2].map(i => coin(238, 178 - i * 7, 1)).join('')}${coin(262, 178, 1)}${note(232, 112, C.leaf, -10)}${plant(296, 184, .85)}${spark(196, 24, C.sun, 1.1)}${spark(270, 66, C.pink)}`;
+SCENES.security = () => `${floor()}${who(92, 184, 'owner', { look: 1, L: [-40, -112, -14, -98], R: [44, -124, 56, -142] }, .86)}${phone(150, 52, 1.05, 8)}${shield(232, 92, 1.7)}${plant(296, 184, .85)}${spark(186, 26, C.sun, 1.1)}${spark(284, 52, C.pink)}`;
 /** The picture at the top of an email, 600 by 210. Mail apps cannot show SVG, so these are saved as PNG files in public/email. */
 const emailArt = (k, wall) => `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="210" viewBox="0 0 600 210">${box(0, 0, 600, 210, wall)}${at(135, 14, SCENES[k]())}</svg>`;
 const scene = k => drawing(330, 192, SCENES[k](), 'top');

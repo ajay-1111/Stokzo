@@ -6,3 +6,7 @@ logs/
 *.db-*
 *.key
 .env
+config/local.json
+*.dump
+*.enc
+.DS_Store

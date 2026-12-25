@@ -1,0 +1,52 @@
+import { config } from '../shared/Config.js';
+import { local } from '../shared/Clock.js';
+import { Guard } from '../shared/Guard.js';
+import { settings } from '../modules/settings.js';
+import { morningList } from '../modules/stock.js';
+import { dailySummary } from '../modules/reports.js';
+import { flushOutbox, queueEmail, addressOf } from '../modules/notify.js';
+import { sealOf } from '../modules/records.js';
+
+/** Work that happens by itself: sending emails and events, morning emails, and deleting what is past its date. Safe to run on several servers. */
+export class Jobs {
+  #timers = []; #db; #send; #appUrl; #log; #busy = false;
+  /** `send` hands an email to the chosen provider. */
+  constructor({ db, send, appUrl, log }) { this.#db = db; this.#send = send; this.#appUrl = appUrl; this.#log = log; }
+  /** Begin, and repeat. */
+  start() { this.#timers = [setInterval(() => this.sendWaiting(), config.email.everyMs), setInterval(() => this.daily(), 60_000)]; this.daily(); }
+  /** Send what is waiting, one batch at a time. */
+  async sendWaiting() {
+    if (this.#busy) return; this.#busy = true;
+    try { while (await flushOutbox(this.#db, { send: this.#send, appUrl: this.#appUrl, log: this.#log }) === config.email.batch); }
+    catch (e) { this.#log({ level: 'error', event: 'outbox_failed', reason: String(e.stack) }); } finally { this.#busy = false; }
+  }
+  /** Morning emails for each shop once its chosen hour has passed, and the daily clean-up. */
+  async daily() {
+    await Guard.claim(this.#db, 'daily-jobs', 600, async () => {
+      for (const s of await this.#db.all('SELECT * FROM all_shops()')) await this.#db.as({ org: s.org_id, shop: s.id }, () => this.#morning(s.id)).catch(e => this.#log({ level: 'error', event: 'morning_failed', shop: s.id, reason: String(e.stack) }));
+      await this.#tidy();
+    }).catch(e => this.#log({ level: 'error', event: 'daily_failed', reason: String(e.stack) }));
+  }
+  /** One shop's morning emails. Each goes out once a day however often this runs. */
+  async #morning(id) {
+    const db = this.#db, shop = await db.get('SELECT * FROM shops WHERE id=?', id), cfg = await settings(db, id), at = local(shop.timezone);
+    if (at.hour < cfg.stock.alertHour || await db.get('SELECT 1 FROM outbox WHERE dedupe_key=?', `${id}:morning:${at.date}`)) return;
+    await morningList(db, shop);
+    if (cfg.daily.summary) {
+      const head = await db.get('SELECT seq,mac FROM audit_heads'), d = await dailySummary(db, shop, head?.mac && sealOf(head));
+      for (const o of await db.all(`SELECT id,email_enc FROM people WHERE role='owner' AND active=1 AND email_enc IS NOT NULL`)) await queueEmail(db, id, addressOf(db, o), `Yesterday at ${shop.name}`, d.body, `daily:${at.date}:${o.id}`, d.view);
+    }
+    // A marker, so the work above is not repeated all day.
+    await db.run(`INSERT INTO outbox (shop_id,recipient,subject,body,dedupe_key,status,created_at) VALUES (?,'','','',?,'sent',now()) ON CONFLICT DO NOTHING`, id, `${id}:morning:${at.date}`);
+  }
+  /** Delete what is past its date, once a day. */
+  async #tidy() {
+    const db = this.#db, today = new Date().toISOString().slice(0, 10), last = await db.get(`SELECT value FROM system_state WHERE key='last_tidy'`);
+    if (last?.value === today) return;
+    const r = config.retention, gone = (await db.get('SELECT retention(?::jsonb) AS r', JSON.stringify({ pay_years: r.payYears, sales_years: r.salesYears, security_days: r.securityDays, incident_months: r.incidentMonths }))).r;
+    await db.run(`INSERT INTO system_state (key,value) VALUES ('last_tidy',?) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, at=now()`, today);
+    this.#log({ event: 'tidied', gone });
+  }
+  /** Stop repeating. */
+  stop() { this.#timers.forEach(clearInterval); }
+}
