@@ -89,3 +89,20 @@ def test_every_screen_and_popup(person, touch, sizes, who):
             page.wait_for_selector("dialog[open]", state="detached")
     assert len(done) >= (30 if who == "owner" else 10), f"only {len(done)} pop-ups were found: {sorted(done)}"
     assert not wrong, f"{len(wrong)} out of line\n" + "\n".join(wrong)
+
+
+@pytest.mark.parametrize("height", [768, 800, 900, 1080])
+def test_the_till_never_scrolls_as_a_page(person, height):
+    """On a till the page fits exactly, with the practice bar showing. Only the basket and a long menu scroll, inside themselves."""
+    one = person(width=1366, height=height).sign_in("owner")
+    one.go("till")
+    one.page.wait_for_selector(".item")
+    assert one.page.evaluate("() => document.documentElement.scrollHeight - innerHeight") <= 1
+    for _ in range(3):
+        for item in one.page.locator(".item").all():
+            item.click()
+    one.page.wait_for_timeout(300)
+    assert one.page.evaluate("() => document.documentElement.scrollHeight - innerHeight") <= 1
+    basket, pay = one.page.locator(".lines"), one.page.locator(".pay").bounding_box()
+    assert height > 900 or basket.evaluate("e => e.scrollHeight > e.clientHeight")
+    assert pay["y"] + pay["height"] <= height, "a long basket scrolls, and paying stays in reach"

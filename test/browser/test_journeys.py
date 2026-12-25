@@ -571,7 +571,8 @@ def test_misspelled_words_and_undo(person, shop):
     p.click("[data-choose]:has-text('Merlot')")
     one.pick("Broken")
     p.fill("[name=qty]", "2")
-    assert "Stock is now" in one.save()
+    p.click("dialog[open] .ends .go")
+    p.wait_for_selector("#toast:has-text('Stock is now')")
     p.click("#undo")
     p.wait_for_function("() => document.querySelector('#toast').textContent.includes('Undone')")
     assert shop.sql("SELECT qty FROM stock_levels l JOIN products p ON p.id=l.product_id WHERE p.name LIKE 'Merlot%'")[0][0] == before
