@@ -6,10 +6,10 @@ RUN npm ci --omit=dev --ignore-scripts
 
 # The PostgreSQL tools that make and restore backups, with the libraries they need.
 FROM postgres:16-alpine AS tools
-RUN mkdir -p /tools/lib && cp /usr/local/bin/pg_dump /usr/local/bin/pg_restore /tools/ && ldd /tools/pg_dump /tools/pg_restore | awk '/=> \//{print $3}' | sort -u | grep -v musl | xargs -I{} cp -L {} /tools/lib/
+RUN mkdir -p /tools/lib && cp /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/psql /tools/ && ldd /tools/pg_dump /tools/pg_restore /tools/psql | awk '/=> \//{print $3}' | sort -u | grep -v musl | xargs -I{} cp -L {} /tools/lib/
 
 FROM node:22-alpine
-COPY --from=tools /tools/pg_dump /tools/pg_restore /usr/local/pg/
+COPY --from=tools /tools/pg_dump /tools/pg_restore /tools/psql /usr/local/pg/
 COPY --from=tools /tools/lib /usr/local/pg/lib
 ENV PG_TOOLS=/usr/local/pg
 ENV NODE_ENV=production
