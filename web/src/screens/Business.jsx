@@ -1,6 +1,6 @@
 // Orders and offers, the rota, several shops, and privacy.
 import { api, refreshProducts } from '../lib/api.js';
-import { S, rank, today } from '../lib/store.js';
+import { S, amountOf, rank, today } from '../lib/store.js';
 import { clockTime, day, gbp, many, mondayOf, shiftDate, when } from '../lib/format.js';
 import { Act, Buttons, Panel, Table, Top } from '../ui/controls.jsx';
 import { loaded } from './loaded.jsx';
@@ -8,7 +8,7 @@ import { loaded } from './loaded.jsx';
 /** Words shown for codes. */
 export const WORDS = { draft: 'Not sent', sent: 'Sent', part: 'Part arrived', received: 'Arrived', cancelled: 'Cancelled', returned: 'Taken back', access: 'Copy of data', erase: 'Delete data', correct: 'Fix data', object: 'Stop using data', complaint: 'Complaint', breach: 'Data breach', england: 'England', wales: 'Wales', scotland: 'Scotland', northern_ireland: 'Northern Ireland' };
 /** The start of a list of products, short enough for one or two lines. */
-const short = lines => lines.map(l => `${l.qty} ${l.name}`).join(', ').slice(0, 90);
+const short = lines => lines.map(l => `${amountOf(l, l.qty)} ${l.name}`).join(', ').slice(0, 90);
 /** The date at the shop. */
 export const dateAt = t => new Intl.DateTimeFormat('en-CA', { timeZone: S.me.shop.timezone }).format(new Date(t));
 

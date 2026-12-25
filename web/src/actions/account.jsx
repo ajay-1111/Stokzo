@@ -2,11 +2,13 @@
 import { flushSync } from 'react-dom';
 import { useState } from 'react';
 import { A } from '../lib/actions.js';
-import { api, load } from '../lib/api.js';
+import { api, load, refreshProducts, reloadMe } from '../lib/api.js';
 import { S, byId, changed, daysAgo, memory, refresh, toast, today } from '../lib/store.js';
+import { leaving } from '../lib/moves.js';
 import { calm, setLook } from '../lib/look.js';
 import { gbp, plain, when } from '../lib/format.js';
 import { add, canChange } from '../lib/basket.js';
+import { find as findIn } from '../../../shared/search.js';
 import { ask, Pick } from '../ui/Dialog.jsx';
 import { Check, Field, PasswordBox, PinBox, Row, Select, Table } from '../ui/controls.jsx';
 import { VIEWS, firstView, menu } from '../screens/views.js';
@@ -19,13 +21,20 @@ function Colours() {
 }
 /** Type to find a product or a screen. */
 function Finder() {
-  const [q, set] = useState(''), w = q.toLowerCase().trim(), all = [...Object.entries(VIEWS).filter(([, v]) => v[1](S.me.user)).map(([k, v]) => [`v:${k}`, v[0], 'Open']), ...S.products.map(p => [`p:${p.id}`, p.name, `${gbp(p.price)}, ${p.stock} left`])].filter(x => x[1].toLowerCase().includes(w)).slice(0, 7);
-  return <><input name="q" value={q} onChange={e => set(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.target.form.querySelector('.finds button')?.click(); } }} aria-label="Find a product or screen" placeholder="Product or screen" autoComplete="off" autoFocus /><div className="stack finds">{all.map(([id, t, side]) => <Pick key={id} value={id}><span>{t}</span><small>{side}</small></Pick>)}{!all.length && <p>Nothing matches.</p>}</div></>;
+  const [q, set] = useState(''), { items: all, guessed } = (r => ({ ...r, items: r.items.slice(0, 7) }))(findIn(q, [...Object.entries(VIEWS).filter(([, v]) => v[1](S.me.user)).map(([k, v]) => [`v:${k}`, v[0], 'Open']), ...S.products.map(p => [`p:${p.id}`, p.name, `${gbp(p.price)}, ${p.stock} left`])], { read: x => x[1] }));
+  return <><input name="q" value={q} onChange={e => set(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.target.form.querySelector('.finds button')?.click(); } }} aria-label="Find a product or screen" placeholder="Product or screen" autoComplete="off" autoFocus />{guessed && <p className="guess">Did you mean:</p>}<div className="stack finds">{all.map(([id, t, side]) => <Pick key={id} value={id}><span>{t}</span><small>{side}</small></Pick>)}{!all.length && <p>Nothing matches.</p>}</div></>;
 }
 
 Object.assign(A, {
   /** Open a screen. */
-  go: d => { const move = () => { S.view = d.view; flushSync(changed); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(move); else move(); },
+  go: d => { leaving(); const move = () => { S.view = d.view; flushSync(changed); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(move); else move(); },
+  /** Undo what the message at the bottom is about. */
+  undoNow: async () => { const u = S.undo; S.undo = null; S.toast = ''; changed(); if (typeof u === 'function') return u(); const r = await api(`/undo/${u}`, {}); toast(`Undone: ${r.label}`); await reloadMe(); await refreshProducts(); refresh(); },
+  /** Everything that can still be undone. */
+  undoList: async () => {
+    const list = await api('/undo'), r = await ask({ title: 'Undo a change', pic: 'count', ok: null, cancel: 'Close', body: <><p>Undoing adds a matching entry the other way, so the records still show both. To undo a sale, open Recent sales on the till and refund it.</p>{list.length ? <Table heads={['What', 'When', '']} rows={list.map(u => [<>{u.label}{!u.mine && <><br /><span className="muted">{u.name}</span></>}</>, when(u.at), <Pick value={String(u.id)}>Undo</Pick>])} /> : <p className="muted">Nothing to undo from the last day.</p>}</> });
+    if (r) { S.undo = Number(r); await A.undoNow(); }
+  },
   /** Try the current screen again. */
   reload: refresh,
   /** The screens that do not fit along the bottom of a phone. */

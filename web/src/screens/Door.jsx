@@ -8,7 +8,7 @@ import { calm } from '../lib/look.js';
 import { NAME, gbp } from '../lib/format.js';
 import { hearTill } from '../lib/basket.js';
 import { sync } from '../actions/till.jsx';
-import { Art, Scene } from '../ui/Art.jsx';
+import { Art, Bit, Scene } from '../ui/Art.jsx';
 import { Buttons, Field, Roll } from '../ui/controls.jsx';
 import { Holds } from './Business.jsx';
 import { firstView } from './views.js';
@@ -19,7 +19,7 @@ export const Logo = ({ href }) => (href ? <a className="logo" href={href} aria-l
 export const DOORS = { owner: { title: 'Owner sign-in', line: 'Your shop, from anywhere.', other: 'team', swap: 'I work here' }, team: { title: 'Employee sign-in', line: 'Your shift, your hours, your pay.', other: 'owner', swap: 'I own the shop' } };
 /** The goods in the shop on the home page. */
 const DEMO = [['Merlot 75cl', 'Merlot', 899, 9], ['Pale ale 500ml', 'Pale ale', 250, 12], ['Bag of ice 2kg', 'Ice', 250, 3], ['Salted crisps 150g', 'Crisps', 225, 4]].map(([name, small, price, full]) => ({ name, short: small, price, stock: full, full }));
-const DAY = [['delivery', 'Morning', 'Book in the delivery', 'Scan the boxes and every shelf count goes up.'], ['scan', 'Afternoon', 'Sell, however it scans', 'Cash, card or split, with age checks built in.'], ['stock', 'Evening', 'Know what is running out', 'The order list is ready before the shelf is empty.'], ['close', 'Close', 'Count up and go home', 'Expected cash against counted cash, then a summary by email.']];
+const DAY = [['delivery', 'Morning', 'Book in the delivery', 'Scan the boxes and every shelf count goes up.'], ['scan', 'Afternoon', 'Sell, however it scans', 'Cash, card or gift card, with points and age checks built in.'], ['stock', 'Evening', 'Know what is running out', 'The order list is ready before the shelf is empty.'], ['close', 'Close', 'Count up and go home', 'Expected cash against counted cash, then a summary by email.']];
 const TROUBLE = [['scan', 'It will not scan', 'Pick a category, type the price, tap a reason. Match it to a product later.'], ['offline', 'The internet drops', 'Sales stay safely on the till and send themselves when it is back.'], ['drawer', 'The drawer will not open', 'The till says so straight away, while the customer is still there.']];
 
 /** A shop that visitors can sell from. */
@@ -33,6 +33,17 @@ function Street() {
   useEffect(() => { let turn = 0; timer.current = setInterval(() => { if (!document.hidden && !calm()) sell([0, 1, 3, 1, 2, 0, 1][turn++ % 7]); }, 1900); return () => clearInterval(timer.current); }, []);
   return <div className="demo"><Art svg={art} innerRef={at} onClick={touch} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') touch(e); }} /><div className="lead tally"><span id="said">{said}</span><b><Roll value={sum} /></b></div></div>;
 }
+/** One row of names that moves slowly along. The second copy only fills the gap, so it is hidden from screen readers. */
+const Reel = ({ pic, title, line, names, back }) => <div className="reel"><div className="what"><Bit name={pic} /><div><h3>{title}</h3><p>{line}</p></div></div><div className="track">{[0, 1].map(k => <ul key={k} aria-hidden={k === 1} className={back ? 'back' : ''}>{names.map(n => <li key={n}>{n}</li>)}</ul>)}</div></div>;
+/** What works with Stokzo, straight from the list of devices on the server. */
+function Works() {
+  const [d, set] = useState(null), [still, stop] = useState(calm); useEffect(() => { api('/devices').then(set).catch(() => {}); }, []); if (!d) return null;
+  const all = list => [...new Set(list.flatMap(x => x.like ?? [x.name]))].map(n => n.replace(/^any/, 'Any')), linked = d.cards.filter(c => c.use).map(c => c.name);
+  return <section className="works" id="works" data-still={still}><header><div><h2>Keep the kit you already have</h2><p>Any till, any card machine, any scanner, any everyday receipt printer. Connect it in a few taps, with a guide that walks you through each one.</p></div><button type="button" className="plain" aria-pressed={still} onClick={() => stop(!still)}>{still ? 'Play' : 'Pause'}</button></header>
+    <Reel pic="till" title="Tills" line="Anything with a browser." names={all(d.tills)} /><Reel pic="card" title="Card machines" line={`The amount goes across by itself on ${linked.slice(0, -1).join(', ')} and ${linked.at(-1)}. With any other, staff type it in.`} names={d.cards.slice(0, -1).map(c => c.name)} back />
+    <Reel pic="scanner" title="Scanners" line="Cable, cordless, Bluetooth or the camera." names={all(d.scanners)} /><Reel pic="printer" title="Receipt printers and drawers" line="Any that speak ESC/POS, which most do." names={all(d.printers)} back />
+    <small className="muted">Names belong to their owners. Listing one means it is made to work with Stokzo, not that we are partners.</small></section>;
+}
 /** One of the two ways in. It leans towards the pointer. */
 function Way({ to, art, title, line, points, go }) {
   const at = useRef(null), lean = e => { if (e.pointerType !== 'mouse' || calm()) return; const b = at.current.getBoundingClientRect(), s = at.current.style; s.setProperty('--rx', `${((b.top + b.height / 2 - e.clientY) / b.height) * 5}deg`); s.setProperty('--ry', `${((e.clientX - b.left - b.width / 2) / b.width) * 5}deg`); s.setProperty('--x', `${e.clientX - b.left}px`); s.setProperty('--y', `${e.clientY - b.top}px`); };
@@ -44,6 +55,7 @@ export function Front() {
   return <div className="front"><header><Logo /><a className="btn" href="#team">Employee sign-in</a><a className="btn go" href="#owner">Owner sign-in</a></header>
     <section className="hero"><h1>Your whole shop, on one screen</h1><div><p>Stokzo is the till, stockroom and staff room for off-licences and corner shops. Sell something and the shelf, the takings and the order list all change together.</p><Buttons><a className="btn go" href="#owner">I own the shop</a><a className="btn" href="#team">I work here</a>{open && <button type="button" className="btn" id="signup" onClick={() => run('signUp')}>Start a new shop</button>}</Buttons></div><Street /></section>
     <section className="day"><h2>From first delivery to last customer</h2><ol>{DAY.map(([k, w, t, d]) => <li key={k}><div><Art svg={moment(k)} /></div><small>{w}</small><h3>{t}</h3><p>{d}</p></li>)}</ol></section>
+    <Works />
     <section className="doors"><h2>One shop, two ways in</h2>
       <Way to="owner" art={ownerArt()} title="Owner" line="See and run everything, from anywhere." points={['Live sales, profit and VAT', 'Staff, permissions, hours and pay', 'Reports, records and equipment']} go="Owner sign-in" />
       <Way to="team" art={counterArt()} title="Employee" line="Only what you need for your shift." points={['Till, deliveries and stock counts', 'Clock in, clock out and check your hours', 'Download your payslips']} go="Employee sign-in" /></section>

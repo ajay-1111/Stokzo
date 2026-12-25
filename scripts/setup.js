@@ -12,7 +12,7 @@ import { sha, token } from '../src/shared/tokens.js';
 import { audit } from '../src/shared/AuditTrail.js';
 import { saleHash } from '../src/modules/records.js';
 import { createBusiness } from '../src/modules/business.js';
-import { vatInside } from '../shared/rules.js';
+import { vatInside, weighTotal } from '../shared/rules.js';
 
 /** Create a business, its first shop and its owner, with a password and PIN. */
 export async function makeShop(db, { password, pin, ...who }) {
@@ -38,25 +38,27 @@ export async function demo(db, { name = 'Corner Cellar (demo)', mail = 'demo.tes
     ['London gin 70cl', 3, 1850, 1240, '5000000000074', 14, 1, 6, 2, 1, 0, 0], ['Blended whisky 70cl', 3, 1799, 1215, '5000000000081', 3, 1, 6, 2, 0, 0, 0],
     ['Cola 500ml', 6, 185, 92, '5000000000098', 140, 9, 24, 12, 1, 0, 0], ['Tonic water 1L', 6, 210, 105, '5000000000104', 44, 3, 8, 4, 0, 0, 0],
     ['Ready salted crisps 150g', 7, 225, 128, '5000000000111', 52, 5, 12, 6, 1, 0, 0], ['Bag of ice 2kg', 9, 250, 95, '5000000000128', 8, 2, 10, 5, 1, 1, 0], ['Milk 1L', 8, 145, 98, '5000000000135', 40, 3, 12, 4, 1, 0, 0],
+    ['Pick and mix', 7, 1200, 520, 'PLU00042', 6400, 2, 5000, 1000, 1, 0, 0, null, null, 'weight'],
   ];
     await db.run(`INSERT INTO settings (shop_id,key,value) VALUES (?,'payments','{"provider":"simulator"}')`, shopId); // practice card machine
+    for (const [k, v] of [['loyalty', { on: true }], ['gifts', { on: true }], ['services', { on: ['lottery', 'scratchcards', 'prizes', 'topups', 'bills'], commission: { lottery: 500, scratchcards: 600 } }]]) await db.run('INSERT INTO settings (shop_id,key,value) VALUES (?,?,?)', shopId, k, JSON.stringify(v));
     const start = Date.now() - days * 864e5, items = [], sales = [], lines = [], pays = [], moves = [];
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (const p of P) {
-      const id = await db.insert('INSERT INTO products (shop_id,name,category_id,price,cost,case_size,safety_stock,quick_key,key_item,supplier_id,offer_qty,offer_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', shopId, p[0], p[1], p[2], p[3], p[7], p[8], p[9], p[10], sup[p[11]], p[12] ?? null, p[13] ?? null);
+      const id = await db.insert('INSERT INTO products (shop_id,name,category_id,price,cost,case_size,safety_stock,quick_key,key_item,supplier_id,offer_qty,offer_price,sold_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', shopId, p[0], p[1], p[2], p[3], p[7], p[8], p[9], p[10], sup[p[11]], p[12] ?? null, p[13] ?? null, p[14] ?? 'each');
       await db.run('INSERT INTO barcodes (shop_id,code,product_id) VALUES (?,?,?)', shopId, p[4], id);
-      items.push({ id, left: p[5], sold: 0, name: p[0], cat: p[1], price: p[2], cost: p[3], rate: p[6], vat: p[1] === 8 ? 0 : 20 });
+      items.push({ id, left: p[5], sold: 0, name: p[0], cat: p[1], price: p[2], cost: p[3], rate: p[6], vat: p[1] === 8 ? 0 : 20, weighed: p[14] === 'weight' });
     }
     for (let d = 0; d <= days; d++) for (const it of items) for (let n = Math.round(it.rate * (0.6 + rnd() * 0.8)); n > 0; n--) {
       const t = new Date(start + d * 864e5); t.setUTCHours(10 + Math.floor(12 * Math.sqrt(rnd())), Math.floor(rnd() * 60));
       if (t > new Date()) continue;
-      const id = randomUUID(), at = t.toISOString(), l = local('Europe/London', t), vat = vatInside(it.price, it.vat);
-      sales.push([id, shopId, rnd() > 0.4 ? staff : mgr, 'sale', it.price, vat, it.cat <= 3 ? 'Looks 25 or over' : null, at, at, l.date, l.hour]);
-      lines.push([shopId, id, it.id, it.cat, it.name, 1, it.price, it.price, it.vat, vat, it.cost]); pays.push([shopId, id, rnd() > 0.3 ? 'card_unlinked' : 'cash', it.price]); moves.push([shopId, it.id, -1, 'sale', id, at]); it.sold++;
+      const id = randomUUID(), at = t.toISOString(), l = local('Europe/London', t), grams = it.weighed ? 100 + Math.floor(rnd() * 20) * 10 : null, price = grams ? weighTotal(it.price, grams) : it.price, cost = grams ? weighTotal(it.cost, grams) : it.cost, vat = vatInside(price, it.vat);
+      sales.push([id, shopId, rnd() > 0.4 ? staff : mgr, 'sale', price, vat, it.cat <= 3 ? 'Looks 25 or over' : null, at, at, l.date, l.hour]);
+      lines.push([shopId, id, it.id, it.cat, it.name, 1, it.price, price, it.vat, vat, cost, grams]); pays.push([shopId, id, rnd() > 0.3 ? 'card_unlinked' : 'cash', price]); moves.push([shopId, it.id, -(grams ?? 1), 'sale', id, at]); it.sold += grams ?? 1;
     }
     for (const it of items) moves.push([shopId, it.id, it.left + it.sold, 'opening', null, new Date(start).toISOString()]);
     await many(db, 'sales', ['id', 'shop_id', 'user_id', 'kind', 'total', 'vat', 'age_check', 'created_at', 'received_at', 'local_date', 'local_hour'], sales);
-    await many(db, 'sale_lines', ['shop_id', 'sale_id', 'product_id', 'category_id', 'name', 'qty', 'unit_price', 'line_total', 'vat_rate', 'vat', 'cost'], lines);
+    await many(db, 'sale_lines', ['shop_id', 'sale_id', 'product_id', 'category_id', 'name', 'qty', 'unit_price', 'line_total', 'vat_rate', 'vat', 'cost', 'grams'], lines);
     await many(db, 'payments', ['shop_id', 'sale_id', 'method', 'amount'], pays); await many(db, 'stock_movements', ['shop_id', 'product_id', 'qty', 'reason', 'ref', 'at'], moves);
     for (const s of sales) await audit(db, shopId, s[2], 'sale', s[0], { total: s[4], hash: await saleHash(db, s[0]) });
     for (let d = 9; d > 1; d -= 2) { const s = new Date(Date.now() - d * 864e5); s.setUTCHours(16, 0, 0, 0); await db.run('INSERT INTO time_entries (shop_id,user_id,started_at,ended_at,break_minutes,approved_by) VALUES (?,?,?,?,20,?)', shopId, staff, s.toISOString(), new Date(+s + 6 * 36e5).toISOString(), d > 4 ? made.ownerId : null); }

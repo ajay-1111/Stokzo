@@ -15,11 +15,11 @@ MOUSE = {  # laptops and monitors, including a laptop zoomed in to 200%
     "monitor": (1920, 1080), "large monitor": (2560, 1440), "very wide monitor": (3440, 1440), "4K monitor": (3840, 2160),
 }
 VIEWS = {
-    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "setup", "mine"],
+    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "customers", "setup", "mine"],
     "staff": ["home", "till", "stock", "rota", "mine"],
 }
 # Buttons that act straight away instead of opening a pop-up, or leave the page.
-NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drawer", "clear", "park", "unpark", "jump", "save", "inviteAgain", "sent"}
+NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drop", "findPrinters", "drawer", "clear", "park", "points", "noCustomer", "unpark", "jump", "save", "inviteAgain", "sent"}
 KINDS = pytest.mark.parametrize("touch,sizes", [(True, TOUCH), (False, MOUSE)], ids=["touch", "mouse"])
 
 
@@ -44,7 +44,7 @@ def start(person, touch: bool, who: str | None = None):
 def test_pages_before_signing_in(person, touch, sizes):
     """The home page, both doors, the privacy notice and the customer screen."""
     one, wrong = start(person, touch), []
-    for place, there in {"": ".hero", "#owner": "#login", "#team": "#login", "#privacy": ".paper", "#display": ".display"}.items():
+    for place, there in {"": ".works", "#owner": "#login", "#team": "#login", "#privacy": ".paper", "#display": ".display"}.items():
         one.page.goto("about:blank")
         one.open(place)
         one.page.wait_for_selector(there)
@@ -54,19 +54,15 @@ def test_pages_before_signing_in(person, touch, sizes):
 
 @KINDS
 @pytest.mark.parametrize("who", ["owner", "staff"])
-def test_every_screen_and_popup(person, touch, sizes, who):
+def test_every_screen_and_popup(person, shop, touch, sizes, who):
     """Open every screen, press every button on it that opens a pop-up, and measure each one at every size."""
+    shop.sql("INSERT INTO customers (org_id,shop_id,points) VALUES (1,1,250)")
+    shop.sql("INSERT INTO gift_cards (org_id,shop_id,code_hash,last4,balance,expires_on) VALUES (1,1,gen_random_uuid()::text,'1234',2500,now()+interval '2 years')")
     one, wrong, done = start(person, touch, who), [], set()
     page = one.page
-    for view in VIEWS[who]:
-        page.set_viewport_size({"width": 1366, "height": 768})
-        one.go(view)
-        page.wait_for_load_state("networkidle") if view not in ("dashboard",) else page.wait_for_selector(".today")
-        page.wait_for_timeout(250)
-        if view == "till":  # with something in the basket, as in real use
-            for item in ("Pale ale", "Cola", "Merlot"):
-                page.click(f".item:has-text('{item}')")
-        wrong += check(page, touch, sizes, view)
+
+    def popups(place: str) -> None:
+        """Press every button that has not been pressed yet and measure the pop-up it opens."""
         page.set_viewport_size({"width": 1366, "height": 768})
         for act in dict.fromkeys(page.eval_on_selector_all(".app [data-act]:not(:disabled)", "all => all.filter(e => e.checkVisibility()).map(e => e.dataset.act)")):
             if act in NOT_POPUPS or act in done:
@@ -78,9 +74,44 @@ def test_every_screen_and_popup(person, touch, sizes, who):
             except PlaywrightTimeout:
                 continue
             page.wait_for_timeout(120)
-            wrong += check(page, touch, sizes, f"{view}, {act}")
+            wrong.extend(check(page, touch, sizes, f"{place}, {act}"))
             page.set_viewport_size({"width": 1366, "height": 768})
             page.keyboard.press("Escape")
             page.wait_for_selector("dialog[open]", state="detached")
+
+    for view in VIEWS[who]:
+        page.set_viewport_size({"width": 1366, "height": 768})
+        one.go(view)
+        page.wait_for_load_state("networkidle") if view not in ("dashboard",) else page.wait_for_selector(".today")
+        page.wait_for_timeout(250)
+        if view == "till":  # with something in the basket, as in real use
+            for item in ("Pale ale", "Cola", "Merlot"):
+                page.click(f".item:has-text('{item}')")
+        wrong += check(page, touch, sizes, view)
+        for part in page.query_selector_all("[data-step], [data-tab]"):  # the parts of a screen that has several
+            page.set_viewport_size({"width": 1366, "height": 768})
+            part.click()
+            page.wait_for_timeout(80)
+            wrong += check(page, touch, sizes, f"{view}, {part.inner_text().splitlines()[0]}")
+            if view == "customers":  # each part has its own buttons
+                popups(view)
+        popups(view)
     assert len(done) >= (30 if who == "owner" else 10), f"only {len(done)} pop-ups were found: {sorted(done)}"
     assert not wrong, f"{len(wrong)} out of line\n" + "\n".join(wrong)
+
+
+@pytest.mark.parametrize("height", [768, 800, 900, 1080])
+def test_the_till_never_scrolls_as_a_page(person, height):
+    """On a till the page fits exactly, with the practice bar showing. Only the basket and a long menu scroll, inside themselves."""
+    one = person(width=1366, height=height).sign_in("owner")
+    one.go("till")
+    one.page.wait_for_selector(".item")
+    assert one.page.evaluate("() => document.documentElement.scrollHeight - innerHeight") <= 1
+    for _ in range(3):
+        for item in one.page.locator(".item").filter(has_not_text="/kg").all():  # a weighed one asks for its weight
+            item.click()
+    one.page.wait_for_timeout(300)
+    assert one.page.evaluate("() => document.documentElement.scrollHeight - innerHeight") <= 1
+    basket, pay = one.page.locator(".lines"), one.page.locator(".pay").bounding_box()
+    assert height > 900 or basket.evaluate("e => e.scrollHeight > e.clientHeight")
+    assert pay["y"] + pay["height"] <= height, "a long basket scrolls, and paying stays in reach"

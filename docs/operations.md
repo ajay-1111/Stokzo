@@ -46,7 +46,7 @@ It only writes into an empty database. Start the app against it, sign in as the 
 
 ## Watching it
 
-`/healthz` says the program is running. `/readyz` also checks the database. `/metrics` is for Prometheus and needs `METRICS_TOKEN`. Good alerts to set: `/readyz` failing for a minute, any `"level":"error"` in the logs, and no backup in 36 hours.
+`/healthz` says the program is running. `/readyz` (or `/ready`, for hosts such as Cloud Run that keep addresses ending in z) also checks the database. `/metrics` is for Prometheus and needs `METRICS_TOKEN`. Good alerts to set: `/readyz` failing for a minute, any `"level":"error"` in the logs, and no backup in 36 hours.
 
 ## Several servers
 

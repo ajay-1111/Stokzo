@@ -1,18 +1,23 @@
 // Products, stock levels, deliveries, counts and low-stock alerts.
 import { fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
+import { canUndo, changesIn } from './undo.js';
 import { int, id, text, oneOf, date, list, emailAddress } from '../shared/Validator.js';
 import { now, fromNow, local, addDays, niceDay } from '../shared/Clock.js';
 import { gbp } from '../shared/Money.js';
 import { audit } from '../shared/AuditTrail.js';
-import { barcodeForms, normaliseScan } from '../../shared/rules.js';
+import { amountText, barcodeForms, normaliseScan, weighTotal } from '../../shared/rules.js';
 import { queueEmail, queueEvent, addressOf } from './notify.js';
-import { settings } from './settings.js';
+import { settings, integration } from './settings.js';
 
 /** Record stock going in or out. items: [{ productId, qty }]. Always in the same order, so two tills never block each other. */
 export const moveStock = (db, shopId, items, reason, ref, userId, note = null) => (items.length
   ? db.run(`INSERT INTO stock_movements (shop_id,product_id,qty,reason,ref,note,user_id,at) SELECT ?,x."productId",x.qty,?,?,?,?,? FROM jsonb_to_recordset(?::jsonb) AS x("productId" int, qty int) ORDER BY x."productId"`, shopId, reason, ref, note, userId, now(), JSON.stringify(items)) : 0);
 
+/** Things sold by weight are counted in grams, so a thousand times as many fit. */
+const most = (soldBy, n) => (soldBy === 'weight' ? n * 1000 : n);
+/** What an amount of a product cost. Things sold by weight have a cost for a kilogram. */
+export const costOf = (cost, qty, soldBy) => (soldBy === 'weight' ? weighTotal(cost, qty) : cost * qty);
 /** Find a product from anything a scanner can send. */
 export async function findByBarcode(db, code) {
   const forms = barcodeForms(normaliseScan(code)), rows = await db.all('SELECT code,product_id FROM barcodes WHERE code=ANY(?)', forms);
@@ -57,11 +62,13 @@ export async function products({ db, shop, user }) {
     const offer = !multibuyBanned(shop, p);
     const o = { id: p.id, name: p.name, categoryId: p.category_id, category: p.category, rule: p.rule, price: p.price, offerQty: offer ? p.offer_qty : null, offerPrice: offer ? p.offer_price : null,
       quick: p.quick_key, stock: p.stock, low: p.low, reorderAt: p.reorderAt, suggest: p.suggest, perDay: p.perDay, supplier: p.supplier, supplierId: p.supplier_id,
-      caseSize: p.case_size, safety: p.safety_stock, keyItem: p.key_item, codes: codes.get(p.id) ?? [] };
-    return user.role === 'staff' ? o : { ...o, cost: p.cost, floor: p.floor_price };
+      caseSize: p.case_size, soldBy: p.sold_by, safety: p.safety_stock, keyItem: p.key_item, codes: codes.get(p.id) ?? [] };
+    return user.role === 'staff' ? o : { ...o, cost: p.cost, floor: p.floor_price, labelDue: p.label_price !== p.price };
   });
 }
 
+/** A stored product in the shape saveProduct() takes, so one part can be changed and the rest kept. */
+export const currentAs = p => ({ id: p.id, name: p.name, categoryId: p.category_id, supplierId: p.supplier_id, price: p.price, cost: p.cost, floor: p.floor_price, offerQty: p.offer_qty, offerPrice: p.offer_price, caseSize: p.case_size, safety: p.safety_stock, keyItem: p.key_item, quick: p.quick_key, active: !!p.active, soldBy: p.sold_by });
 /** Add a product or change one. Prices below the lowest legal price are refused. */
 export async function saveProduct(ctx, b) {
   const { db, shop, user } = ctx;
@@ -72,16 +79,21 @@ export async function saveProduct(ctx, b) {
     const oq = b.offerQty ? int(b.offerQty, 'Offer quantity', { min: 2, max: 99 }) : null, op = oq ? int(b.offerPrice, 'Offer price', { min: 1 }) : null;
     if (cat.rule === 'alcohol' && (price < floor || (oq && op < floor * oq))) fail('below_floor', 'That price or offer is below the lowest legal price', 409);
     if (oq && multibuyBanned(shop, cat)) fail('multibuy', 'Alcohol cannot be sold cheaper in quantity here', 409);
-    const v = [name, cat.id, supplier, price, cost, floor, oq, op, int(b.caseSize ?? 1, 'Case size', { min: 1, max: 999 }), int(b.safety ?? 0, 'Spare stock', { max: 9999 }), b.keyItem ? 1 : 0, b.quick ? 1 : 0, b.active === false ? 0 : 1];
-    let key = b.id == null ? null : id(b.id);
+    const soldBy = oneOf(b.soldBy ?? 'each', 'Sold by', ['each', 'weight']);
+    if (soldBy === 'weight' && (oq || config.age.rules[cat.rule]?.minimum)) fail('weight', oq ? 'Offers are for items, not for things sold by weight' : 'Things with an age check are sold by the item, not by weight', 409);
+    const v = [name, cat.id, supplier, price, cost, floor, oq, op, int(b.caseSize ?? 1, 'Case size', { min: 1, max: most(soldBy, 999) }), int(b.safety ?? 0, 'Spare stock', { max: most(soldBy, 9999) }), b.keyItem ? 1 : 0, b.quick ? 1 : 0, b.active === false ? 0 : 1, soldBy];
+    let key = b.id == null ? null : id(b.id), undo;
     if (key != null) {
       const old = await db.get('SELECT * FROM products WHERE id=? FOR UPDATE', key) ?? fail('missing', 'Product not found', 404);
-      await db.run('UPDATE products SET name=?,category_id=?,supplier_id=?,price=?,cost=?,floor_price=?,offer_qty=?,offer_price=?,case_size=?,safety_stock=?,key_item=?,quick_key=?,active=? WHERE id=?', ...v, key);
+      if (old.sold_by !== soldBy && (await db.get('SELECT qty FROM stock_levels WHERE product_id=?', key))?.qty) fail('weight', 'Count its stock to zero first. Items and weights are counted differently.', 409);
+      await db.run('UPDATE products SET name=?,category_id=?,supplier_id=?,price=?,cost=?,floor_price=?,offer_qty=?,offer_price=?,case_size=?,safety_stock=?,key_item=?,quick_key=?,active=?,sold_by=? WHERE id=?', ...v, key);
       if (old.price !== price || old.cost !== cost) await audit(db, shop.id, user.id, 'price_change', key, { from: old.price, to: price, costFrom: old.cost, costTo: cost });
+      const changes = changesIn(old, await db.get('SELECT * FROM products WHERE id=?', key)); if (Object.keys(changes).length) undo = await canUndo(ctx, 'edit', `Change to ${name}`, { rows: [{ table: 'products', id: key, name, changes }] });
     } else {
-      key = await db.insert('INSERT INTO products (name,category_id,supplier_id,price,cost,floor_price,offer_qty,offer_price,case_size,safety_stock,key_item,quick_key,active,shop_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', ...v, shop.id);
+      key = await db.insert('INSERT INTO products (name,category_id,supplier_id,price,cost,floor_price,offer_qty,offer_price,case_size,safety_stock,key_item,quick_key,active,sold_by,shop_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', ...v, shop.id);
       await audit(db, shop.id, user.id, 'product_added', key, { name, price });
-      if (b.openingStock) await moveStock(db, shop.id, [{ productId: key, qty: int(b.openingStock, 'Opening stock', { max: 99999 }) }], 'opening', null, user.id);
+      if (b.openingStock) await moveStock(db, shop.id, [{ productId: key, qty: int(b.openingStock, 'Opening stock', { max: most(soldBy, 99999) }) }], 'opening', null, user.id);
+      undo = await canUndo(ctx, 'edit', `Added ${name}`, { added: [key] });
     }
     if (b.codes && (!Array.isArray(b.codes) || b.codes.length > 50)) fail('invalid', 'Too many barcodes');
     for (const raw of b.codes ?? []) {
@@ -92,8 +104,9 @@ export async function saveProduct(ctx, b) {
       if (owner && owner !== key) fail('barcode_used', `Barcode ${code} already belongs to another product`, 409);
       if (!owner) await db.run('INSERT INTO barcodes (shop_id,code,product_id) VALUES (?,?,?)', shop.id, code, key);
     }
+    const lookup = await integration(db, shop.id, 'catalogue'); if (lookup.plugin.learn) await lookup.plugin.learn(ctx, { name, codes: b.codes ?? [] });
     await queueEvent(ctx, 'product.saved', { id: key, name, price, codes: b.codes ?? [] });
-    return { id: key };
+    return { id: key, undo };
   });
 }
 
@@ -102,15 +115,15 @@ export async function receive(ctx, b) {
   const { db, shop, user } = ctx, ref = text(b.reference, 'Reference', { optional: true });
   list(b.lines, 'Add what was delivered');
   return await db.tx(async () => {
-    const warnings = [], moves = [];
+    const warnings = [], moves = [], rows = []; let counted = 0;
     for (const l of b.lines) {
       const p = await db.get('SELECT p.*, c.vat_rate FROM products p JOIN categories c ON c.id=p.category_id WHERE p.id=?', id(l.productId)) ?? fail('invalid', 'Product not found');
-      const qty = int(l.qty, 'Quantity', { min: 1, max: 99999 });
-      moves.push({ productId: p.id, qty });
-      if (l.expiresOn) { date(l.expiresOn, 'Expiry date'); await db.run('INSERT INTO batches (shop_id,product_id,expires_on,qty) VALUES (?,?,?,?)', shop.id, p.id, l.expiresOn, qty); }
+      const qty = int(l.qty, 'Quantity', { min: 1, max: most(p.sold_by, 99999) });
+      moves.push({ productId: p.id, qty }); counted += p.sold_by === 'weight' ? 1 : qty;
+      if (l.expiresOn) { date(l.expiresOn, 'Expiry date'); rows.push({ table: 'batches', id: await db.insert('INSERT INTO batches (shop_id,product_id,expires_on,qty) VALUES (?,?,?,?)', shop.id, p.id, l.expiresOn, qty), name: p.name, changes: { cleared: [1, 0] } }); }
       if (l.cost != null && int(l.cost, 'Cost') !== p.cost) {
         await db.run('UPDATE products SET cost=? WHERE id=?', l.cost, p.id);
-        await audit(db, shop.id, user.id, 'cost_change', p.id, { from: p.cost, to: l.cost });
+        await audit(db, shop.id, user.id, 'cost_change', p.id, { from: p.cost, to: l.cost }); rows.push({ table: 'products', id: p.id, name: p.name, changes: { cost: [p.cost, l.cost] } });
         if (l.cost > p.cost && p.cost > 0) {
           const net = p.price / (1 + p.vat_rate / 100), before = (net - p.cost) / net;
           // Shelf price that keeps the old margin, rounded up to a tidy price.
@@ -121,8 +134,8 @@ export async function receive(ctx, b) {
     }
     await moveStock(db, shop.id, moves, 'delivery', ref, user.id);
     await queueEvent(ctx, 'stock.changed', { reason: 'delivery', items: moves });
-    await audit(db, shop.id, user.id, 'delivery_booked', ref, { lines: b.lines.length, items: b.lines.reduce((t, l) => t + l.qty, 0) });
-    return { ok: true, warnings };
+    await audit(db, shop.id, user.id, 'delivery_booked', ref, { lines: b.lines.length, items: counted });
+    return { ok: true, warnings, undo: await canUndo(ctx, 'delivery', `Delivery of ${counted} items${ref ? `, ${ref}` : ''}`, { rows, moves: moves.map(m => ({ ...m, reason: 'delivery' })) }) };
   });
 }
 
@@ -133,11 +146,11 @@ export async function adjust(ctx, b) {
   return await db.tx(async () => {
     const p = await db.get('SELECT * FROM products WHERE id=? FOR UPDATE', id(b.productId)) ?? fail('invalid', 'Product not found');
     const have = (await db.get('SELECT qty FROM stock_levels WHERE product_id=?', p.id))?.qty ?? 0;
-    const change = reason === 'count' ? int(b.qty, 'Counted', { max: 99999 }) - have : -int(b.qty, 'Quantity', { min: 1, max: 99999 });
+    const change = reason === 'count' ? int(b.qty, 'Counted', { max: most(p.sold_by, 99999) }) - have : -int(b.qty, 'Quantity', { min: 1, max: most(p.sold_by, 99999) });
     if (change) { await moveStock(db, shop.id, [{ productId: p.id, qty: change }], reason, null, user.id, text(b.note, 'Note', { optional: true })); await queueEvent(ctx, 'stock.changed', { reason, items: [{ productId: p.id, qty: change }] }); }
     await audit(db, shop.id, user.id, 'stock_adjusted', p.id, { reason, change, stock: have + change });
     await alertIfLow(ctx, [p.id]);
-    return { stock: have + change, change };
+    return { stock: have + change, change, undo: change ? await canUndo(ctx, 'stock', `${p.name}: ${reason === 'count' ? `counted ${amountText(have + change, p.sold_by)}` : `${amountText(-change, p.sold_by)} taken off (${reason.replaceAll('_', ' ')})`}`, { moves: [{ productId: p.id, qty: change, reason }] }) : undefined };
   });
 }
 
@@ -145,7 +158,7 @@ export async function adjust(ctx, b) {
 export const orderList = async ({ db, shop }) => {
   const groups = {};
   for (const p of await demandList(db, shop.id)) if (p.low) {
-    (groups[p.supplier ?? 'No supplier set'] ??= []).push({ id: p.id, supplierId: p.supplier_id, name: p.name, stock: p.stock, perDay: p.perDay, suggest: p.suggest, cases: p.suggest / p.case_size, caseSize: p.case_size, cost: p.cost * p.suggest });
+    (groups[p.supplier ?? 'No supplier set'] ??= []).push({ id: p.id, supplierId: p.supplier_id, name: p.name, stock: p.stock, perDay: p.perDay, suggest: p.suggest, cases: p.suggest / p.case_size, caseSize: p.case_size, cost: costOf(p.cost, p.suggest, p.sold_by), soldBy: p.sold_by });
   }
   return groups;
 };
@@ -159,8 +172,8 @@ export async function alertIfLow({ db, shop }, ids) {
   if (!keys.length) return;
   const cover = (await settings(db, shop.id)).stock.coverDays, day = local(shop.timezone).date;
   for (const p of keys.map(k => withDemand(k, cover)).filter(k => k.low)) for (const u of await alertPeople(db)) await queueEmail(db, shop.id, addressOf(db, u), `Running out: ${p.name}`,
-    `${p.stock} left at ${shop.name}.\n${p.suggest ? `Suggested order: ${p.suggest}${p.supplier ? ` from ${p.supplier}` : ''}.` : ''}`, `low:${p.id}:${day}:${u.id}`,
-    { pic: 'low', shop: shop.name, title: `${p.name} is running out`, lead: `There ${p.stock === 1 ? 'is' : 'are'} ${p.stock} left at ${shop.name}.`, stats: [['Left', p.stock], ...(p.suggest ? [['Order', p.suggest]] : []), ...(p.supplier ? [['Supplier', p.supplier]] : [])], button: 'Open stock' });
+    `${amountText(p.stock, p.sold_by)} left at ${shop.name}.\n${p.suggest ? `Suggested order: ${amountText(p.suggest, p.sold_by)}${p.supplier ? ` from ${p.supplier}` : ''}.` : ''}`, `low:${p.id}:${day}:${u.id}`,
+    { pic: 'low', shop: shop.name, title: `${p.name} is running out`, lead: `There ${p.stock === 1 ? 'is' : 'are'} ${amountText(p.stock, p.sold_by)} left at ${shop.name}.`, stats: [['Left', amountText(p.stock, p.sold_by)], ...(p.suggest ? [['Order', amountText(p.suggest, p.sold_by)]] : []), ...(p.supplier ? [['Supplier', p.supplier]] : [])], button: 'Open stock' });
 }
 /** The morning email: what to order and what is about to expire. */
 export async function morningList(db, shop) {
@@ -168,23 +181,30 @@ export async function morningList(db, shop) {
   const expiring = await expiringSoon({ db, shop });
   if (!Object.keys(groups).length && !expiring.length) return;
   let body = `Stock to order for ${shop.name}\n`;
-  for (const [s, items] of Object.entries(groups)) body += `\n${s}\n` + items.map(i => `  ${i.name}: ${i.stock} left${i.suggest ? `, order ${i.suggest}` : ''}`).join('\n') + '\n';
+  for (const [s, items] of Object.entries(groups)) body += `\n${s}\n` + items.map(i => `  ${i.name}: ${amountText(i.stock, i.soldBy)} left${i.suggest ? `, order ${amountText(i.suggest, i.soldBy)}` : ''}`).join('\n') + '\n';
   if (expiring.length) body += '\nExpiring soon\n' + expiring.map(e => `  ${e.name}: ${e.expires_on}`).join('\n');
   const n = Object.values(groups).flat().length;
   const view = { pic: 'list', shop: shop.name, title: n ? `${n} product${n === 1 ? '' : 's'} to order` : 'Dates to check', lead: `Your stock list for ${niceDay(day)}.`, button: 'Open stock',
-    groups: [...Object.entries(groups).map(([title, items]) => ({ title, items: items.map(i => [i.name, `${i.stock} left`, i.suggest ? `Order ${i.suggest}` : '']) })), ...(expiring.length ? [{ title: 'Expiring soon', items: expiring.map(e => [e.name, niceDay(e.expires_on)]) }] : [])] };
+    groups: [...Object.entries(groups).map(([title, items]) => ({ title, items: items.map(i => [i.name, `${amountText(i.stock, i.soldBy)} left`, i.suggest ? `Order ${amountText(i.suggest, i.soldBy)}` : '']) })), ...(expiring.length ? [{ title: 'Expiring soon', items: expiring.map(e => [e.name, niceDay(e.expires_on)]) }] : [])] };
   for (const u of await alertPeople(db)) await queueEmail(db, shop.id, addressOf(db, u), `Stock list for ${day}`, body, `list:${day}:${u.id}`, view);
 }
 /** Batches close to their date. */
-export const expiringSoon = ({ db, shop }) => db.all(`SELECT b.id,p.name,b.expires_on,b.qty FROM batches b JOIN products p ON p.id=b.product_id
+export const expiringSoon = ({ db, shop }) => db.all(`SELECT b.id,p.name,p.sold_by AS "soldBy",b.expires_on,b.qty FROM batches b JOIN products p ON p.id=b.product_id
   WHERE b.cleared=0 AND b.expires_on<=? ORDER BY b.expires_on`, addDays(local(shop.timezone).date, config.stock.expiryDays));
 /** Mark a batch as sold or cleared from the shelf. */
-export const clearBatch = async ({ db }, b) => { await db.run('UPDATE batches SET cleared=1 WHERE id=?', id(b.id)); return { ok: true }; };
-/** Add a supplier. */
-export async function addSupplier({ db, shop, user }, b) {
-  const name = text(b.name, 'Name'), email = emailAddress(b.email, { optional: true });
-  if (await db.get('SELECT 1 FROM suppliers WHERE lower(name)=lower(?)', name)) fail('exists', 'That supplier is already saved', 409);
-  const key = await db.insert('INSERT INTO suppliers (shop_id,name,email,lead_days) VALUES (?,?,?,?)', shop.id, name, email, int(b.leadDays ?? config.stock.leadDays, 'Delivery days', { max: 60 }));
+export const clearBatch = async (ctx, b) => {
+  const [x] = await ctx.db.all('UPDATE batches SET cleared=1 WHERE id=? AND cleared=0 RETURNING id,product_id', id(b.id)); if (!x) return { ok: true };
+  const { name } = await ctx.db.get('SELECT name FROM products WHERE id=?', x.product_id); return { ok: true, undo: await canUndo(ctx, 'batch', `${name}: dealt with`, { rows: [{ table: 'batches', id: x.id, name, changes: { cleared: [0, 1] } }] }) };
+};
+/** Every supplier with all their details. */
+export const suppliers = ({ db }) => db.all('SELECT id,name,email,lead_days AS "leadDays" FROM suppliers ORDER BY name');
+/** Add a supplier, or change one. */
+export async function saveSupplier(ctx, b) {
+  const { db, shop, user } = ctx;
+  const name = text(b.name, 'Name'), email = emailAddress(b.email, { optional: true }), days = int(b.leadDays ?? config.stock.leadDays, 'Delivery days', { max: 60 }), have = b.id == null ? null : id(b.id);
+  if (await db.get('SELECT 1 FROM suppliers WHERE lower(name)=lower(?) AND id IS DISTINCT FROM ?', name, have)) fail('exists', 'That supplier is already saved', 409);
+  if (have) { const old = await db.get('SELECT * FROM suppliers WHERE id=? FOR UPDATE', have) ?? fail('missing', 'Supplier not found', 404); await db.run('UPDATE suppliers SET name=?,email=?,lead_days=? WHERE id=?', name, email, days, have); const changes = changesIn(old, { ...old, name, email, lead_days: days }); await audit(db, shop.id, user.id, 'supplier_changed', have, { name, leadDays: days }); return { id: have, undo: await canUndo(ctx, 'edit', `Change to ${name}`, { rows: [{ table: 'suppliers', id: have, name, changes }] }) }; }
+  const key = await db.insert('INSERT INTO suppliers (shop_id,name,email,lead_days) VALUES (?,?,?,?)', shop.id, name, email, days);
   await audit(db, shop.id, user.id, 'supplier_added', key);
   return { id: key };
 }

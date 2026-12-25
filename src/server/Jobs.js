@@ -5,15 +5,20 @@ import { settings } from '../modules/settings.js';
 import { morningList } from '../modules/stock.js';
 import { dailySummary } from '../modules/reports.js';
 import { flushOutbox, queueEmail, addressOf } from '../modules/notify.js';
+import { sendNotices } from '../modules/notices.js';
 import { sealOf } from '../modules/records.js';
 
 /** Work that happens by itself: sending emails and events, morning emails, and deleting what is past its date. Safe to run on several servers. */
 export class Jobs {
-  #timers = []; #db; #send; #appUrl; #log; #busy = false;
+  #timers = []; #db; #send; #appUrl; #log; #busy = false; #running = new Set();
   /** `send` hands an email to the chosen provider. */
   constructor({ db, send, appUrl, log }) { this.#db = db; this.#send = send; this.#appUrl = appUrl; this.#log = log; }
   /** Begin, and repeat. */
-  start() { this.#timers = [setInterval(() => this.sendWaiting(), config.email.everyMs), setInterval(() => this.daily(), 60_000)]; this.daily(); }
+  start() { this.#timers = [setInterval(() => this.#track(this.sendWaiting()), config.email.everyMs), setInterval(() => this.#track(this.everyMinute()), 60_000)]; this.#track(this.everyMinute()); }
+  /** Remember work until it is done, so the server never closes the database under it. */
+  #track(work) { this.#running.add(work); work.finally(() => this.#running.delete(work)); }
+  /** The jobs that look for work once a minute. */
+  async everyMinute() { await this.tellPeople().catch(e => this.#log({ level: 'error', event: 'notices_failed', reason: String(e.stack) })); await this.daily(); }
   /** Send what is waiting, one batch at a time. */
   async sendWaiting() {
     if (this.#busy) return; this.#busy = true;
@@ -26,6 +31,10 @@ export class Jobs {
       for (const s of await this.#db.all('SELECT * FROM all_shops()')) await this.#db.as({ org: s.org_id, shop: s.id }, () => this.#morning(s.id)).catch(e => this.#log({ level: 'error', event: 'morning_failed', shop: s.id, reason: String(e.stack) }));
       await this.#tidy();
     }).catch(e => this.#log({ level: 'error', event: 'daily_failed', reason: String(e.stack) }));
+  }
+  /** Tell people about changed shifts, checked hours and answered holidays. */
+  async tellPeople() {
+    for (const s of await this.#db.all('SELECT * FROM all_shops()')) await this.#db.as({ org: s.org_id, shop: s.id }, async () => sendNotices(this.#db, await this.#db.get('SELECT * FROM shops WHERE id=?', s.id))).catch(e => this.#log({ level: 'error', event: 'notices_failed', shop: s.id, reason: String(e.stack) }));
   }
   /** One shop's morning emails. Each goes out once a day however often this runs. */
   async #morning(id) {
@@ -43,10 +52,10 @@ export class Jobs {
   async #tidy() {
     const db = this.#db, today = new Date().toISOString().slice(0, 10), last = await db.get(`SELECT value FROM system_state WHERE key='last_tidy'`);
     if (last?.value === today) return;
-    const r = config.retention, gone = (await db.get('SELECT retention(?::jsonb) AS r', JSON.stringify({ pay_years: r.payYears, sales_years: r.salesYears, security_days: r.securityDays, incident_months: r.incidentMonths }))).r;
+    const r = config.retention, gone = (await db.get('SELECT retention(?::jsonb) AS r', JSON.stringify({ pay_years: r.payYears, sales_years: r.salesYears, security_days: r.securityDays, incident_months: r.incidentMonths }))).r; gone.customers = (await db.get('SELECT forget_customers(?) AS n', r.customerMonths)).n;
     await db.run(`INSERT INTO system_state (key,value) VALUES ('last_tidy',?) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, at=now()`, today);
     this.#log({ event: 'tidied', gone });
   }
-  /** Stop repeating. */
-  stop() { this.#timers.forEach(clearInterval); }
+  /** Stop repeating, and let work that has begun finish, for a few seconds at most. */
+  async stop() { this.#timers.forEach(clearInterval); await Promise.race([Promise.allSettled(this.#running), new Promise(r => setTimeout(r, config.server.stopSeconds * 1000).unref())]); }
 }

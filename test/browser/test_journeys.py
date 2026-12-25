@@ -244,7 +244,8 @@ def test_a_second_shop(person):
     p.click("[data-act=moveNew]")
     p.click("dialog .ends .go")
     p.wait_for_selector("[name=qty]")
-    p.select_option("[name=productId]", label="Cola 500ml")
+    p.fill("[data-pickfor=productId]", "cola")
+    p.click("[data-choose]:has-text('Cola')")
     p.fill("[name=qty]", "6")
     p.click("dialog .ends .go")
     p.click("dialog [data-pick=done]")
@@ -266,6 +267,7 @@ def test_payslips(person):
     owner.go("team")
     p.click("[data-act=draft]")
     p.select_option("[name=userId]", label="Ella Evening")
+    owner.pick("Full payslip")
     p.click("dialog .go")
     p.wait_for_selector("[name=gross]")
     p.fill("[name=tax]", "10")
@@ -386,3 +388,337 @@ def test_the_till_starts_again_without_internet(person):
             break
         p.wait_for_timeout(500)
     assert p.evaluate("() => JSON.parse(localStorage.queue).length") == 0
+
+
+def test_the_basket_beside_the_till(person):
+    """Scanned and typed-in items show at the side with Cash and Card under them, and any line can come out."""
+    p = person("staff").page
+    p.click("[data-act=go][data-view=till]")
+    p.click(".item:has-text('Cola')")
+    p.click("[data-act=manual]")
+    p.click("dialog .choices label:has-text('Snacks')")
+    p.fill("[name=price]", "1.10")
+    p.locator("dialog fieldset").nth(1).locator("label").first.click()
+    p.click("dialog .go")
+    p.wait_for_selector(".lines .newest .hand")
+    assert "1 typed in" in p.inner_text(".basket h2")
+    side, pay, last = (p.locator(x).bounding_box() for x in (".basket", ".pay", ".lines li >> nth=-1"))
+    assert side["x"] > 600 and pay["y"] > last["y"], "the bag is at the side, and paying is under it"
+    p.click(".lines .newest [data-act=drop]")
+    p.wait_for_selector(".hand", state="detached")
+    p.wait_for_selector(".total b:has-text('£1.85')")
+
+
+def test_editing_everything(person, shop):
+    """Change prices in the big table and in bulk, see where a price came from, and be stopped when somebody else got there first."""
+    one = person("owner")
+    p = one.page
+    one.go("manage")
+    p.fill("[name=find]", "cola")
+    p.fill("[aria-label^='Price'][aria-label*='Cola']", "1.99")
+    p.fill("[aria-label^='In stock of Cola']", "77")
+    p.wait_for_selector(".savebar:has-text('1 product changed')")
+    p.click("#saveall")
+    p.wait_for_selector(".savebar", state="detached")
+    assert shop.sql("SELECT price FROM products WHERE name LIKE 'Cola%'")[0][0] == 199
+    p.click("[data-act=history]")
+    p.wait_for_selector("dialog:has-text('£1.85 to £1.99')")
+    p.keyboard.press("Escape")
+    p.fill("[name=find]", "")
+    p.click("[data-act=manyPrices]")
+    p.fill("[name=by]", "10")
+    p.click("dialog .go")
+    p.wait_for_selector(".savebar")
+    assert shop.sql("SELECT price FROM products WHERE name LIKE 'Cola%'")[0][0] == 199, "nothing is saved until Save"
+    shop.sql("UPDATE products SET price=150 WHERE name LIKE 'Cola%'")
+    p.click("#saveall")
+    p.wait_for_function("() => document.querySelector('#toast').textContent.includes('Somebody else')")
+    assert p.locator(".savebar").count() == 1, "nothing typed is lost"
+    for tab, words in {"offers": "Offers", "suppliers": "Suppliers", "categories": "Categories", "people": "People", "shop": "Shop"}.items():
+        p.click(f"[data-tab={tab}]")
+        p.wait_for_selector(f".panel h2:has-text('{words}')")
+    p.click("[data-tab=suppliers]")
+    p.click(".panel [data-act=supplier][data-id]")
+    p.fill("[name=leadDays]", "5")
+    p.click("dialog .go")
+    p.wait_for_selector("dialog[open]", state="detached")
+    assert shop.sql("SELECT count(*) FROM suppliers WHERE lead_days=5")[0][0] == 1
+
+
+def test_connecting_devices(person):
+    """Every device has its own step, and the scanner step notices a real scan."""
+    one = person("owner")
+    p = one.page
+    one.go("devices")
+    p.click("[data-step='1']")
+    box = p.locator(".guide input")
+    box.click()
+    p.keyboard.type("5000000000043")
+    p.keyboard.press("Enter")
+    p.wait_for_selector("[data-step='1'] .yes")
+    p.click("[data-step='2']")
+    p.click(".kinds button:has-text('Epson')")
+    p.click("[data-step='3']")
+    p.click(".kinds button:has-text('Worldpay')")
+    p.wait_for_selector(".guide:has-text('Type that amount into the card machine')")
+    p.click(".kinds button:has-text('SumUp')")
+    p.click(".guide [data-act=connect]")
+    p.wait_for_selector("dialog [name=merchant]")
+    p.keyboard.press("Escape")
+
+
+PRINTER = """
+window.sent = [];
+const printer = {
+  opened: false, configuration: null,
+  async open() { this.opened = true; },
+  async selectConfiguration() {
+    const endpoints = [{ direction: 'out', type: 'bulk', endpointNumber: 1 }];
+    this.configuration = { interfaces: [{ interfaceNumber: 0, claimed: false, alternate: { endpoints } }] };
+  },
+  async claimInterface() { this.configuration.interfaces[0].claimed = true; },
+  async transferOut(n, bytes) { window.sent.push([...bytes]); },
+};
+Object.defineProperty(navigator, 'usb', { value: { requestDevice: async () => printer, getDevices: async () => [printer] } });
+"""
+
+
+def test_a_printer_plugged_into_the_till(person, shop):
+    """The browser's own printer list, a test page, then a cash sale that prints and opens the drawer once."""
+    one = person("owner")
+    p = one.page
+    p.add_init_script(PRINTER)
+    p.reload()
+    p.wait_for_selector("nav [data-view]")
+    one.go("devices")
+    p.click("[data-step='2']")
+    p.click(".guide button:has-text('USB cable to this till')")
+    p.wait_for_function("() => window.sent.length === 1")
+    p.wait_for_selector("[data-step='2'] .yes")
+    open_till(one)
+    p.wait_for_function("() => window.sent.length === 2")
+    drawer = p.evaluate("(() => { const b = window.sent[1]; let n = 0; for (let i = 0; i < b.length; i++) if (b[i] === 27 && b[i + 1] === 112) n++; return n; })()")
+    assert drawer == 1
+
+
+def test_back_and_forward(person):
+    """Back and Forward go through the screens, close pop-ups first, survive a reload, and never open a screen somebody may not see."""
+    one = person("owner")
+    p = one.page
+    one.go("stock")
+    one.go("manage")
+    p.click("[data-tab=people]")
+    p.wait_for_selector("h2:has-text('People')")
+    assert p.url.endswith("#/manage/people")
+    p.go_back()
+    p.wait_for_selector("#saveall, .grid")
+    p.go_back()
+    p.wait_for_selector("nav [data-view=stock][aria-current]", state="attached")
+    p.go_forward()
+    p.wait_for_selector(".grid")
+    p.click("[data-act=product]:has-text('Add product')")
+    p.wait_for_selector("dialog[open]")
+    p.go_back()
+    p.wait_for_selector("dialog[open]", state="detached")
+    assert p.locator(".grid").count() == 1, "back closed the pop-up and stayed here"
+    p.reload()
+    p.wait_for_selector(".grid")
+    staff = person("staff")
+    s = staff.page
+    s.goto("about:blank")
+    staff.open("#/team")
+    s.wait_for_selector("nav [data-view=home][aria-current]", state="attached")
+    s.wait_for_function("() => document.querySelector('#toast').textContent.includes('do not have access')")
+    p.evaluate("() => scrollTo(0, 0)")
+    one.go("log")
+    p.wait_for_function("() => document.documentElement.scrollHeight > innerHeight + 20")
+    p.evaluate("() => scrollTo(0, 15)")
+    p.wait_for_timeout(200)
+    # Pressed from inside the page, because the test driver scrolls to the top before it clicks.
+    was = p.evaluate("() => { const at = scrollY; document.querySelector('nav [data-view=reports]').click(); return at; }")
+    assert was > 10
+    p.wait_for_selector("nav [data-view=reports][aria-current]", state="attached")
+    p.go_back()
+    p.wait_for_selector("nav [data-view=log][aria-current]", state="attached")
+    p.wait_for_function(f"() => Math.abs(scrollY - {was}) < 3")
+
+
+def test_misspelled_words_and_undo(person, shop):
+    """Search forgives spelling on the till, in pop-ups and in lists. Names are corrected as they are typed. What was just done can be undone."""
+    one = person("owner")
+    p = one.page
+    one.go("till")
+    p.fill("#scan", "PROSEKO")
+    p.wait_for_selector(".guess")
+    assert "Prosecco" in p.inner_text(".shelf")
+    p.keyboard.press("Enter")
+    p.wait_for_timeout(200)
+    assert p.locator(".lines li").count() == 0, "a guess is never sold without a tap"
+    if p.locator("dialog[open]").count():
+        p.keyboard.press("Escape")
+    p.click(".item:has-text('Prosecco')")
+    p.click(".lines [data-act=drop]")
+    p.wait_for_selector(".basket .empty")
+    p.click("#undo")
+    p.wait_for_selector(".lines li:has-text('Prosecco')")
+    p.click("[data-act=clear]")
+    one.go("stock")
+    before = shop.sql("SELECT qty FROM stock_levels l JOIN products p ON p.id=l.product_id WHERE p.name LIKE 'Merlot%'")[0][0]
+    p.click("[data-act=adjust]")
+    p.fill("[data-pickfor=productId]", "merlott")
+    p.click("[data-choose]:has-text('Merlot')")
+    one.pick("Broken")
+    p.fill("[name=qty]", "2")
+    p.click("dialog[open] .ends .go")
+    p.wait_for_selector("#toast:has-text('Stock is now')")
+    p.click("#undo")
+    p.wait_for_function("() => document.querySelector('#toast').textContent.includes('Undone')")
+    assert shop.sql("SELECT qty FROM stock_levels l JOIN products p ON p.id=l.product_id WHERE p.name LIKE 'Merlot%'")[0][0] == before
+    p.fill(".panel [name=find]", "tonnic")
+    p.wait_for_selector(".panel .guess")
+    p.click("[data-act=product]:has-text('Add product')")
+    p.fill("[name=name]", "Strawbery Cidre 440ml")
+    p.fill("dialog [name=price]", "2.50")
+    p.wait_for_selector(".fixed:has-text('Strawberry')")
+    assert p.input_value("[name=name]") == "Strawberry Cider 440ml"
+    p.click("[data-keep]")
+    assert p.input_value("[name=name]") == "Strawbery Cidre 440ml"
+    p.keyboard.press("Escape")
+
+
+def test_long_lists_have_pages(person, shop):
+    """A shop with hundreds of products gets pages everywhere, and nothing is missing or shown twice."""
+    shop.sql("INSERT INTO products (shop_id,name,category_id,price,cost,label_price) SELECT s.id,'Zed '||lpad(g::text,3,'0'),(SELECT min(id) FROM categories),100,50,100 FROM shops s, generate_series(1,130) g")
+    one = person("owner")
+    p = one.page
+    one.go("stock")
+    p.fill(".panel [name=find]", "zed")
+    p.wait_for_selector(".pager:has-text('1 to 25 of 130')")
+    seen: list[str] = []
+    while True:
+        seen += p.locator(".named button:has-text('Zed')").all_inner_texts()
+        following = p.locator("[data-page=next]")
+        if following.is_disabled():
+            break
+        following.click()
+    assert len(seen) == 130 and len(set(seen)) == 130
+    p.click("[data-page=back]")
+    p.wait_for_selector(".pager:has-text('101 to 125')")
+    one.go("manage")
+    p.fill("[name=find]", "zed")
+    p.wait_for_selector(".pager:has-text('of 130')")
+    p.fill(".grid input[inputmode=decimal] >> nth=0", "1.50")
+    p.click("[data-page=next]")
+    p.click("[data-page=back]")
+    assert p.input_value(".grid input[inputmode=decimal] >> nth=0") == "1.50", "typing is kept when the page turns"
+    one.go("till")
+    p.fill("#scan", "zed")
+    p.wait_for_selector(".pager:has-text('1 to 60 of 130')")
+
+
+def test_points_gift_cards_lottery_and_a_receipt_by_email(person, shop):
+    """Join, sell, spend points and a gift card, email the receipt, and see it all on the owner's screen."""
+    one = person("manager")
+    p = one.page
+    open_till(one)
+    p.click("[data-act=loyalty]")
+    p.click("[data-pick=join]")
+    p.fill("[name=name]", "Ella Fitz")
+    p.fill("[name=phone]", "07700 900123")
+    p.fill("[name=email]", "ella@post.test")
+    p.click("dialog .go")
+    p.wait_for_selector(".member:has-text('Ella 0 points')")
+    p.click("[data-act=gift]")
+    p.click("[data-new]")
+    code = p.input_value("[name=code]")
+    assert len(code) == 16
+    p.fill("[name=amount]", "20")
+    p.click("dialog .go")
+    p.click("[data-act=service]")
+    p.fill("[name=amount]", "4")
+    p.click("dialog .go")
+    p.click(".item:has-text('Prosecco')")
+    p.wait_for_selector(".total b:has-text('£34.99')")
+    p.click("[data-how=cash]")
+    p.click("[data-pick=looks25]")
+    p.wait_for_selector("[name=given]")
+    p.click("dialog .go")
+    p.click("#also")
+    assert shop.sql("SELECT points FROM customers WHERE name_enc IS NOT NULL")[0][0] == 10
+    p.click("dialog .go")
+    p.wait_for_selector("#toast:has-text('Receipt on its way'), #toast:has-text('not set up')")
+    assert shop.sql("SELECT COUNT(*) FROM outbox WHERE subject LIKE 'Your receipt%'")[0][0] == 1
+
+    shop.sql("UPDATE customers SET points=300")
+    p.click("[data-act=loyalty]")
+    p.fill("[name=q]", "07700900123")
+    p.click("dialog .go")
+    p.click(".item:has-text('Bag of ice')")
+    p.click(".item:has-text('Bag of ice')")  # not Cola: earlier tests put it on offer
+    p.wait_for_selector(".qty span:has-text('2')")
+    p.wait_for_timeout(400)
+    before = round(float(p.inner_text(".total b").replace("£", "")) * 100)
+    p.click("[data-act=points]")
+    p.wait_for_selector("[data-act=points][aria-pressed=true]")
+    p.wait_for_selector(f".total b:has-text('£{(before - 300) / 100:.2f}')")
+    p.click("[data-how=gift]")
+    p.fill("[name=code]", code)
+    p.click("dialog .go")
+    empty_basket(p)
+    assert shop.sql("SELECT balance FROM gift_cards")[0][0] == 2000 - (before - 300)
+
+    one.go("customers")
+    p.wait_for_selector("main tr:has-text('Ella Fitz')")
+    p.fill("[name=find]", "elle fits")  # spelled wrong
+    p.wait_for_selector("main tr:has-text('Ella Fitz')")
+    p.click("[data-act=customerMore]")
+    p.click("[data-pick=points]")
+    p.fill("[name=points]", "50")
+    p.fill("[name=note]", "A thank you")
+    p.click("dialog .go")
+    p.wait_for_selector("#toast:has-text('points')")
+    p.click("[data-tab=gifts]")
+    p.wait_for_selector(f"main tr:has-text('£{(2300 - before) / 100:.2f}')")
+    p.click("[data-act=giftStory]")
+    p.wait_for_selector("dialog tr:has-text('Topped up'), dialog tr:has-text('Sold')")
+    p.keyboard.press("Escape")
+    p.click("[data-act=giftBlock]")
+    p.click("dialog .go")
+    p.wait_for_selector("main tr:has-text('Stopped')")
+    p.click("[data-tab=services]")
+    p.wait_for_selector("main tr:has-text('Lottery tickets'):has-text('£3.80')")
+    p.reload()
+    p.wait_for_selector("[data-tab=services][aria-pressed=true]")
+
+
+SCALE = """
+(() => { let ask; const sent = [], port = { getInfo: () => ({ usbVendorId: 1 }), open: async () => {}, close: async () => {},
+  get writable() { return { getWriter: () => ({ write: async w => { sent.push(new TextDecoder().decode(w)); const n = sent.length; setTimeout(() => ask?.(n < 3 ? '\\x02?a\\r' : '\\x0200.450\\r'), 350); }, releaseLock() {} }) }; },
+  get readable() { return { getReader: () => ({ read: () => new Promise(done => { ask = t => { ask = null; done({ value: new TextEncoder().encode(t), done: false }); }; }), cancel: async () => {}, releaseLock() {} }) }; } };
+  Object.defineProperty(navigator, 'serial', { value: { requestPort: async () => port, getPorts: async () => [port], addEventListener() {} } }); })()
+"""
+
+
+def test_a_scale_plugged_into_the_till(person, shop):
+    """Connect a scale that is slow and unsteady at first, weigh something, sell it and refund it."""
+    one = person()
+    p = one.page
+    p.add_init_script(SCALE)
+    one.sign_in("owner")
+    one.go("devices")
+    p.click("[data-step]:has-text('Scale')")
+    p.click("button:has-text('Mettler Toledo')")
+    p.click("button:has-text('Pick it and read the weight')")
+    p.wait_for_selector("[role=status]:has-text('0.45 kg')")
+    was = shop.sql("SELECT l.qty FROM stock_levels l JOIN products p ON p.id=l.product_id WHERE p.sold_by='weight'")[0][0]
+    open_till(one)
+    p.click(".item:has-text('Pick and mix')")
+    p.wait_for_selector("dialog .big:has-text('£5.40')")
+    p.click("dialog .go")
+    p.wait_for_selector(".lines li:has-text('0.45 kg at £12.00')")
+    p.click("[data-how=cash]")
+    p.wait_for_selector("[name=given]")
+    p.click("dialog .go")
+    empty_basket(p)
+    now = shop.sql("SELECT l.qty FROM stock_levels l JOIN products p ON p.id=l.product_id WHERE p.sold_by='weight'")[0][0]
+    assert was - now == 450

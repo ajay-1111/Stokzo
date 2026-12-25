@@ -1,0 +1,12 @@
+{
+  "//": "Square Terminal, through the Square Terminal API. From https://developer.squareup.com/reference/square/terminal-api",
+  "name": "square", "title": "Square Terminal", "about": "The amount goes to your Square Terminal by itself. Square Register and the small Square Reader cannot do this.",
+  "fields": [{ "name": "key", "label": "Square access token", "type": "password", "secret": true, "pattern": "^[A-Za-z0-9_-]{40,120}$", "hint": "Copy the whole token from the Square Developer Console" }],
+  "url": { "live": "https://connect.squareup.com", "practice": "https://connect.squareupsandbox.com" }, "headers": { "Authorization": "Bearer {key}", "Square-Version": "2026-12-16" }, "error": "errors.0.detail",
+  "machines": { "get": "/v2/devices", "list": "devices", "id": "id", "strip": "device:", "name": "attributes.name", "on": { "path": "status.category", "is": ["AVAILABLE", "NEEDS_ATTENTION"] } },
+  "start": [{ "post": "/v2/terminals/checkouts", "body": { "idempotency_key": "{id}", "checkout": { "amount_money": { "amount": "{amount}", "currency": "{currency}" }, "reference_id": "{id}", "deadline_duration": "PT2M", "device_options": { "device_id": "{machineId}" } } }, "keep": { "payment": "checkout.id" } }],
+  "check": { "get": "/v2/terminals/checkouts/{payment}", "status": "checkout.status", "approved": [], "declined": ["CANCELED"],
+    "then": { "when": ["COMPLETED"], "keep": { "paid": "checkout.payment_ids.0" }, "get": "/v2/payments/{paid}", "status": "payment.status", "approved": ["COMPLETED"], "declined": ["CANCELED", "FAILED"] } },
+  "cancel": { "post": "/v2/terminals/checkouts/{payment}/cancel" },
+  "refund": { "post": "/v2/refunds", "body": { "idempotency_key": "{id}", "payment_id": "{paid}", "amount_money": { "amount": "{amount}", "currency": "{currency}" }, "reason": "Returned in shop" }, "id": "refund.id", "repeatable": true }
+}

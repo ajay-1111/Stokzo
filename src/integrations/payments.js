@@ -5,11 +5,12 @@
 import { createHmac } from 'node:crypto';
 import { AppError, fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
+import { wait } from '../shared/Clock.js';
+import { dojo } from './dojo.js';
+import { readRecipes } from './recipe.js';
 import { Registry } from '../shared/Registry.js';
 import { SafeHttp } from '../shared/SafeHttp.js';
 
-/** Pause for some milliseconds. */
-const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /** Any card machine, from any company. Staff type the amount into it. */
 const separate = {
@@ -49,7 +50,7 @@ const simulator = {
  * Every request is signed, so the service can check it came from this shop.
  */
 const gateway = {
-  name: 'gateway', title: 'Another payment company', about: 'Connect SumUp, Worldpay, Dojo or any other company through a small bridge service. Your developer gives you the address and secret.', linked: true,
+  name: 'gateway', title: 'Another payment company', about: 'Connect any other company through a small bridge service. Your developer gives you the address and secret.', linked: true,
   fields: [{ name: 'url', label: 'Bridge address', type: 'url', pattern: '^https://', hint: 'The address must start with https://' }, { name: 'secret', label: 'Shared secret', type: 'password', secret: true, pattern: '^.{16,}$', hint: 'The secret needs at least 16 characters' }, { name: 'live', label: 'This takes real payments', type: 'checkbox' }],
   /** One signed request to the bridge. */
   async call(o, method, path, data = {}) {
@@ -158,4 +159,4 @@ const stripe = {
 
 /** Every card machine the app knows. */
 export const payments = new Registry('Card machine', ['setup', 'take', 'lookup', 'cancel', 'refund']);
-for (const p of [separate, simulator, stripe, gateway]) payments.register(p);
+for (const p of [separate, simulator, dojo, ...readRecipes(), stripe, gateway]) payments.register(p);

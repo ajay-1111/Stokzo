@@ -12,6 +12,7 @@ import { routes, NEEDS, RANK, STREAM } from './routes.js';
 import { signIn, startSession, askReset, useLink, deviceName } from '../modules/account.js';
 import { signUp } from '../modules/business.js';
 import { permsOf } from '../modules/people.js';
+import { devices } from '../modules/devices.js';
 import { useAdvice } from '../modules/advice.js';
 import { notice } from '../modules/privacy.js';
 
@@ -19,7 +20,7 @@ import { notice } from '../modules/privacy.js';
 const SUSPICIOUS = new Set(['not_allowed', 'approval', 'locked', 'too_young', 'origin']);
 /** Sent with every answer. */
 const HEADERS = {
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Permitted-Cross-Domain-Policies': 'none', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Permitted-Cross-Domain-Policies': 'none', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(self), serial=(self), interest-cohort=()',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
@@ -100,7 +101,7 @@ export class App {
     const url = new URL(req.url, 'http://x'), path = trace.path = url.pathname, { log, appUrl } = this.#o;
     if (!['GET', 'POST', 'HEAD'].includes(req.method)) fail('method', 'Not allowed', 405);
     if (path === '/healthz') return this.#json(res, { ok: true });
-    if (path === '/readyz') { await this.#db.side('SELECT 1'); return this.#json(res, { ok: true }); }
+    if (path === '/readyz' || path === '/ready') { await this.#db.side('SELECT 1'); return this.#json(res, { ok: true }); }
     if (path === '/tasks') { this.#machine(req, this.#o.jobsToken); await this.#o.runJobs(); return this.#json(res, { ok: true }); }
     if (path === '/metrics') { this.#machine(req, this.#o.metricsToken); res.setHeader('Content-Type', 'text/plain; version=0.0.4'); return res.end(this.metrics.page({ db: this.#db.stats(), live: this.live.count })); }
     if (path !== '/api/print-jobs') this.#meter(trace.ip);
@@ -116,6 +117,7 @@ export class App {
       case '/api/signup': return this.#json(res, await signUp(open, b, from));
     }
     if (path === '/api/public') return this.#json(res, { signup: config.app.signup, privacy: await notice(), passwordMin: config.security.passwordMin });
+    if (path === '/api/devices') return this.#json(res, devices());
     if (path === '/api/print-jobs') return this.#json(res, await this.#partners.print(req, b));
     return this.#signedIn(req, res, url, b, trace);
   }

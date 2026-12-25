@@ -50,3 +50,6 @@ test('tampering behind the app’s back is found', async () => {
   await t.sql('DELETE FROM audit_log WHERE id=$1', last.id); assert.match((await check()).problems[0], /removed from the end/); await t.sql('UPDATE audit_heads SET seq=$1, mac=(SELECT mac FROM audit_log WHERE id=$1)', last.id - 1); assert.ok((await check()).ok, 'a careful thief can hide the cut inside the database'); assert.equal(await t.in(() => checkSeal(t.db, `${last.id}-${last.mac.slice(0, 16)}`)), false, 'but the seal in the owner’s inbox still gives it away');
   await t.sql(`UPDATE audit_log SET detail='{}' WHERE id=$1`, last.id - 3); assert.equal((await check()).ok, false);
 });
+test('stopping the server lets a job that has begun finish first', async () => {
+  const said = []; let done = false; const slow = { all: async () => { await new Promise(r => setTimeout(r, 300)); done = true; return []; } }, j = new Jobs({ db: slow, send: async () => 'sent', appUrl: 'https://x.test', log: e => said.push(e) }); j.start(); await j.stop(); assert.ok(done, 'it waited'); assert.ok(!said.some(e => e.event === 'notices_failed'));
+});

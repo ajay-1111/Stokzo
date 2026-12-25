@@ -17,6 +17,8 @@ export const Goods = ({ p }) => (p ? <Art svg={goodsArt(p.category, p.name, p.id
 export const inSvg = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 /** Thin line icons for the menu. */
 const ICON = {
+  customers: '<path d="M4 8h16v12H4zM2 8h20M12 8v12M12 8c-5 0-6-5-3-5 2 0 3 3 3 5zM12 8c5 0 6-5 3-5-2 0-3 3-3 5z"/>',
+  manage: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', devices: '<rect x="3" y="4" width="12" height="9" rx="1.500"/><path d="M6 17h6M9 13v4"/><rect x="17" y="9" width="5" height="11" rx="1.500"/><path d="M19 17h1"/>',
   orders: '<path d="M4 5h2l2 10h9l2-7H7"/><circle cx="9" cy="19" r="1.500"/><circle cx="16" cy="19" r="1.500"/>', rota: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>', shops: '<path d="M4 9l2-5h12l2 5M4 9v11h16V9M4 9a3 3 0 0 0 5.300 1.500 3 3 0 0 0 5.400 0A3 3 0 0 0 20 9M10 20v-5h4v5"/>', privacy: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/>',
   home: '<path d="M4 11l8-7 8 7v9H4zM10 20v-5h4v5"/>', truck: '<path d="M2 6h11v10H2zM13 10h4l4 3v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>', count: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/>',
   till: '<rect x="3" y="10" width="18" height="10" rx="2"/><path d="M6 10V4h9v6M9 15h6"/>', stock: '<path d="M10 2h4v5c0 2 3 3 3 6v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-7c0-3 3-4 3-6zM7 15h10"/>', dashboard: '<path d="M5 3h14l-2 16a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM6 11h12"/>',

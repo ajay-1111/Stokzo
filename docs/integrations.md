@@ -5,7 +5,7 @@
 Choose one under **Set up > Card machine**.
 
 - **Separate card machine:** any machine from any company. Staff type the amount in.
-- **Stripe card reader:** the amount goes to the reader by itself.
+- **Dojo, SumUp Solo, Square Terminal, Revolut Terminal and Stripe readers:** the amount goes to the machine by itself. [Shop hardware for beginners](hardware.md) says how to set each one up, and how to add a brand with a settings file.
 - **Another payment company:** through a small bridge service, described next.
 - **Practice machine:** no money moves. Amounts ending in 13p are declined and 17p are unclear.
 
@@ -31,6 +31,20 @@ Every request carries `X-Stokzo-Time` (seconds) and `X-Stokzo-Signature`. Check 
 const expected = createHmac('sha256', secret).update(`${time}.${method}.${path}.${body}`).digest('hex'); // body is empty for GET
 ```
 
+## Product names for barcodes
+
+There is no free, official list of UK products with prices. Under **Set up > Product lookup** choose one of these:
+
+- **Stokzo shared list:** shops that join share names and barcodes, never prices or who they are. A name appears once three businesses agree on it.
+- **Open Food Facts:** free and run by volunteers. No prices.
+- **Your supplier's own service:** any web address that answers with JSON.
+
+A wholesaler's price file can be imported in **Edit everything**. A file you are licensed to use for every shop is loaded with `node scripts/load-catalogue.js`.
+
+## Checking the emails
+
+`node scripts/sample-emails.js --save samples` makes one page showing every email. With `--to` it sends them.
+
 ## Events to another system
 
 Under **Set up > Send events**, give an `https://` address and a secret. Each event is a POST:
@@ -52,7 +66,7 @@ Make a key under **Set up > Make a key**, tick what it may do, and send it as `A
 | `POST /api/v1/stock/deliveries` | `stock:write` | `{ "reference", "lines": [{ "code", "qty", "cost", "expiresOn" }] }` |
 | `POST /api/v1/stock/counts` | `stock:write` | `{ "lines": [{ "code", "qty" }] }` |
 
-Use `code` (a barcode) or `productId`. A bad line refuses the whole request.
+Use `code` (a barcode) or `productId`. When a product's `soldBy` is `weight`, its price is for a kilogram and every quantity is in grams. `total` never includes gift cards sold, lottery or other services. A bad line refuses the whole request.
 
 ## Your own plug-in
 

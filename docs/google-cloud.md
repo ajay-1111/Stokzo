@@ -10,20 +10,19 @@ Everything runs in London (`europe-west2`): Cloud Run for the app with its advic
 
 ## 1. Set it up
 
-Paste [the prompt](gemini-prompt.md) into Gemini Cloud Assist, or into any assistant that writes a script you can run in Cloud Shell. Read the script before you run it. Keep the short list it prints at the end. None of it is secret.
+Start Google's Free Trial with the Google account that will own Stokzo, and do not press **Upgrade**. Open Cloud Shell with that account, then:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/ajay-1111/Stokzo/main/scripts/google-cloud.sh && bash google-cloud.sh
+```
+
+Once the repository is private, upload [scripts/google-cloud.sh](../scripts/google-cloud.sh) to Cloud Shell instead. It asks which account and which billing to use before it makes anything, and it is safe to run again. The five lines it prints at the end are not secret.
 
 ## 2. Tell GitHub where to deploy
 
 In the repository: **Settings > Secrets and variables > Actions > Variables**. These are not secrets.
 
-| Name | Value |
-| --- | --- |
-| `GCP_PROJECT_ID` | PROJECT_ID |
-| `GCP_REGION` | `europe-west2` |
-| `GCP_SQL_CONNECTION` | SQL_CONNECTION_NAME |
-| `GCP_IDENTITY_PROVIDER` | WORKLOAD_IDENTITY_PROVIDER |
-| `APP_URL` | CLOUD_RUN_URL, with no slash at the end |
-| `MAIL_FROM` | `Stokzo <hello@your-domain>` |
+Add the five names and values the script printed: `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_SQL_CONNECTION`, `GCP_IDENTITY_PROVIDER` and `APP_URL`. Add `MAIL_FROM`, such as `Stokzo <hello@your-domain>`, when email is ready.
 
 Then merge into `main`, or press **Actions > deploy > Run workflow**. It tests, builds both images, updates the tables and switches over to what [deploy/service.yaml](../deploy/service.yaml) describes. Until `GCP_PROJECT_ID` exists, it does nothing.
 
@@ -45,14 +44,9 @@ gcloud run jobs delete stokzo-first-shop --project $PROJECT --region $REGION --q
 
 Open the link within 24 hours to choose your password. It works once.
 
-## 4. Wake it for morning emails
+## 4. Morning emails
 
-The app sleeps when nobody uses it. This wakes it every 15 minutes to send emails and tidy up:
-
-```sh
-gcloud scheduler jobs create http stokzo-tasks --project $PROJECT --location $REGION --schedule "*/15 * * * *" --http-method POST \
-  --uri "$URL/tasks" --headers "Authorization=Bearer $(gcloud secrets versions access latest --secret stokzo-jobs-token --project $PROJECT)"
-```
+The app sleeps when nobody uses it. The script made a scheduled job that wakes it every hour from 6am to 9pm to send emails and tidy up. Waking it more often uses the free credit faster.
 
 ## 5. Email
 

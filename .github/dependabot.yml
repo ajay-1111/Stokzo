@@ -3,6 +3,7 @@ version: 2
 updates:
   - { package-ecosystem: npm, directory: /, schedule: { interval: weekly } }
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }
-  - { package-ecosystem: docker, directory: /, schedule: { interval: weekly } }
+  # New main versions of Node and PostgreSQL are moved to by hand: the server, the backup tools and the tests must change together.
+  - { package-ecosystem: docker, directory: /, schedule: { interval: weekly }, ignore: [{ dependency-name: "*", update-types: ["version-update:semver-major"] }] }
   - { package-ecosystem: pip, directories: [/advice, /test], schedule: { interval: weekly } }
   - { package-ecosystem: docker, directory: /advice, schedule: { interval: weekly } }

@@ -10,6 +10,13 @@ import * as sales from '../modules/sales.js';
 import * as stock from '../modules/stock.js';
 import * as orders from '../modules/orders.js';
 import * as imports from '../modules/products-import.js';
+import * as customers from '../modules/customers.js';
+import * as gifts from '../modules/gifts.js';
+import * as receipts from '../modules/receipts.js';
+import * as services from '../modules/services.js';
+import * as undoing from '../modules/undo.js';
+import * as devices from '../modules/devices.js';
+import * as edit from '../modules/products-edit.js';
 import * as people from '../modules/people.js';
 import * as payroll from '../modules/payroll.js';
 import * as rota from '../modules/rota.js';
@@ -23,7 +30,7 @@ import { KINDS } from '../integrations/index.js';
 import { safetyCheck } from '../modules/safety.js';
 
 /** The shop-floor permission each action needs. */
-export const NEEDS = { '/api/sales': 'sell', '/api/sales/check': 'sell', '/api/card': 'sell', '/api/refunds': 'sell', '/api/drawer': 'drawer', '/api/stock/receive': 'deliver', '/api/orders/receive': 'deliver', '/api/transfers/finish': 'deliver', '/api/stock/adjust': 'adjust' };
+export const NEEDS = { '/api/sales': 'sell', '/api/sales/check': 'sell', '/api/card': 'sell', '/api/refunds': 'sell', '/api/customers': 'sell', '/api/customers/find': 'sell', '/api/gifts/check': 'sell', '/api/drawer': 'drawer', '/api/stock/receive': 'deliver', '/api/orders/receive': 'deliver', '/api/transfers/finish': 'deliver', '/api/stock/adjust': 'adjust' };
 /** How senior each role is. */
 export const RANK = { staff: 1, manager: 2, owner: 3 };
 /** A handler that answers a live stream itself returns this. */
@@ -34,10 +41,10 @@ async function me(c) {
   const { db, shop } = c, cfg = await setup.settings(db, shop.id), pay = cfg.payments, payments = KINDS.payments.registry;
   return {
     user: { id: c.person.id, name: c.person.name, role: c.person.role, auth: c.auth, manualLimit: c.person.manual_limit, perms: people.permsOf(c.person), reports: c.level === 3 || (c.auth === 'password' && !!c.person.can_reports), twoStep: !!c.person.totp_on, needsTwoStep: config.security.ownersNeedTwoStep && c.person.role === 'owner' && !c.person.totp_on },
-    shop: { id: shop.id, name: shop.name, timezone: shop.timezone, nation: shop.nation, alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, linkedCard: payments.get(pay.provider).linked, practice: payments.get(pay.provider).linked && !pay.live, printer: cfg.printer.mode !== 'none', askReceipt: cfg.receipt.print === 'ask', lookup: cfg.catalogue.provider !== 'none' },
-    rules: { age: config.age.rules, looksOver: config.age.looksOver, reasons: config.till.reasons, vatRates: config.tax.vatRates, maxQty: config.till.maxQty, passwordMin: config.security.passwordMin, replyDays: config.privacy.replyDays, breachHours: config.privacy.breachHours, leaveDays: config.pay.defaultLeaveDays, manualLimit: config.till.manualLimit, scopes: setup.SCOPES, nations: setup.NATIONS },
+    shop: { id: shop.id, name: shop.name, timezone: shop.timezone, nation: shop.nation, alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, linkedCard: payments.get(pay.provider).linked, practice: payments.get(pay.provider).linked && !pay.live, printer: cfg.printer.mode !== 'none', printsHere: cfg.printer.mode === 'till', askReceipt: cfg.receipt.print === 'ask', lookup: cfg.catalogue.provider !== 'none', loyalty: cfg.loyalty.on ? cfg.loyalty : null, gifts: cfg.gifts.on, services: cfg.services.on, emailReceipts: cfg.receipt.email },
+    rules: { age: config.age.rules, looksOver: config.age.looksOver, reasons: config.till.reasons, vatRates: config.tax.vatRates, maxQty: config.till.maxQty, passwordMin: config.security.passwordMin, replyDays: config.privacy.replyDays, breachHours: config.privacy.breachHours, leaveDays: config.pay.defaultLeaveDays, payBeforeTax: config.pay.beforeTax, labels: config.printing.labels, listMost: config.lists.most, noPoints: config.loyalty.never, gifts: config.gifts, services: config.services, scaleLabels: config.till.scaleLabels, maxGrams: config.till.maxGrams, manualLimit: config.till.manualLimit, scopes: setup.SCOPES, nations: setup.NATIONS },
     deals: await stock.liveDeals(db, shop, local(shop.timezone).date), shops: await business.myShops({ db, user: c.person }),
-    categories: await db.all('SELECT id,name,vat_rate,rule FROM categories ORDER BY id'), suppliers: await db.all('SELECT id,name,lead_days FROM suppliers ORDER BY name'),
+    categories: await db.all('SELECT id,name,vat_rate,rule,shop_id IS NOT NULL AS own FROM categories ORDER BY id'), suppliers: await db.all('SELECT id,name,lead_days FROM suppliers ORDER BY name'),
     team: await db.all('SELECT id,name,role FROM people WHERE active=1 ORDER BY name'),
     shift: await db.get('SELECT id,opened_at,float_pence FROM shifts WHERE user_id=? AND closed_at IS NULL', c.person.id) ?? null,
     clockedIn: !!await db.get('SELECT 1 FROM time_entries WHERE user_id=? AND ended_at IS NULL', c.person.id),
@@ -60,19 +67,28 @@ export const routes = ({ live, cookies }) => [
 
   ['GET', '/api/products', 'staff', stock.products], ['POST', '/api/products', 'manager', stock.saveProduct, true],
   ['POST', '/api/products/import', 'manager', imports.importProducts, true], ['POST', '/api/products/lookup', 'staff', imports.lookupBarcode],
-  ['POST', '/api/suppliers', 'manager', stock.addSupplier],
+  ['POST', '/api/products/change', 'manager', edit.changeProducts, true], ['GET', '/api/products/history', 'manager', edit.priceHistory], ['POST', '/api/labels/done', 'manager', edit.labelsDone],
+  ['GET', '/api/labels.pdf', 'manager', async (c, b, _, q) => ({ raw: await edit.labels(c, q), type: 'application/pdf', name: 'shelf-labels.pdf' })],
+  ['POST', '/api/suppliers', 'manager', stock.saveSupplier], ['GET', '/api/suppliers', 'manager', stock.suppliers],
   ['POST', '/api/stock/receive', 'staff', stock.receive, true], ['POST', '/api/stock/adjust', 'staff', stock.adjust, true],
   ['GET', '/api/stock/order', 'manager', stock.orderList], ['GET', '/api/stock/expiring', 'staff', stock.expiringSoon], ['POST', '/api/stock/expiring', 'staff', stock.clearBatch, true],
   ['GET', '/api/orders', 'manager', orders.orders], ['POST', '/api/orders', 'manager', orders.createOrder], ['POST', '/api/orders/send', 'manager', orders.sendOrder], ['POST', '/api/orders/receive', 'staff', orders.receiveOrder, true], ['POST', '/api/orders/cancel', 'manager', orders.cancelOrder],
   ['GET', '/api/transfers', 'staff', orders.transfers], ['POST', '/api/transfers', 'manager', orders.sendTransfer, true], ['POST', '/api/transfers/finish', 'staff', orders.finishTransfer, true],
   ['GET', '/api/deals', 'manager', orders.deals], ['POST', '/api/deals', 'manager', orders.saveDeal],
 
-  ['POST', '/api/sales/check', 'staff', async (c, b) => { const s = await sales.checkBasket(c, { ...b, offline: false }); return { total: s.total, vat: s.vat }; }],
+  ['POST', '/api/sales/check', 'staff', async (c, b) => { const s = await sales.checkBasket(c, { ...b, offline: false }); return { total: s.total, due: s.due, vat: s.vat, points: s.points }; }],
   ['POST', '/api/sales', 'staff', sales.createSale, true], ['GET', '/api/sales', 'staff', sales.recentSales],
   ['GET', /^\/api\/sales\/([0-9a-f-]{36})$/, 'staff', (c, b, id) => sales.saleDetail(c, id)], ['POST', /^\/api\/sales\/([0-9a-f-]{36})\/print$/, 'staff', (c, b, id) => sales.reprint(c, id)],
+  ['POST', /^\/api\/sales\/([0-9a-f-]{36})\/email$/, 'staff', receipts.emailReceipt],
+  ['POST', '/api/customers/find', 'staff', customers.findCustomer], ['POST', '/api/customers', 'staff', customers.saveCustomer], ['GET', '/api/customers', 'manager', customers.customers], ['POST', '/api/customers/points', 'manager', customers.adjustPoints], ['POST', '/api/customers/erase', 'manager', customers.eraseCustomer], ['GET', /^\/api\/customers\/(\d{1,9})\/data$/, 'manager', customers.customerData],
+  ['POST', '/api/gifts/check', 'staff', gifts.checkGift], ['GET', '/api/gifts', 'manager', gifts.gifts], ['GET', '/api/gifts/history', 'manager', gifts.giftHistory], ['POST', '/api/gifts/block', 'manager', gifts.blockGift],
+  ['GET', '/api/services', 'manager', (c, b, _, q) => services.serviceReport(c, q)], ['GET', '/api/services.csv', 'manager', async (c, b, _, q) => ({ raw: await services.servicesCsv(c, q), type: 'text/csv; charset=utf-8', name: `services-${q.from}-to-${q.to}.csv` })],
   ['POST', '/api/refunds', 'staff', sales.refund, true], ['GET', '/api/manual', 'manager', sales.toFix], ['POST', '/api/manual', 'manager', sales.fixManual, true],
   ['POST', '/api/card', 'staff', sales.takeCard], ['GET', /^\/api\/card\/([0-9a-f-]{36})$/, 'staff', (c, b, id) => sales.lookupCard(c, id)], ['POST', /^\/api\/card\/([0-9a-f-]{36})\/cancel$/, 'staff', (c, b, id) => sales.cancelCard(c, id)],
+  ['POST', /^\/api\/card\/([0-9a-f-]{36})\/signature$/, 'staff', (c, b, id) => sales.signCard(c, id, b.accepted === true)],
   ['GET', /^\/api\/print\/(\d{1,15})$/, 'staff', async (c, b, id) => await c.db.get('SELECT status,error FROM print_jobs WHERE id=?', Number(id)) ?? fail('missing', 'Not found', 404)],
+  ['POST', /^\/api\/print\/(\d{1,15})\/take$/, 'staff', (c, b, id) => devices.takePrint(c, id)], ['POST', /^\/api\/print\/(\d{1,15})\/done$/, 'staff', (c, b, id) => devices.printDone(c, id, b)], ['POST', '/api/settings/agent/find', 'owner', devices.findPrinters],
+  ['GET', '/api/undo', 'staff', undoing.undoList], ['POST', /^\/api\/undo\/(\d{1,15})$/, 'staff', undoing.undo, true],
   ['POST', '/api/shift/open', 'staff', sales.openShift, true], ['POST', '/api/shift/close', 'staff', sales.closeShift, true], ['POST', '/api/drawer', 'staff', sales.drawer, true],
 
   ['POST', '/api/log', 'staff', reports.addEntry, true], ['GET', '/api/logs', 'manager', reports.logs], ['GET', '/api/dashboard', 'reports', reports.dashboard],
@@ -85,11 +101,11 @@ export const routes = ({ live, cookies }) => [
   ['GET', '/api/my/shifts', 'staff', rota.myShifts], ['GET', '/api/my/leave', 'staff', rota.myLeave], ['POST', '/api/my/leave', 'staff', rota.askLeave], ['POST', '/api/my/leave/cancel', 'staff', rota.cancelLeave], ['GET', '/api/leave', 'manager', rota.allLeave], ['POST', '/api/leave', 'manager', rota.decideLeave],
 
   ['GET', '/api/settings', 'owner', setup.getAll], ['POST', '/api/settings', 'owner', setup.saveSettings, true], ['POST', '/api/settings/integration', 'owner', setup.saveIntegration, true], ['POST', '/api/settings/integration/test', 'owner', setup.testIntegration],
-  ['POST', '/api/settings/test', 'owner', setup.testPrinter], ['POST', '/api/settings/agent', 'owner', setup.newAgentToken], ['POST', '/api/categories', 'owner', setup.addCategory], ['POST', '/api/keys', 'owner', setup.newKey], ['POST', '/api/keys/revoke', 'owner', setup.revokeKey],
+  ['POST', '/api/settings/test', 'owner', setup.testPrinter], ['POST', '/api/settings/agent', 'owner', setup.newAgentToken], ['POST', '/api/categories', 'owner', setup.saveCategory], ['POST', '/api/keys', 'owner', setup.newKey], ['POST', '/api/keys/revoke', 'owner', setup.revokeKey],
   ['GET', '/api/safety', 'owner', safetyCheck], ['POST', '/api/sign-out-everyone', 'owner', account.signOutEverywhere], ['GET', '/api/security', 'owner', account.securityLog], ['POST', '/api/records/check', 'owner', checkRecords],
   ['GET', '/api/audit', 'owner', async (c, b, _, q) => { if (q.format === 'csv') await audit(c.db, c.shop.id, c.user.id, 'records_downloaded', '', { from: q.from, to: q.to }); return reports.auditSearch(c, q); }],
   ['GET', '/api/staff', 'owner', people.staffList], ['POST', '/api/staff', 'owner', people.saveStaff], ['POST', '/api/staff/invite', 'owner', account.reinvite], ['GET', '/api/hours', 'owner', people.allHours], ['POST', '/api/hours', 'owner', people.editHours, true],
-  ['GET', '/api/payslips', 'owner', payroll.allPayslips], ['POST', '/api/payslips/draft', 'owner', payroll.draftPayslip], ['POST', '/api/payslips/edit', 'owner', payroll.editPayslip], ['POST', '/api/payslips/discard', 'owner', payroll.discardPayslip], ['POST', '/api/payslips/issue', 'owner', payroll.issuePayslip], ['POST', '/api/payslips/sent', 'owner', payroll.wagesSent], ['POST', '/api/payslips/correct', 'owner', payroll.correctPayslip],
+  ['GET', '/api/payslips', 'owner', payroll.allPayslips], ['GET', '/api/payroll.csv', 'owner', async (c, b, _, q) => ({ raw: await payroll.payrollCsv(c, q), type: 'text/csv; charset=utf-8', name: `pay-${q.from}-to-${q.to}.csv` })], ['POST', '/api/payslips/draft', 'owner', payroll.draftPayslip], ['POST', '/api/payslips/edit', 'owner', payroll.editPayslip], ['POST', '/api/payslips/discard', 'owner', payroll.discardPayslip], ['POST', '/api/payslips/issue', 'owner', payroll.issuePayslip], ['POST', '/api/payslips/sent', 'owner', payroll.wagesSent], ['POST', '/api/payslips/correct', 'owner', payroll.correctPayslip],
   ['GET', '/api/shops', 'owner', business.allShops], ['POST', '/api/shops', 'owner', business.addShop], ['POST', '/api/shops/open', 'staff+', business.openShop], ['GET', '/api/access', 'owner', business.access], ['POST', '/api/access', 'owner', business.setAccess],
 
   ['GET', '/api/privacy', 'staff', privacy.notice], ['GET', '/api/my/data', 'staff+', privacy.myData], ['POST', '/api/my/privacy', 'staff', privacy.askPrivacy],

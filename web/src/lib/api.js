@@ -1,5 +1,5 @@
 // Talks to the server.
-import { S, changed, memory } from './store.js';
+import { S, changed, memory, undoable } from './store.js';
 
 /** Told when the connection returns. The till uses it to send waiting sales. */
 export const online = { again() {} };
@@ -8,7 +8,7 @@ function setOnline(v) { if (S.online !== v) { S.online = v; changed(); if (v) on
 /** Ask the server for something, or send it something. Says so clearly when there is no connection. */
 export async function api(path, body) {
   let r;
-  try { r = await fetch('/api' + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(body && path === '/card' ? 120000 : 12000) }); }
+  try { r = await fetch('/api' + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(body && /^\/card(\/.*\/signature)?$/.test(path) ? 120000 : 12000) }); }
   catch { setOnline(false); throw Object.assign(new Error('No connection to the shop server'), { offline: true }); }
   setOnline(true);
   const j = await r.json().catch(() => null);
@@ -16,6 +16,7 @@ export async function api(path, body) {
     if (r.status === 401 && path !== '/login' && S.me) { S.me = null; changed(); }
     throw Object.assign(new Error(j?.error ?? 'Something went wrong'), { code: j?.code, status: r.status });
   }
+  if (body) undoable.offer(j?.undo ?? null);
   return j;
 }
 /** Get who is signed in and every product, or the last saved copy when offline. */

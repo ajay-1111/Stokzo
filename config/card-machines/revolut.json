@@ -1,0 +1,18 @@
+{
+  "//": "Revolut Terminal, through the Revolut Merchant API. From https://developer.revolut.com/docs/guides/merchant/accept-payments/in-person-payments/terminal/push-payments",
+  "name": "revolut", "title": "Revolut Terminal", "about": "The amount goes to your Revolut Terminal by itself. Switch the terminal to Pay at Counter first, and give it a location.",
+  "fields": [
+    { "name": "key", "label": "Merchant API secret key", "type": "password", "secret": true, "pattern": "^sk_[A-Za-z0-9_-]{20,}$", "hint": "It starts with sk_" },
+    { "name": "location", "label": "Location ID", "type": "text", "pattern": "^[0-9a-f-]{36}$", "hint": "A long code with dashes, from the Revolut location page" }
+  ],
+  "url": { "live": "https://merchant.revolut.com", "practice": "https://sandbox-merchant.revolut.com" }, "headers": { "Authorization": "Bearer {key}", "Revolut-Api-Version": "2026-08-17" }, "error": "message",
+  "machines": { "get": "/api/terminals?operation_mode=pos&location_id={location}", "list": "terminals", "id": "id", "name": "name", "on": { "path": "online", "is": ["true"] } },
+  "start": [
+    { "post": "/api/orders", "body": { "amount": "{amount}", "currency": "{currency}", "channel": "pos", "location_id": "{location}", "capture_mode": "automatic", "fulfilment_type": "take_away", "merchant_order_data": { "reference": "{id}" }, "metadata": { "pos_partner_name": "{partner}" } }, "keep": { "order": "id" } },
+    { "post": "/api/orders/{order}/payment-intents", "body": { "amount": "{amount}", "terminal_id": "{machineId}" }, "keep": { "intent": "id" } }
+  ],
+  "check": { "get": "/api/payment-intents/{intent}", "status": "state", "approved": [], "declined": ["cancelled", "failed"],
+    "then": { "when": ["completed"], "keep": { "paid": "payment_id" }, "get": "/api/payments/{paid}", "status": "state", "approved": ["captured", "completed"], "declined": ["declined", "failed", "cancelled"] } },
+  "cancel": { "post": "/api/payment-intents/{intent}/cancel" },
+  "refund": { "post": "/api/orders/{order}/refund", "headers": { "Idempotency-Key": "{id}" }, "body": { "amount": "{amount}", "currency": "{currency}", "merchant_order_data": { "reference": "{id}" } }, "id": "id", "repeatable": true }
+}

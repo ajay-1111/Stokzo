@@ -15,12 +15,16 @@ async function saleHashes(db, ids) {
   const by = rows => { const m = new Map(); for (const { sale_id, ...r } of rows) (m.get(sale_id) ?? m.set(sale_id, []).get(sale_id)).push(r); return m; };
   const sales = new Map((await db.all(`SELECT ${COLS.sales} FROM sales WHERE id=ANY(?)`, ids)).map(s => [s.id, s]));
   const lines = by(await db.all(`SELECT sale_id,${COLS.sale_lines} FROM sale_lines WHERE sale_id=ANY(?) ORDER BY id`, ids)), pays = by(await db.all(`SELECT sale_id,${COLS.payments} FROM payments WHERE sale_id=ANY(?) ORDER BY id`, ids));
-  return new Map(ids.map(i => [i, digest([sales.get(i) ?? null, lines.get(i) ?? [], pays.get(i) ?? []])]));
+  // Parts added in later versions are only sealed where they are used, so older sales keep the fingerprint they were sealed with.
+  const later = by(await db.all(`SELECT sale_id,'extra' AS part,id,kind,service,name,amount,gift_id,refund_of FROM sale_extras WHERE sale_id=ANY(?) ORDER BY id`, ids));
+  for (const r of await db.all('SELECT sale_id,id,grams,points_off FROM sale_lines WHERE sale_id=ANY(?) AND (grams IS NOT NULL OR points_off<>0) ORDER BY id', ids)) later.set(r.sale_id, [...later.get(r.sale_id) ?? [], [r.id, r.grams, r.points_off]]);
+  for (const r of await db.all('SELECT sale_id,id,gift_id FROM payments WHERE sale_id=ANY(?) AND gift_id IS NOT NULL ORDER BY id', ids)) later.set(r.sale_id, [...later.get(r.sale_id) ?? [], [r.id, r.gift_id]]);
+  return new Map(ids.map(i => [i, digest([sales.get(i) ?? null, lines.get(i) ?? [], pays.get(i) ?? [], ...(later.has(i) ? [later.get(i)] : [])])]));
 }
 /** The fingerprint of one sale. */
 export const saleHash = async (db, id) => (await saleHashes(db, [id])).get(id);
-/** The fingerprint of one payslip. */
-export const payslipHash = async (db, id) => digest(await db.get(`SELECT ${COLS.payslips} FROM payslips WHERE id=?`, id) ?? null);
+/** The fingerprint of one payslip. A pay summary also says that it is one; older payslips keep the fingerprint they were sealed with. */
+export async function payslipHash(db, id) { const p = await db.get(`SELECT ${COLS.payslips},before_tax FROM payslips WHERE id=?`, id); if (p && !p.before_tax) delete p.before_tax; return digest(p ?? null); }
 
 /** Walk every record of this shop. Any edit, removal or reordering breaks the chain; any changed sale no longer matches its entry. */
 export async function verifyRecords(db) {

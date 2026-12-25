@@ -1,0 +1,33 @@
+{
+  "//": "The devices people see on the home page and in Connect your devices. Add or change a line here and it appears everywhere. 'use' is the name of a card machine connection; without it, staff type the amount in. Names belong to their owners, and being listed is not a partnership.",
+  "tills": [
+    { "name": "Windows till or PC", "how": "windows", "like": ["HP Engage", "Elo", "Posiflex", "Toshiba", "Aures", "any Windows 10 or 11 computer"] },
+    { "name": "Android till or tablet", "how": "android", "like": ["Sunmi", "iMin", "Samsung Galaxy Tab", "Lenovo Tab"] },
+    { "name": "iPad or iPhone", "how": "apple", "like": ["iPad", "iPhone"] },
+    { "name": "Mac, Chromebook or Linux", "how": "desktop", "like": ["Mac", "Chromebook", "Ubuntu"] }
+  ],
+  "scanners": [
+    { "name": "USB cable scanner", "how": "usb", "like": ["Zebra", "Honeywell", "Datalogic", "Newland", "Opticon"] },
+    { "name": "Cordless scanner with a USB stick", "how": "dongle", "like": ["Inateck", "Tera", "NetumScan", "Eyoyo", "Symcode"] },
+    { "name": "Bluetooth scanner", "how": "bluetooth", "like": ["Socket Mobile", "Zebra", "Inateck", "Tera"] },
+    { "name": "The camera on this device", "how": "camera", "like": ["Phone or tablet camera"] }
+  ],
+  "printers": [
+    { "name": "Epson", "width": 42, "like": ["Epson TM-T20", "Epson TM-T88", "Epson TM-m30"] },
+    { "name": "Star, in ESC/POS mode", "width": 48, "like": ["Star mC-Print3", "Star TSP654"], "note": "Some Star models, such as the TSP100, only speak Star's own language and will not work. Check the manual for ESC/POS mode." },
+    { "name": "Bixolon", "width": 42, "like": ["Bixolon SRP-350", "Bixolon SRP-330"] },
+    { "name": "Citizen", "width": 48, "like": ["Citizen CT-S310", "Citizen CT-E351"] },
+    { "name": "Xprinter and similar", "width": 48, "like": ["Xprinter", "Munbyn", "Rongta", "HPRT"] },
+    { "name": "Small 58 mm printer", "width": 32, "like": ["Any 58 mm ESC/POS printer"] },
+    { "name": "Another ESC/POS printer", "width": 42, "like": ["Metapace", "Sewoo", "Posiflex"] }
+  ],
+  "cards": [
+    { "name": "Dojo", "use": "dojo", "steps": ["On the machine, open Settings, then Integrated payments, and turn on Pay at counter.", "Ask Dojo for an API key, or make one in the Dojo Developer Portal. It starts with sk_prod_.", "Paste the key in the next step and choose your machine from the list."] },
+    { "name": "SumUp Solo", "use": "sumup", "steps": ["Sign out of the Solo, then open Connections, API, Connect. It shows a pairing code. Add the Solo to your account with it in SumUp's developer settings.", "On the SumUp website, make an API key, and an affiliate key with an App ID.", "Copy your merchant code from your SumUp profile. Paste all four in the next step and choose your Solo."] },
+    { "name": "Square Terminal", "use": "square", "steps": ["Open the Square Developer Console, make an application, and copy its access token.", "In the same place, make a device code for the Terminal API. On the Square Terminal, sign in with that code.", "Paste the token in the next step and choose your Terminal."] },
+    { "name": "Revolut Terminal", "use": "revolut", "steps": ["In Revolut Business, give the terminal a location, and switch the terminal to Pay at Counter.", "Open Merchant, API, and copy the secret key. Copy the location ID too.", "Paste both in the next step and choose your terminal."] },
+    { "name": "Stripe reader", "use": "stripe", "steps": ["In the Stripe Dashboard, open Terminal and add your reader with the code it shows.", "Open Developers, API keys, and make a restricted key that may use Terminal, PaymentIntents and Refunds.", "Paste the key in the next step and choose your reader."] },
+    { "name": "Zettle by PayPal" }, { "name": "Worldpay" }, { "name": "Barclaycard" }, { "name": "Teya" }, { "name": "myPOS" }, { "name": "takepayments" }, { "name": "Tide" }, { "name": "Clover" }, { "name": "Global Payments" }, { "name": "Lloyds Cardnet" }, { "name": "Elavon" }, { "name": "Viva" }, { "name": "Handepay" },
+    { "name": "Another card machine" }
+  ]
+}

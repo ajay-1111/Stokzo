@@ -213,6 +213,9 @@ const SCENES = {
 SCENES.van = () => `${floor()}${van(4, 184, .86)}${who(258, 184, 'driver', { look: -1, L: [-38, -108, -14, -104], R: [38, -108, 14, -104], front: at(0, -92, goods.carton(54, 42)) }, .84)}${at(306, 184, goods.carton(38, 28, '#e8b27a'))}`;
 SCENES.wages = () => `${floor()}${who(104, 184, 'cashier', { look: 1, L: [-40, -112, -14, -98], R: [44, -124, 56, -142] }, .86)}${phone(160, 52, 1.05, 8)}${[0, 1, 2, 3, 4].map(i => coin(214, 178 - i * 7, 1)).join('')}${[0, 1, 2].map(i => coin(238, 178 - i * 7, 1)).join('')}${coin(262, 178, 1)}${note(232, 112, C.leaf, -10)}${plant(296, 184, .85)}${spark(196, 24, C.sun, 1.1)}${spark(270, 66, C.pink)}`;
 SCENES.security = () => `${floor()}${who(92, 184, 'owner', { look: 1, L: [-40, -112, -14, -98], R: [44, -124, 56, -142] }, .86)}${phone(150, 52, 1.05, 8)}${shield(232, 92, 1.7)}${plant(296, 184, .85)}${spark(186, 26, C.sun, 1.1)}${spark(284, 52, C.pink)}`;
+SCENES.receipt = () => `${floor()}${who(86, 184, 'shopper', { look: 1, L: [-40, -112, -12, -96], R: [46, -122, 60, -142] }, .86)}${till(196, 184, .95)}${slip(236, 48, .8, 6)}${plant(306, 184, .8)}`;
+SCENES.shifts = () => `${floor()}${who(86, 184, 'driver', { look: 1, L: [-40, -112, -12, -96], R: [46, -122, 60, -142] }, .86)}${calendar(182, 82, 1.5, 6)}${clock(282, 60, 26, new Date(2026, 0, 1, 9, 0))}${plant(300, 184, .85)}`;
+SCENES.hours = () => `${floor()}${who(86, 184, 'cashier', { look: 1, L: [-40, -112, -12, -96], R: [46, -122, 60, -142] }, .86)}${clock(214, 92, 50, new Date(2026, 0, 1, 10, 8))}${shield(292, 56, .8)}${plant(300, 184, .85)}`;
 /** The picture at the top of an email, 600 by 210. Mail apps cannot show SVG, so these are saved as PNG files in public/email. */
 const emailArt = (k, wall) => `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="210" viewBox="0 0 600 210">${box(0, 0, 600, 210, wall)}${at(135, 14, SCENES[k]())}</svg>`;
 const scene = k => drawing(330, 192, SCENES[k](), 'top');

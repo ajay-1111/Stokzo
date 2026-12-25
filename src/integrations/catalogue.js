@@ -1,9 +1,9 @@
 // Where to look up a barcode the shop has never sold. To add a source, write an object with find() and register it below, or load it with PLUGINS.
+import { config } from '../shared/Config.js';
+import { validBarcode } from '../../shared/rules.js';
 import { Registry } from '../shared/Registry.js';
+import { pick } from './recipe.js';
 import { SafeHttp } from '../shared/SafeHttp.js';
-
-/** Look inside an answer with a path such as "data.items.0.title". */
-const pick = (o, path) => path.split('.').reduce((v, k) => (v != null && Object.hasOwn(Object(v), k) ? v[k] : undefined), o);
 
 /** No lookup. New products are typed in or imported. */
 const none = { name: 'none', title: 'No product lookup', about: 'Type new products in, or import a price file.', fields: [],
@@ -19,6 +19,21 @@ const openFoodFacts = { name: 'openfoodfacts', title: 'Open Food Facts', about: 
     return { name: [r.product.brands?.split(',')[0], r.product.product_name, r.product.quantity].filter(Boolean).join(' ').slice(0, 80) };
   } };
 
+/** A barcode in one agreed shape, so 12 and 13 digit versions match. Null for a shop's own labels, which mean something different everywhere. */
+const standard = code => (validBarcode(code) && !/^0{0,2}(2|0[24])\d{10,11}$/.test(code) ? code.padStart(14, '0') : null);
+/** Save this business's names for some barcodes. */
+const share = (db, org, pairs) => db.run('INSERT INTO shared_names (org_id,code,name) SELECT ?,x.code,min(x.name) FROM jsonb_to_recordset(?::jsonb) AS x(code text,name text) GROUP BY x.code ON CONFLICT (org_id,code) DO UPDATE SET name=excluded.name, at=now()', org, JSON.stringify(pairs.map(p => ({ code: standard(p.code), name: p.name })).filter(p => p.code)));
+/** Stokzo's own list: files it may use, and names several different shops agree on. Prices are never shared. */
+const stokzo = { name: 'stokzo', title: 'Stokzo shared list', about: 'Shops that choose this help each other. Your product names and barcodes are shared, never your prices, costs, sales or shop name. A name only appears once several businesses agree on it.', fields: [],
+  /** Look in the shared list. */
+  async find(code, o, { db }) { const key = standard(code), r = key && await db.get('SELECT * FROM catalogue_find(?,?)', [key], config.stock.sharedNamesNeeded); return r ? { name: r.name } : null; },
+  /** Add this shop's name for a product, for the others. */
+  learn: ({ db, org }, { name, codes }) => share(db, org, codes.map(c => ({ code: String(c), name }))),
+  /** Add the names this shop already has, on the day it joins. */
+  join: async ({ db, org }) => share(db, org, await db.all('SELECT b.code,p.name FROM barcodes b JOIN products p ON p.id=b.product_id WHERE p.active=1')),
+  /** Take this business's names out again when it stops taking part. */
+  leave: ({ db, org }) => db.run('DELETE FROM shared_names WHERE org_id=?', org) };
+
 /** Any product or stock database with a web address. */
 const http = { name: 'http', title: 'Another product database', about: 'Connect a wholesaler or product database that answers with JSON.',
   fields: [{ name: 'url', label: 'Address, with {code} where the barcode goes', type: 'url', pattern: '^https://.*\\{code\\}', hint: 'Start with https:// and include {code}' }, { name: 'header', label: 'Name of the key header', type: 'text', optional: true, pattern: '^[A-Za-z0-9-]{1,60}$', hint: 'For example Authorization' }, { name: 'key', label: 'Key', type: 'password', secret: true },
@@ -32,4 +47,4 @@ const http = { name: 'http', title: 'Another product database', about: 'Connect 
 
 /** Every product source the app knows. */
 export const catalogue = new Registry('Product lookup', ['find']);
-for (const p of [none, openFoodFacts, http]) catalogue.register(p);
+for (const p of [none, stokzo, openFoodFacts, http]) catalogue.register(p);
