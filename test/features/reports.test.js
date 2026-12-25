@@ -4,7 +4,6 @@ import { TestShop, uuid, cash, age } from '../support/TestShop.js';
 import { local, addDays } from '../../src/shared/Clock.js';
 import { morningList } from '../../src/modules/stock.js';
 import { dailySummary, toCsv } from '../../src/modules/reports.js';
-import { insights } from '../../src/modules/insights.js';
 import { verifyRecords, checkSeal } from '../../src/modules/records.js';
 import { message, renderEmail, PICTURES } from '../../src/modules/mail.js';
 import { Jobs } from '../../src/server/Jobs.js';
@@ -30,8 +29,8 @@ test('records: refusals are encrypted, searched and downloaded', async () => {
   await t.call('staff', '/api/log', { kind: 'refusal', detail: 'Red coat, no ID', note: 'Calm' }); assert.ok(!(await t.sql('SELECT detail FROM log_entries'))[0].detail.includes('Red')); assert.equal((await t.call('manager', '/api/logs')).entries[0].detail, 'Red coat, no ID');
   const today = local('Europe/London').date, a = await t.call('owner', `/api/audit?from=${today}&to=${today}&action=logged_refusal`); assert.equal(a.rows.length, 1); assert.ok(a.actions.includes('sale')); assert.match(await (await t.call('owner', `/api/audit?from=${today}&to=${today}&format=csv`, null, { raw: true })).text(), /logged_refusal/); assert.equal((await t.call('staff', '/api/log', { kind: 'x', detail: 'y' })).status, 400);
 });
-test('tips explain themselves, and the morning email carries a seal', async () => {
-  await t.sql('UPDATE products SET cost=price WHERE id=$1', t.item('Tonic').id); const shop = await shopRow(), tips = await t.in(() => insights({ db: t.db, shop })); assert.ok(tips.some(x => /less than 10% margin/.test(x.title) && x.why.includes('Tonic')) && tips.every(x => x.why.length > 20));
+test('the morning email carries a seal', async () => {
+  const shop = await shopRow();
   const s = await t.in(() => dailySummary(t.db, shop, '5-abc')); assert.match(s.body, /You took £.*Record seal: 5-abc/s); assert.match(renderEmail(s.view), /Record seal: 5-abc/);
 });
 test('morning jobs run once a day, on however many servers', async () => {

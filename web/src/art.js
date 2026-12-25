@@ -2,6 +2,7 @@
 const C = { ink: '#2d2a4a', violet: '#6f5be0', plum: '#4b3aa8', lilac: '#d8d1ff', mist: '#efecff', sky: '#58b7f0', ice: '#d6eefc', teal: '#17a79b', mint: '#c5efe6', sun: '#ffc83d', peach: '#ffd9c2', pink: '#ff8fb8', rose: '#ffd9e6', wood: '#dc9f63', bark: '#b97a43', grey: '#dfe3ef', steel: '#aab2c8', white: '#fff', leaf: '#4fb477' };
 const SKIN = ['#f6c9a4', '#c98a5e', '#8a573a', '#e3aa80'], HAIR = ['#2b2233', '#5a3524', '#8a5a34', '#d8d9e4'];
 let artNo = 0;
+/** Put a drawing somewhere, at a size. */
 const at = (x, y, s, k = 1, turn = 0) => `<g transform="translate(${x} ${y})${turn ? ` rotate(${turn})` : ''}${k === 1 ? '' : Array.isArray(k) ? ` scale(${k})` : ` scale(${k})`}">${s}</g>`;
 const box = (x, y, w, h, f, r = 0, more = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${more}/>`;
 const dot = (x, y, r, f, more = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${more}/>`;
@@ -56,6 +57,7 @@ const CAST = {
   regular: { skin: 0, hair: 3, style: 'short', beard: true, top: C.leaf, pants: '#7a5a8a', shoes: C.bark },
   stocker: { skin: 2, hair: 0, style: 'curly', top: C.violet, short: true, apron: C.sun, pants: C.ink },
 };
+/** Somebody from the cast, with anything about them changed. */
 const who = (x, y, name, more = {}, k = 1) => at(x, y, person({ ...CAST[name], ...more }), k);
 
 /* ---------- Things ---------- */
@@ -64,6 +66,7 @@ const plant = (x, y, k = 1) => at(x, y, ['-8 -44', '9 -48', '0 -60', '-16 -30', 
 const tree = (x, y, k = 1) => at(x, y, line('M0 0v-110M0 -62l18-20M0 -76l-16-16', C.bark, 8) + dot(-24, -118, 32, '#7ed3a0') + dot(24, -122, 34, C.leaf) + dot(0, -152, 38, '#66c78c') + dot(-14, -160, 5, C.white, 'opacity=".35"') + dot(22, -134, 6, C.white, 'opacity=".3"'), k);
 /** The till: screen, keys and drawer. */
 const till = (x, y, k = 1) => at(x, y, box(-58, -30, 116, 30, C.ink, 5) + box(-50, -22, 100, 14, C.plum, 3) + box(-10, -17, 20, 4, C.sun, 2) + box(-8, -44, 16, 16, C.steel) + box(-52, -112, 104, 72, C.ink, 8) + box(-46, -106, 92, 60, C.white, 4) + box(-40, -100, 24, 16, C.mint, 3) + box(-13, -100, 24, 16, C.rose, 3) + box(-40, -81, 24, 16, C.ice, 3) + box(-13, -81, 24, 16, C.lilac, 3) + box(-40, -61, 51, 9, C.teal, 3) + box(16, -100, 25, 48, C.mist, 3) + line('M20 -92h16M20 -84h11M20 -76h14', C.steel, 2.4) + box(20, -65, 17, 7, C.violet, 2), k);
+/** A hand-held card reader. */
 const reader = (x, y, k = 1) => at(x, y, box(-14, -44, 28, 44, C.ink, 5) + box(-10, -40, 20, 13, C.mint, 2) + [-7, 0, 7].map(a => [-21, -14, -7].map(b => dot(a, b, 2.1, b === -7 && a === 7 ? C.teal : C.steel)).join('')).join(''), k);
 const scanner = (x, y, k = 1, turn = 0) => at(x, y, shape('M-5 0l5-32h13l-6 32c-1 5-11 5-12 0z', C.ink) + shape('M-20 -48h38a8 8 0 0 1 8 8v5a7 7 0 0 1-7 7h-29z', C.violet) + shape('M-20 -48h7l-3 20h-14z', C.ink) + box(4, -43, 12, 4, C.white, 2, 'opacity=".5"'), k, turn);
 /** Light from a scanner. */
@@ -180,6 +183,7 @@ const note = (x, y, c = C.teal, turn = 0) => at(x, y, box(-23, -13, 46, 26, c, 3
 const printer = (x, y, k = 1) => at(x, y, box(-18, -66, 36, 34, C.white, 1, `stroke="${C.steel}" stroke-width="1.300"`) + line('M-11 -58h22M-11 -51h15M-11 -44h20', C.steel, 2) + box(-34, -38, 68, 38, C.ink, 7) + box(-26, -38, 52, 5, '#15132b', 2) + box(-26, -18, 34, 6, C.plum, 3) + dot(22, -15, 3.5, C.teal), k);
 const shield = (x, y, k = 1) => at(x, y, shape('M0 -34c10 7 18 9 28 9 0 28-8 46-28 57-20-11-28-29-28-57 10 0 18-2 28-9z', C.teal) + shape('M0 -34c10 7 18 9 28 9 0 28-8 46-28 57z', '#0f8a80') + line('M-11 -1l8 9 15-17', C.white, 6), k);
 const calendar = (x, y, k = 1, days = 9) => at(x, y, box(-40, -36, 80, 74, C.white, 7, `stroke="${C.grey}" stroke-width="1.500"`) + shape('M-40 -29a7 7 0 0 1 7-7h66a7 7 0 0 1 7 7v10h-80z', C.pink) + [-20, 20].map(a => box(a - 2, -42, 4, 12, C.ink, 2)).join('') + Array.from({ length: 12 }, (_, i) => box(-31 + (i % 4) * 17, -11 + Math.floor(i / 4) * 16, 11, 11, i < days ? [C.mint, C.ice, C.lilac][i % 3] : '#f0f2f8', 3)).join('') + line('M-29 -6l3 3 5-6', C.teal, 2.2), k);
+/** A magnifying glass. */
 const magnifier = (x, y, k = 1) => at(x, y, line('M13 13l16 16', C.ink, 8) + dot(0, 0, 20, C.ice, `stroke="${C.ink}" stroke-width="5"`) + line('M-9 -5a11 11 0 0 1 8-7', C.white, 3.5), k);
 const idCard = (x, y, k = 1, turn = 0) => at(x, y, box(-34, -23, 68, 46, C.white, 6, `stroke="${C.steel}" stroke-width="1.400"`) + shape('M-34 -17a6 6 0 0 1 6-6h56a6 6 0 0 1 6 6v3h-68z', C.pink) + box(-28, -9, 22, 26, C.ice, 3) + dot(-17, 0, 5, SKIN[1]) + shape('M-26 17c0-13 18-13 18 0z', C.violet) + line('M1 -4h24M1 4h16M1 12h20', C.steel, 3), k, turn);
 const phone = (x, y, k = 1, turn = 0) => at(x, y, box(-18, -34, 36, 68, C.ink, 7) + box(-15, -29, 30, 56, C.white, 3) + dot(0, -12, 9, C.mint) + line('M-4 -12l3 3 6-6', C.teal, 2.4) + line('M-8 5h16M-8 12h10', C.grey, 3), k, turn);

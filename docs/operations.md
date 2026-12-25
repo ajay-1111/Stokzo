@@ -2,8 +2,8 @@
 
 ## What it needs
 
-- One server, or several, with Node 22 or Docker.
-- PostgreSQL 16, with two sign-ins: an administrator for migrations and backups, and `stokzo_app` for the app. The app refuses to start with the administrator.
+- One server, or several, with Node 22 and Python 3.11 or later, or Docker.
+- PostgreSQL 16, with three sign-ins: an administrator for migrations and backups, `stokzo_app` for the app, and `stokzo_advice`, which can only read, for advice. Neither service starts with a sign-in that is too strong.
 - HTTPS in front of it. Set `APP_URL` to the `https://` address. If a proxy is in front, also set `STOKZO__server__trustProxy=true`, or every visitor looks like the same person to the limits.
 - An SMTP address for email.
 
@@ -38,6 +38,7 @@ It only writes into an empty database. Start the app against it, sign in as the 
 | Somebody quotes a reference number | Search the log for it. The full reason is on that line |
 | "Very busy" | Look at `stokzo_db_connections` on `/metrics`. Raise `database.poolSize` or `WORKERS`, within what PostgreSQL allows |
 | Emails are not arriving | Search the log for `send_failed`. Waiting emails are sent again by themselves |
+| "Advice is not available right now" | The till and stock are not affected. Search the log for `advice_unavailable`, check the advice service answers on `/readyz`, and that both have the same `ADVICE_KEY` |
 | Receipts do not print | **Set up** shows when the print helper was last seen |
 | An owner is locked out | `npm run reset -- --email you@example.com` on the server |
 | A lost phone or tablet | **Set up > Sign everyone else out**, then record it under **Privacy** |
@@ -49,4 +50,4 @@ It only writes into an empty database. Start the app against it, sign in as the 
 
 ## Several servers
 
-They can share one database with nothing else to set up. Live updates, limits, emails and morning jobs already work across all of them. On hosts that put an idle server to sleep, set `JOBS_TOKEN` and call `POST /tasks` every few minutes.
+They can share one database with nothing else to set up. Live updates, limits, emails and morning jobs already work across all of them. Run one advice service beside each server, or one for all of them on the private network. Never open it to the internet. On hosts that put an idle server to sleep, set `JOBS_TOKEN` and call `POST /tasks` every few minutes.

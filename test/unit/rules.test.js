@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineTotal, priceLines, vatInside, oldEnough, withinHours, validBarcode, normaliseScan, barcodeForms, isRealDate } from '../../public/rules.js';
+import { lineTotal, priceLines, vatInside, oldEnough, withinHours, validBarcode, normaliseScan, barcodeForms, isRealDate } from '../../shared/rules.js';
 import { config } from '../../src/shared/Config.js';
 
 test('"n for £x" on one product', () => { for (const [a, b] of [[[250, 1, 4, 900], 250], [[250, 4, 4, 900], 900], [[250, 5, 4, 900], 1150], [[250, 9, 4, 900], 2050], [[250, 3], 750]]) assert.equal(lineTotal(...a), b); });

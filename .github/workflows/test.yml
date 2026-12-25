@@ -6,7 +6,7 @@ on:
   workflow_call:
 permissions: { contents: read }
 jobs:
-  test:
+  test:                         # Node.js: the server, the rules and the database
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -23,6 +23,69 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=moderate
-      - name: Make the limited database role
-        run: psql "$TEST_DATABASE_ADMIN_URL/postgres" -c "CREATE ROLE stokzo_app LOGIN PASSWORD 'test' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"
+      - name: Make the two limited database roles
+        run: for r in stokzo_app stokzo_advice; do psql "$TEST_DATABASE_ADMIN_URL/postgres" -c "CREATE ROLE $r LOGIN PASSWORD 'test' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"; done
       - run: npm test
+  python:                       # Python: the advice service
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    env: { TEST_DATABASE_ADMIN_URL: "postgres://postgres:test@localhost:5432", TEST_APP_PASSWORD: test }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: test/requirements.txt }
+      - run: "pip install --require-hashes --only-binary :all: -r test/requirements.txt"
+      - name: Make the two limited database roles
+        run: for r in stokzo_app stokzo_advice; do psql "$TEST_DATABASE_ADMIN_URL/postgres" -c "CREATE ROLE $r LOGIN PASSWORD 'test' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"; done
+      - run: npm run test:python
+  browser:                      # React: whole journeys, and every screen measured on 23 sizes, in each kind of browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { engine: [chromium, firefox, webkit] } }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    env: { TEST_DATABASE_ADMIN_URL: "postgres://postgres:test@localhost:5432", TEST_APP_PASSWORD: test, STOKZO_BROWSER: "${{ matrix.engine }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: test/requirements.txt }
+      - run: "pip install --require-hashes --only-binary :all: -r test/requirements.txt"
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Make the two limited database roles
+        run: for r in stokzo_app stokzo_advice; do psql "$TEST_DATABASE_ADMIN_URL/postgres" -c "CREATE ROLE $r LOGIN PASSWORD 'test' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"; done
+      - run: npm run test:browser
+  docker:                       # Everything together, as it runs for real
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - name: Make throw-away settings
+        run: for k in DB_ADMIN_PASSWORD DB_APP_PASSWORD DB_ADVICE_PASSWORD ADVICE_KEY; do echo "$k=$(openssl rand -hex 24)"; done > .env && echo "SECRET_KEY=$(openssl rand -base64 32)" >> .env && echo "APP_URL=http://localhost:3000" >> .env
+      - run: docker compose up --build --detach --wait
+      - run: docker compose run --rm app node scripts/setup.js --demo
+      - name: Sign in and read the advice through the whole system
+        run: |
+          curl --fail --silent --retry 10 --retry-all-errors http://localhost:3000/readyz
+          curl --fail --silent -c jar -H 'Content-Type: application/json' -H 'Origin: http://localhost:3000' -d '{"email":"owner@demo.test","password":"demo-owner-1"}' http://localhost:3000/api/login > /dev/null
+          curl --fail --silent -b jar http://localhost:3000/api/dashboard | python3 -c "import json,sys; d=json.load(sys.stdin); assert len(d['advice']['forecast']['days']) == 7; print('advice arrived')"
+      - if: failure()
+        run: docker compose logs

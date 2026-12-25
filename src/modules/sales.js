@@ -7,7 +7,7 @@ import { now, local } from '../shared/Clock.js';
 import { gbp } from '../shared/Money.js';
 import { audit } from '../shared/AuditTrail.js';
 import { approver, claim } from '../shared/Guard.js';
-import { priceLines, vatInside, oldEnough, withinHours, barcodeForms } from '../../public/rules.js';
+import { priceLines, vatInside, oldEnough, withinHours, barcodeForms } from '../../shared/rules.js';
 import { finishSale, queuePrint, kickBytes } from './hardware.js';
 import { settings, integration } from './settings.js';
 import { saleHash } from './records.js';

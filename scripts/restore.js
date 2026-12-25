@@ -18,7 +18,7 @@ try {
   await c.connect();
   const { rows: [{ n }] } = await c.query(`SELECT COUNT(*)::int n FROM information_schema.tables WHERE table_schema='public'`);
   if (n) throw new Error('That database is not empty. Make a new one, so nothing can be overwritten by mistake.');
-  await Migrator.role(c, env.DATABASE_APP_ROLE, env.DATABASE_APP_PASSWORD);
+  await Migrator.makeRoles(c, Migrator.roles(env));
   const plain = join(work, 'restore.dump'); await BackupFile.read(file, plain, Vault.loadKeys({ SECRET_KEY: env.BACKUP_KEY ?? env.SECRET_KEY, SECRET_KEY_OLD: env.SECRET_KEY_OLD }));
   // Newer PostgreSQL tools write one setting that an older database does not know. It changes nothing, so it is left out.
   const from = tool('pg_restore', ['--no-owner', '--file=-', plain], ['ignore', 'pipe', 'inherit'], url), to = tool('psql', ['-X', '-q', '--single-transaction', '--set=ON_ERROR_STOP=1', '--output=/dev/null', '--file=-'], ['pipe', 'inherit', 'inherit'], url); let first = true;

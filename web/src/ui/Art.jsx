@@ -1,0 +1,27 @@
+// Puts the drawings from art.js on the page. They are our own fixed shapes, so nothing typed by a person is ever treated as code.
+import { memo } from 'react';
+import { bit, scene, goodsArt } from '../art.js';
+
+/** One drawing, given as SVG text. */
+export const Art = memo(function Art({ svg, innerRef, ...more }) {
+  const [, attrs, inner] = svg.match(/^\s*<svg([^>]*)>([\s\S]*)<\/svg>\s*$/), a = Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1] === 'class' ? 'className' : m[1], m[2]]));
+  return <svg ref={innerRef} {...a} {...more} dangerouslySetInnerHTML={{ __html: inner }} />;
+});
+/** A small picture by name. */
+export const Bit = ({ name }) => <Art svg={bit(name)} />;
+/** A wide picture for the top of a screen. */
+export const Scene = ({ name }) => <Art svg={scene(name)} />;
+/** The picture of a product. */
+export const Goods = ({ p }) => (p ? <Art svg={goodsArt(p.category, p.name, p.id)} /> : <Bit name="basket" />);
+/** Make a shop's name safe to put inside a drawing. */
+export const inSvg = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** Thin line icons for the menu. */
+const ICON = {
+  orders: '<path d="M4 5h2l2 10h9l2-7H7"/><circle cx="9" cy="19" r="1.500"/><circle cx="16" cy="19" r="1.500"/>', rota: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>', shops: '<path d="M4 9l2-5h12l2 5M4 9v11h16V9M4 9a3 3 0 0 0 5.300 1.500 3 3 0 0 0 5.400 0A3 3 0 0 0 20 9M10 20v-5h4v5"/>', privacy: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/>',
+  home: '<path d="M4 11l8-7 8 7v9H4zM10 20v-5h4v5"/>', truck: '<path d="M2 6h11v10H2zM13 10h4l4 3v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>', count: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/>',
+  till: '<rect x="3" y="10" width="18" height="10" rx="2"/><path d="M6 10V4h9v6M9 15h6"/>', stock: '<path d="M10 2h4v5c0 2 3 3 3 6v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-7c0-3 3-4 3-6zM7 15h10"/>', dashboard: '<path d="M5 3h14l-2 16a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM6 11h12"/>',
+  reports: '<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>', setup: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', fix: '<path d="M4 6v12M8 6v12M11 6v5M15 6v4M19 6v3M12 20l1-4 6-6 3 3-6 6z"/>',
+  team: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-5 3-7 7-7s7 2 7 7M16 4a4 4 0 0 1 0 8M19 14c2 1 3 3 3 7"/>', mine: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>', log: '<path d="M6 3h9l4 4v14H6zM10 12h5M10 16h5"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+};
+/** A thin line icon. */
+export const Icon = ({ name }) => <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICON[name] }} />;

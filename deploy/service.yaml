@@ -1,0 +1,44 @@
+# The whole Cloud Run service: the app, and the advice service beside it. The deploy workflow fills in the ${...} values.
+# Only the app can be reached from the internet. The two talk over localhost inside the same instance.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: stokzo
+  annotations: { run.googleapis.com/ingress: all }
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "2"
+        run.googleapis.com/cloudsql-instances: "${DB}"
+        run.googleapis.com/cpu-throttling: "false"
+    spec:
+      serviceAccountName: stokzo-run@${PROJECT}.iam.gserviceaccount.com
+      containerConcurrency: 80
+      timeoutSeconds: 3600
+      containers:
+        - name: app
+          image: ${IMAGE}
+          ports: [{ containerPort: 3000 }]
+          resources: { limits: { cpu: "1", memory: 512Mi } }
+          env:
+            - { name: APP_URL, value: "${APP_URL}" }
+            - { name: MAIL_FROM, value: "${MAIL_FROM}" }
+            - { name: ADVICE_URL, value: "http://127.0.0.1:8100" }
+            - { name: STOKZO__server__trustProxy, value: "true" }
+            - { name: STOKZO__database__poolSize, value: "5" }
+            - { name: STOKZO__database__sideConnections, value: "2" }
+            - { name: STOKZO__backup__madeByHost, value: "true" }
+            - { name: SECRET_KEY, valueFrom: { secretKeyRef: { name: stokzo-secret-key, key: latest } } }
+            - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: stokzo-database-url, key: latest } } }
+            - { name: METRICS_TOKEN, valueFrom: { secretKeyRef: { name: stokzo-metrics-token, key: latest } } }
+            - { name: JOBS_TOKEN, valueFrom: { secretKeyRef: { name: stokzo-jobs-token, key: latest } } }
+            - { name: ADVICE_KEY, valueFrom: { secretKeyRef: { name: stokzo-advice-key, key: latest } } }
+            - { name: SMTP_URL, valueFrom: { secretKeyRef: { name: stokzo-smtp-url, key: latest } } } # only-with-email
+        - name: advice
+          image: ${ADVICE_IMAGE}
+          resources: { limits: { cpu: "1", memory: 256Mi } }
+          env:
+            - { name: ADVICE_DATABASE_URL, valueFrom: { secretKeyRef: { name: stokzo-advice-database-url, key: latest } } }
+            - { name: ADVICE_KEY, valueFrom: { secretKeyRef: { name: stokzo-advice-key, key: latest } } }

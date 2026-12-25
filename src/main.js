@@ -1,4 +1,4 @@
-// Starts the server. Settings: DATABASE_URL, SECRET_KEY, APP_URL, and optionally DATABASE_ADMIN_URL, SMTP_URL, MAIL_FROM, LOG_DIR, METRICS_TOKEN, JOBS_TOKEN, WORKERS, PLUGINS.
+// Starts the server. Settings: DATABASE_URL, SECRET_KEY, APP_URL, and optionally DATABASE_ADMIN_URL, SMTP_URL, MAIL_FROM, LOG_DIR, METRICS_TOKEN, JOBS_TOKEN, ADVICE_KEY, ADVICE_URL, WORKERS, PLUGINS.
 import cluster from 'node:cluster';
 import { config } from './shared/Config.js';
 import { Logger } from './shared/Logger.js';
@@ -24,12 +24,12 @@ async function work() {
   if (role.too_strong) throw new Error('DATABASE_URL uses an administrator. Use the limited role made by "npm run migrate", so shops stay separated.');
   const jobs = new Jobs({ db, send: await openEmail(env, log), appUrl, log });
   // POST /tasks lets a scheduler do the waiting work on hosts that put an idle server to sleep.
-  const app = new App({ db, appUrl, log, mailOn: !!env.SMTP_URL || !!env.EMAIL_PROVIDER, metricsToken: env.METRICS_TOKEN, jobsToken: env.JOBS_TOKEN, runJobs: async () => { await jobs.daily(); await jobs.sendWaiting(); } });
+  const app = new App({ db, appUrl, log, mailOn: !!env.SMTP_URL || !!env.EMAIL_PROVIDER, advice: { key: env.ADVICE_KEY, url: env.ADVICE_URL }, metricsToken: env.METRICS_TOKEN, jobsToken: env.JOBS_TOKEN, runJobs: async () => { await jobs.daily(); await jobs.sendWaiting(); } });
   await app.listen(Number(env.PORT ?? config.server.port)); jobs.start(); log({ event: 'started', url: appUrl, worker: cluster.worker?.id });
   let stopping = false;
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, async () => { if (stopping) return; stopping = true; jobs.stop(); await app.close(); await db.close(); log({ event: 'stopped' }); await logger.flush(); process.exit(0); });
 }
-if (cluster.isPrimary && env.DATABASE_ADMIN_URL) await Migrator.migrate(env.DATABASE_ADMIN_URL, { app: env.DATABASE_APP_ROLE, log });
+if (cluster.isPrimary && env.DATABASE_ADMIN_URL) await Migrator.migrate(env.DATABASE_ADMIN_URL, { log });
 const workers = Number(env.WORKERS ?? 1);
 if (cluster.isPrimary && workers > 1) {
   for (let i = 0; i < workers; i++) cluster.fork();

@@ -10,3 +10,9 @@ config/local.json
 *.dump
 *.enc
 .DS_Store
+web/dist/
+__pycache__/
+.venv/
+.pytest_cache/
+.test-*.log
+.ruff_cache/

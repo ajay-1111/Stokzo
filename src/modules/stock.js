@@ -5,7 +5,7 @@ import { int, id, text, oneOf, date, list, emailAddress } from '../shared/Valida
 import { now, fromNow, local, addDays, niceDay } from '../shared/Clock.js';
 import { gbp } from '../shared/Money.js';
 import { audit } from '../shared/AuditTrail.js';
-import { barcodeForms, normaliseScan } from '../../public/rules.js';
+import { barcodeForms, normaliseScan } from '../../shared/rules.js';
 import { queueEmail, queueEvent, addressOf } from './notify.js';
 import { settings } from './settings.js';
 

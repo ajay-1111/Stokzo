@@ -1,0 +1,68 @@
+// The whole app: the right page for whoever is here, and the frame around every screen.
+import { useEffect, useState } from 'react';
+import { S, changed, refresh, toast, useStore } from './lib/store.js';
+import { api, load } from './lib/api.js';
+import { run } from './lib/actions.js';
+import { calm } from './lib/look.js';
+import { onCustomerOpen, tellCustomer } from './lib/basket.js';
+import { sync } from './actions/till.jsx';
+import './actions/stock.jsx';
+import './actions/office.jsx';
+import './actions/business.jsx';
+import './actions/account.jsx';
+import { Icon, Bit } from './ui/Art.jsx';
+import { Act } from './ui/controls.jsx';
+import { DialogHost } from './ui/Dialog.jsx';
+import { DOORS, Display, Door, Front, LinkPage, Logo, Notice } from './screens/Door.jsx';
+import { Till } from './screens/Till.jsx';
+import { Dashboard, Fix, Home, Reports, Stock } from './screens/Shop.jsx';
+import { Log, Mine, Setup, Team } from './screens/Office.jsx';
+import { Orders, Privacy, Rota, Shops } from './screens/Business.jsx';
+import { VIEWS, firstView, menu, roleName } from './screens/views.js';
+
+const SCREENS = { home: Home, dashboard: Dashboard, till: Till, stock: Stock, reports: Reports, fix: Fix, team: Team, setup: Setup, mine: Mine, log: Log, orders: Orders, rota: Rota, shops: Shops, privacy: Privacy };
+
+/** Says when the till is offline or sales are waiting. */
+function NetBar() {
+  const n = S.queue.length, stuck = S.queue.filter(q => q.error).length; if (S.online && !n) return null;
+  return <div id="net" className="net"><span>{!S.online && 'No connection. You can keep selling for cash or on a separate card machine. '}{n > 0 && `${n} sale${n > 1 ? 's' : ''} saved on this till, waiting to send.`}{stuck > 0 && ` ${stuck} need checking.`}</span>{n > 0 && <Act act="queue">See them</Act>}</div>;
+}
+/** The menu. On a phone the first few are along the bottom, and the rest are under More. */
+function Rail() {
+  const groups = menu(), flat = groups.flatMap(g => g[1]), dock = flat.length > 5 ? 4 : 5, now = k => (k === S.view ? 'page' : undefined);
+  return <div className="rail"><nav aria-label="Main">{groups.map(([t, v]) => [t && <small key={t} className="rest">{t}</small>, ...v.map(k => <Act key={k} act="go" view={k} look={flat.indexOf(k) >= dock ? 'rest' : ''} current={now(k)}><Icon name={k} />{VIEWS[k][0]}</Act>)])}{flat.length > dock && <Act act="more_views" look="extra" current={flat.indexOf(S.view) >= dock ? 'page' : undefined}><Icon name="more" />More</Act>}</nav></div>;
+}
+/** Everything somebody sees after signing in. */
+function Shell() {
+  const u = S.me.user, Screen = SCREENS[S.view];
+  return <><header><Logo /><strong>{S.me.shop.name}</strong><Act act="find">Find</Act><Act act="person_menu" look="me"><span>{u.name.split(' ')[0]}</span><small>{roleName(u)}</small></Act></header>
+    {S.me.shop.practice && <div className="net practice">Practice card machine. No card money is being taken.</div>}<NetBar />
+    <div className="frame"><Rail /><main id="view" className={S.view === 'till' ? 'wide' : ''}><Screen key={S.view + S.me.shop.id} /></main></div></>;
+}
+/** Which page somebody who is not signed in should see. */
+function Outside() {
+  const [at, go] = useState(() => location.hash.slice(1));
+  useEffect(() => { const f = () => { if (S.me) return; go(location.hash.slice(1)); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  if (at.startsWith('set=')) return <LinkPage token={at.slice(4)} done={door => { location.hash = door; go(door); }} />;
+  return at === 'privacy' ? <Notice /> : DOORS[at] ? <Door key={at} who={at} /> : <Front />;
+}
+/** Keeps the dashboard live, sends waiting sales, and answers a new customer screen, while somebody is signed in. */
+function useLive() {
+  const id = S.me?.user.id, shop = S.me?.shop.id, sees = S.me?.user.reports;
+  useEffect(() => { if (!sees) return; let soon; const events = new EventSource('/api/events'); events.onmessage = () => { clearTimeout(soon); soon = setTimeout(() => { if (S.view === 'dashboard' && !S.dialog) refresh(); }, 400); }; return () => { clearTimeout(soon); events.close(); }; }, [id, shop, sees]);
+  useEffect(() => { if (!id) return; sync(); const t = setInterval(() => { if (!S.online || S.queue.length) api('/me').then(sync).catch(() => {}); }, 10000); return () => clearInterval(t); }, [id]);
+  useEffect(() => onCustomerOpen(() => { if (S.me) tellCustomer(); }), []);
+  useEffect(() => { const f = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && S.me && !S.dialog) { e.preventDefault(); run('find'); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+}
+/** A soft light that follows the pointer across a card. */
+const shine = e => { const c = e.pointerType === 'mouse' && !calm() && e.target.closest?.('.item,.quick button'); if (!c) return; const b = c.getBoundingClientRect(); c.style.setProperty('--x', `${e.clientX - b.left}px`); c.style.setProperty('--y', `${e.clientY - b.top}px`); };
+/** The start of everything. */
+export function App() {
+  useStore(); useLive(); useEffect(() => { load().then(() => { if (S.me) { S.view = firstView(); changed(); } }).catch(e => toast(e.message)); }, []);
+  if (location.hash === '#display') return <Display />;
+  if (!S.ready) return null;
+  if (S.me && !VIEWS[S.view][1](S.me.user)) S.view = firstView();
+  return <div className="app" onPointerMove={shine}>{S.me ? <Shell /> : <Outside />}<DialogHost />
+    {S.sold && <button type="button" id="sold" key={S.sold.key} aria-live="assertive" onClick={() => { S.sold = null; changed(); }}><Bit name="sold" /><div><span>{S.sold.note}</span><b>{S.sold.head}</b></div></button>}
+    <div id="toast" data-n={S.toasts} role="status" aria-live="polite">{S.toast}</div></div>;
+}
