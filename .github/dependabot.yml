@@ -1,0 +1,6 @@
+# GitHub opens a pull request when a dependency has an update.
+version: 2
+updates:
+  - { package-ecosystem: npm, directory: /, schedule: { interval: weekly } }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }
+  - { package-ecosystem: docker, directory: /, schedule: { interval: weekly } }

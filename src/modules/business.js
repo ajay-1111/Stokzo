@@ -12,6 +12,7 @@ import { NATIONS } from './settings.js';
 /** Create a business with its first shop and owner. Returns their ids and the print helper's token. */
 export async function createBusiness(db, { org, shop, name, email, nation = config.app.nation, timezone = config.app.timezone }) {
   const agent = token(), r = await db.get('SELECT * FROM business_create(?,?,?,?,?,?,?,?)', org ?? shop, shop, timezone, nation, name, db.vault.fingerprint(email), db.vault.lock(email, 'email'), sha(agent));
+  await db.as({ org: r.org_id, shop: r.shop_id }, () => db.run('UPDATE users SET manual_limit=? WHERE id=?', config.till.ownerManualLimit, r.user_id));
   return { orgId: r.org_id, shopId: r.shop_id, ownerId: r.user_id, agent };
 }
 /** A new business signs itself up, when config app.signup allows it. The answer never says whether an address is already used. */

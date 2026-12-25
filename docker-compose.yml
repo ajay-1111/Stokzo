@@ -1,0 +1,29 @@
+# docker compose up --build        the whole app on one computer, with its own database. Copy .env.example to .env first.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: stokzo_admin, POSTGRES_PASSWORD: "${DB_ADMIN_PASSWORD:?Set it in .env}", POSTGRES_DB: stokzo }
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U stokzo_admin -d stokzo"], interval: 5s, retries: 20 }
+    networks: [inside]          # not reachable from outside
+  migrate:
+    build: .
+    command: ["node", "scripts/migrate.js"]
+    environment: { DATABASE_ADMIN_URL: "postgres://stokzo_admin:${DB_ADMIN_PASSWORD}@db/stokzo", DATABASE_APP_PASSWORD: "${DB_APP_PASSWORD:?Set it in .env}" }
+    depends_on: { db: { condition: service_healthy } }
+    networks: [inside]
+  app:
+    build: .
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]      # put an HTTPS proxy such as Caddy in front of this
+    env_file: .env
+    environment: { DATABASE_URL: "postgres://stokzo_app:${DB_APP_PASSWORD}@db/stokzo" }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    networks: [inside, outside]
+networks: { inside: { internal: true }, outside: {} }
+volumes: { db: {} }

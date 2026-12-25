@@ -1,0 +1,28 @@
+# Runs on every push and pull request. Nothing reaches main or the live server without passing.
+name: test
+on:
+  push:
+  pull_request:
+  workflow_call:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    env: { TEST_DATABASE_ADMIN_URL: "postgres://postgres:test@localhost:5432", TEST_APP_PASSWORD: test }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=moderate
+      - name: Make the limited database role
+        run: psql "$TEST_DATABASE_ADMIN_URL/postgres" -c "CREATE ROLE stokzo_app LOGIN PASSWORD 'test' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"
+      - run: npm test

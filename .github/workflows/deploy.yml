@@ -1,0 +1,52 @@
+# Puts main on Google Cloud: test, build, update the tables, then switch over. Does nothing until the settings in docs/google-cloud.md are filled in.
+# There is no Google key anywhere. GitHub proves who it is and gets a pass that lasts minutes.
+name: deploy
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: deploy, cancel-in-progress: false }
+jobs:
+  test:
+    if: vars.GCP_PROJECT_ID != '' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/test.yml
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read, id-token: write }
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      DB: ${{ vars.GCP_SQL_CONNECTION }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/stokzo/app:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_IDENTITY_PROVIDER }}
+          service_account: stokzo-deploy@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+      - name: Build and store the image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" . && docker push "$IMAGE"
+      - name: Update the tables
+        run: |
+          gcloud run jobs deploy stokzo-migrate --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
+            --command node --args scripts/migrate.js --max-retries 0 --task-timeout 10m \
+            --service-account "stokzo-migrate@$PROJECT.iam.gserviceaccount.com" --set-cloudsql-instances "$DB" \
+            --set-secrets "DATABASE_ADMIN_URL=stokzo-database-admin-url:latest,DATABASE_APP_PASSWORD=stokzo-app-db-password:latest"
+          gcloud run jobs execute stokzo-migrate --project "$PROJECT" --region "$REGION" --wait
+      - name: Switch over
+        run: |
+          SECRETS="SECRET_KEY=stokzo-secret-key:latest,DATABASE_URL=stokzo-database-url:latest,METRICS_TOKEN=stokzo-metrics-token:latest,JOBS_TOKEN=stokzo-jobs-token:latest"
+          if [ "${{ vars.GCP_EMAIL_ON }}" = "true" ]; then SECRETS="$SECRETS,SMTP_URL=stokzo-smtp-url:latest"; fi
+          gcloud run deploy stokzo --project "$PROJECT" --region "$REGION" --image "$IMAGE" --port 3000 \
+            --service-account "stokzo-run@$PROJECT.iam.gserviceaccount.com" --set-cloudsql-instances "$DB" \
+            --memory 512Mi --cpu 1 --min-instances 0 --max-instances 2 --concurrency 80 --timeout 3600 \
+            --set-secrets "$SECRETS" \
+            --set-env-vars "^|^APP_URL=${{ vars.APP_URL }}|MAIL_FROM=${{ vars.MAIL_FROM }}|STOKZO__server__trustProxy=true|STOKZO__database__poolSize=5|STOKZO__database__sideConnections=2|STOKZO__backup__madeByHost=true"
+      - name: Check it answers
+        run: curl --fail --silent --retry 5 --retry-all-errors "${{ vars.APP_URL }}/readyz"

@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+.env*
+config/local.json
+backups
+logs
+data
+test
+docs
+*.dump
+*.enc

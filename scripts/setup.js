@@ -1,12 +1,14 @@
 // npm run demo                                      sample shop with sample sales
-// npm run setup -- --shop "Your Shop" --name "You" --email you@example.com
+// npm run setup -- --shop "Your Shop" --name "You" --email you@example.com          prints a password
+//   add --link to print a one-use link instead, which is safer where the output is kept in a log
 import { parseArgs } from 'node:util';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Database } from '../src/shared/Database.js';
 import { Vault } from '../src/shared/Vault.js';
 import { Migrator } from '../src/shared/Migrator.js';
-import { local } from '../src/shared/Clock.js';
+import { local, fromNow } from '../src/shared/Clock.js';
+import { sha, token } from '../src/shared/tokens.js';
 import { audit } from '../src/shared/AuditTrail.js';
 import { saleHash } from '../src/modules/records.js';
 import { createBusiness } from '../src/modules/business.js';
@@ -63,13 +65,17 @@ export async function demo(db, { name = 'Corner Cellar (demo)', mail = 'demo.tes
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const { values: a } = parseArgs({ options: { demo: { type: 'boolean' }, shop: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' } } }), env = process.env;
+  const { values: a } = parseArgs({ options: { demo: { type: 'boolean' }, shop: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' }, link: { type: 'boolean' } } }), env = process.env;
   if (env.DATABASE_ADMIN_URL) await Migrator.migrate(env.DATABASE_ADMIN_URL, { app: env.DATABASE_APP_ROLE });
   const db = new Database(env.DATABASE_URL, { vault: new Vault(Vault.loadKeys()) });
   if ((await db.all('SELECT * FROM all_shops()')).length) console.log('This database already has a shop; nothing was changed.');
   else if (a.demo) { const m = await demo(db); console.log(`Demo shop ready. Sign-ins:\n  owner@demo.test / demo-owner-1 (PIN 1111)\n  manager@demo.test / demo-manager-1 (PIN 2222)\n  staff@demo.test / demo-staff-1 (PIN 3333)\nPrint helper token: ${m.agent}`); }
   else if (!a.shop || !a.name || !a.email) { console.error('Use: npm run setup -- --shop "Your Shop" --name "Your Name" --email you@example.com'); process.exitCode = 1; }
-  else {
+  else if (a.link) {
+    const m = await createBusiness(db, { shop: a.shop, name: a.name, email: a.email.toLowerCase() }), t = token();
+    await db.as({ org: m.orgId, shop: m.shopId }, () => db.run('INSERT INTO user_tokens (token_hash,user_id,org_id,kind,expires_at) VALUES (?,?,?,?,?)', sha(t), m.ownerId, m.orgId, 'invite', fromNow({ hours: 24 })));
+    console.log(`Shop created. Open this link within 24 hours to choose your password. It works once.\n  ${(env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '')}/#set=${t}`);
+  } else {
     const password = randomBytes(15).toString('base64url'), pin = String(randomInt(1e7, 1e8)), m = await makeShop(db, { ...a, email: a.email.toLowerCase(), password, pin });
     console.log(`Shop created. Save these now; they are not shown again.\n  Password: ${password}\n  PIN: ${pin}\n  Print helper token: ${m.agent}`);
   }

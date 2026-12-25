@@ -14,7 +14,7 @@ if (!url) { console.error('Set DATABASE_ADMIN_URL'); process.exit(1); }
 const keys = Vault.loadKeys({ SECRET_KEY: env.BACKUP_KEY ?? env.SECRET_KEY, SECRET_KEY_OLD: env.SECRET_KEY_OLD }), NAME = /^stokzo-\d{4}-\d{2}-\d{2}T[\d-]+Z\.dump\.enc$/;
 /** Run a PostgreSQL tool and wait for it. The address goes in the environment, so it never shows in the list of running programs. */
 export function tool(name, args, stdio, address) {
-  const u = new URL(address), p = spawn(name, args, { stdio, env: { ...env, PGHOST: u.searchParams.get('host') ?? u.hostname, PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: u.pathname.slice(1), PGSSLMODE: u.searchParams.get('sslmode') ?? 'prefer' } });
+  const u = new URL(address), dir = env.PG_TOOLS, p = spawn(dir ? join(dir, name) : name, args, { stdio, env: { ...env, ...(dir ? { LD_LIBRARY_PATH: join(dir, 'lib') } : {}), PGHOST: u.searchParams.get('host') ?? u.hostname, PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: u.pathname.slice(1), PGSSLMODE: u.searchParams.get('sslmode') ?? 'prefer' } });
   return { p, done: new Promise((ok, no) => { p.on('error', () => no(new Error(`${name} is not installed on this computer`))); p.on('close', c => (c ? no(new Error(`${name} failed`)) : ok())); }) };
 }
 /** Make, check and tidy. */
