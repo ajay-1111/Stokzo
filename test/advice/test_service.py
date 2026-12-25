@@ -81,9 +81,13 @@ def test_stock_advice(ask, shop):
     shop.sql("UPDATE products SET cost=price WHERE id=%s", pid["Tonic water 1L"])
     move = "INSERT INTO stock_movements (shop_id,product_id,qty,reason,at) VALUES (1,%s,%s,'count',now() - %s * interval '1 day')"
     left = dict(shop.sql("SELECT product_id, qty FROM stock_levels"))
+    for name, key in pid.items():
+        if name != "Cola 500ml":
+            shop.sql(move, key, 400, 0)  # plenty of everything else, whatever day this runs on
+    left = dict(shop.sql("SELECT product_id, qty FROM stock_levels"))
     shop.sql(move, pid["Cola 500ml"], 2 - left[pid["Cola 500ml"]], 0)
     assert "Cola 500ml will run out before a delivery can arrive" in titles(ask())
-    shop.sql(move, pid["Milk 1L"], -500, 0)
+    shop.sql(move, pid["Milk 1L"], -900, 0)
     shop.sql("INSERT INTO products (shop_id,name,category_id,price,cost) VALUES (1,'Dusty port',2,1500,800)")
     port = shop.sql("SELECT id FROM products WHERE name='Dusty port'")[0][0]
     shop.sql(move, port, 6, 60)
