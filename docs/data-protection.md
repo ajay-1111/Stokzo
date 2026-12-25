@@ -1,0 +1,38 @@
+# Personal data
+
+This explains how the app helps with UK GDPR and the Data (Use and Access) Act 2025. It is not legal advice.
+
+## Who is responsible
+
+The shop decides why data is used, so it is the **controller**. Whoever runs the server for the shop is its **processor**, and the two need a written agreement (UK GDPR Article 28). The hosting, email and card companies are sub-processors and belong in that agreement.
+
+## What is held
+
+The list in the app (**Privacy**) and in the [design document](lld.html) comes from one place in the code, `src/modules/privacy.js`, so the two always match. In short: staff details, hours and pay; who made each sale; sign-ins; and refused sales or incidents. Customers are not identified unless somebody writes about them in an incident. Dates of birth and card numbers are never stored.
+
+## What the app does
+
+| Right or duty | In the app |
+| --- | --- |
+| To be told | A privacy notice for everybody, before and after signing in |
+| Copy of data | One press under **My work**, or the owner can make it |
+| Correction | The owner edits the person, or the person asks |
+| Erasure | **Team > Remove details**, once they have left and been paid |
+| Objection and complaints | A form for staff, and a register for the owner, with a 30-day clock |
+| Breach | **Privacy > Record a data breach** counts down 72 hours |
+| Keeping no longer than needed | Deleted every day by itself, after the periods in `config/default.json` |
+| Security | Encryption, separation, permissions, logs and tests |
+| Least data | Holidays never ask why. Payslip emails never show amounts |
+
+## What a person still has to do
+
+- Pay the ICO data protection fee, if it applies, and name a contact under **Privacy**.
+- Sign agreements with the companies that host the app, send email and take cards.
+- Tell staff about any cameras, and add that to the notice.
+- Check who is asking before handing over data.
+- Decide whether a breach must be reported to the ICO and to the people affected.
+- Have a lawyer check the notice and the retention periods.
+
+## Other countries
+
+Many laws share these ideas, but not the details. Before using it outside the UK, set `privacy`, `retention`, `tax`, `age` and `pay` in the configuration for that country, translate the notice, check where data may be stored, and take local advice.

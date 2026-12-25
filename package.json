@@ -19,8 +19,9 @@
     "agent": "node scripts/print-agent.js",
     "check": "node scripts/check-code.js",
     "load": "node scripts/load-test.js",
-    "test": "node scripts/check-code.js && node --test --test-concurrency=2 \"test/**/*.test.js\"",
-    "coverage": "node --test --test-concurrency=2 --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/rules.js\" \"test/**/*.test.js\""
+    "test": "node scripts/check-code.js && node scripts/build-docs.js --check && node --test --test-concurrency=2 \"test/**/*.test.js\"",
+    "coverage": "node --test --test-concurrency=2 --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/rules.js\" \"test/**/*.test.js\"",
+    "docs": "node scripts/build-docs.js"
   },
   "optionalDependencies": {
     "nodemailer": "^11.1.0"

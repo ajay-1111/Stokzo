@@ -1,130 +1,105 @@
-# Stokzo
+<h1 align="center">Stokzo</h1>
+<p align="center"><b>The till, stockroom and staff room for off-licences.</b><br>One screen for a single corner shop. The same app for a business with many.</p>
+<p align="center">
+  <img alt="Node 22" src="https://img.shields.io/badge/Node.js-22-560a2b"> <img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-9c1433"> <img alt="One required package" src="https://img.shields.io/badge/required_packages-1-cf3f1b">
+</p>
 
-A till, stock, live owner dashboard, reports, staff hours and payslips for one UK off-licence. This is a tested base for a pilot, not a finished commercial product: read **Before a real shop uses it**.
+![The Stokzo home page](docs/home.png)
 
-## Who sees what
-
-The home page has two doors, `#owner` and `#team`. The server checks every permission itself; hiding a button is never the only protection.
-
-| | Employee | Manager | Owner |
-| --- | --- | --- | --- |
-| Till, stock, age checks, own hours and payslips | Yes | Yes | Yes |
-| Use the till, open the drawer, book in deliveries, count stock | Set per person | Yes | Yes |
-| Match manual sales, prices, records | No | Yes | Yes |
-| Sales, profit and reports | If allowed | If allowed | Yes |
-| Staff, pay, permissions, equipment, settings | No | No | Yes |
-
-An owner who forgets their password: `npm run reset -- --email you@example.com` on the server.
-
-## The look
-
-The colours follow the 60-30-10 rule, set at the top of `public/style.css`:
-
-- **60%** `--bg`: white, where people work.
-- **30%** `--second`: a very pale tone, for the menu, search and basket.
-- **10%** `--g`: Ember, a linear gradient from maroon through burgundy and red-orange to gold, for totals, main buttons and what is selected.
-
-Amber (low stock) and red (errors) are signals only, so do not add more colours. The bar under each product shows stock left against what is needed until a week after the next delivery. Anyone can switch between the Ember, Orchid and Graphite gradients, or turn motion off, by tapping their name. Motion also stops for people whose device asks for less. The drawings are our own, in `public/art.js`. They have their own bright colours, on purpose, and do not follow the gradient. Every screen, pop-up and product has one. Emails are designed in `src/mail.js` and always include a plain text version. Mail apps cannot show SVG, so their pictures are PNG files in `public/email`, made from `emailArt` in `public/art.js`. On the owner's Today screen the shop sign shows the shop's name and its lights are on when somebody is clocked in. The font is Albert Sans, under the open licence in `public/FONT-LICENCES.txt`.
-
-## Run it
-
-You need Node 22.13 or later. The app itself has no required packages.
-
-```
-npm run demo        # creates a sample shop and starts on http://localhost:3000
-npm test
-```
-
-| Demo sign-in | Password | Till PIN |
-| --- | --- | --- |
-| owner@demo.test | demo-owner-1 | 1111 |
-| manager@demo.test | demo-manager-1 | 2222 |
-| staff@demo.test | demo-staff-1 | 3333 |
-
-The demo uses a practice card machine: totals ending in 13p are declined, and totals ending in 17p come back as "not clear".
-
-Try these barcodes: `5000000000012` (lager), `5000000000043` (Merlot), `5000000000999` (not on the system). They are made up.
-
-For a real shop, use an empty database:
-
-```
-DB_PATH=data/myshop.db npm run setup -- --shop "Your Shop" --name "Your Name" --email you@example.com
-DB_PATH=data/myshop.db npm start
-```
-
-Never use the demo database for real trading. Its passwords are public.
-
-## Set up a shop (no code)
-
-Sign in as the owner and open **Set up**. It has five steps, with tests: scanner, printer and drawer, card machine, shop rules, and a safety check.
-
-- **Scanner:** any USB or Bluetooth scanner that types like a keyboard. The test learns its speed, any extra letters it adds, and whether it presses Enter, Tab or nothing. This is saved on each till.
-- **Printer and drawer:** an ESC/POS receipt printer by network, Windows share, or Mac/Linux printer name. The drawer plugs into the printer. The computer beside the printer runs the print helper; **Get print helper token** shows the exact command. It needs this folder and Node.
-- **Card machine:** any separate machine works straight away. Stripe smart readers can be linked, so the amount is sent automatically and refunds go back to the card.
-
-## Server settings
-
-| Variable | Purpose |
+| The owner sees today, live | The team sells in seconds |
 | --- | --- |
-| `PORT`, `HOST`, `DB_PATH` | Defaults: 3000, all networks, `data/shop.db` |
-| `APP_URL` | Public address. Use `https://` so cookies and sign-ins are protected |
-| `SMTP_URL`, `MAIL_FROM` | Email sending. Run `npm install` first. Without these, emails are only marked `not_sent` |
-| `SECRET_KEY` | 32 random bytes in base64. If unset, one is made in `secret.key` beside the database |
-| `BACKUP_DIR`, `LOG_DIR` | Defaults: `backups` and `logs` beside the database |
-| `TRUST_PROXY` | Set to `1` only behind your own proxy, so logs show real addresses |
+| ![The owner's dashboard](docs/today.png) | ![The till](docs/till.png) |
 
-**Keep a copy of `secret.key` (or `SECRET_KEY`) somewhere safe and separate from backups.** Without it, a restored backup cannot read the Stripe key, use two-step sign-in or check old records.
+## What it does
 
-Offline mode and camera scanning need HTTPS on every device except `localhost`.
+- **Sell:** scan, tap or type. Cash, card or both, offers, age checks, licensing hours, parked sales, refunds, and a screen for the customer. It keeps selling with no internet.
+- **Stock:** deliveries, use-by dates, counts, low-stock alerts, supplier orders, price-file import, and moves between shops.
+- **See:** a live dashboard, nine kinds of report, and advice worked out from the shop's own numbers.
+- **Team:** invitations, permissions, clocking in, rota, holidays and payslips.
+- **Trust:** sealed records that show any tampering, privacy tools for UK GDPR, two-step sign-in, and encrypted backups.
+- **Connect:** card machines, barcode databases, stock systems and email, all chosen on a screen.
 
-## Security and records
+**[Open the design document](docs/lld.html)** for every feature with its flow diagram, rules and tests. GitHub shows it as code, so download it and open it in a browser.
 
-- Passwords and PINs are hashed. The Stripe key and two-step secrets are encrypted with a key kept outside the database.
-- Every sale, refund, payslip, sign-in, settings change, drawer opening and refused action is recorded. Each record is chained to the one before it. **Records > Check all records** finds edits, deletions and missing entries.
-- The daily owner email carries a seal. An old seal shows whether the end of the log was cut off. This makes tampering visible; it cannot stop someone who controls the server and holds the key.
-- Request logs are kept for 30 days and never contain passwords, PINs or request contents.
-- A backup is made daily and kept for 14 days on the same machine. Copy them elsewhere.
+## Try it in two minutes
+
+With Docker:
+
+```sh
+cp .env.example .env      # fill in SECRET_KEY, DB_ADMIN_PASSWORD and DB_APP_PASSWORD
+docker compose up --build
+docker compose run --rm app node scripts/setup.js --demo
+```
+
+Without Docker, you need Node 22.13 or later and PostgreSQL 16:
+
+```sh
+npm ci
+export SECRET_KEY=$(npm run --silent key)
+export DATABASE_ADMIN_URL=postgres://postgres:password@localhost/stokzo      # an empty database
+export DATABASE_URL=postgres://stokzo_app:choose-one@localhost/stokzo
+DATABASE_APP_PASSWORD=choose-one npm run migrate
+npm run demo
+```
+
+Open http://localhost:3000 and sign in:
+
+| Who | Email | Password | Till PIN |
+| --- | --- | --- | --- |
+| Owner | owner@demo.test | demo-owner-1 | 1111 |
+| Manager | manager@demo.test | demo-manager-1 | 2222 |
+| Employee | staff@demo.test | demo-staff-1 | 3333 |
+
+For a real shop, start with an empty database and run `npm run setup -- --shop "Your Shop" --name "You" --email you@example.com --link`.
+
+## Change anything without touching code
+
+Every rule, limit, rate and date is in [`config/default.json`](config/default.json). Change one in three ways: a file, an environment value, or, for a shop's own choices, the Set up screen.
+
+```sh
+STOKZO__stock__coverDays=10 npm start
+```
+
+A new card company or stock system is one small file. See [docs/integrations.md](docs/integrations.md).
 
 ## How the code is laid out
 
-| File | Job |
+```
+public/             screens, pictures and offline selling
+src/server/         requests, live updates, jobs, keys for other systems
+src/modules/        one file for each feature
+src/integrations/   plug-ins: cards, barcodes, events, email
+src/shared/         classes that everything else uses
+migrations/         the database
+config/             every rule and limit
+test/               unit, feature and security tests
+```
+
+## Tests
+
+```sh
+TEST_DATABASE_ADMIN_URL=postgres://postgres:password@localhost:5432 npm test
+```
+
+They run against a real PostgreSQL that is made and thrown away. `npm test` also fails if a function has no comment, is copied, or holds a value that belongs in configuration, or if the design document no longer matches the code. How changes are made and released is in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Guides
+
+| | |
 | --- | --- |
-| `src/schema.sql` | Database, including triggers that stop completed sales being edited or deleted |
-| `src/sales.js` | Selling rules, payments, refunds, manual sales, shifts |
-| `src/stock.js` | Products, deliveries, reorder sums, alerts |
-| `src/people.js` | Staff, hours, payslips |
-| `src/reports.js` | Dashboard, reports, records |
-| `src/cards.js` | **Card machines.** Add another company here |
-| `src/hardware.js` | Receipt and drawer commands |
-| `src/settings.js` | Everything on the Set up screen, two-step sign-in |
-| `src/vault.js` | Encryption, record chain, sign-in codes |
-| `src/insights.js` | "Worth knowing" rules on the dashboard |
-| `src/log.js` | Request log |
-| `src/server.js` | Routes and who may use them |
-| `public/rules.js` | Price, VAT, age and barcode rules shared by the till and server |
-| `public/app.js` | All screens |
+| [Design document](docs/lld.html) | How everything works, with diagrams |
+| [Connecting other systems](docs/integrations.md) | Cards, webhooks, the API and your own plug-ins |
+| [Running it](docs/operations.md) | Backups, restores, keys, updates, faults |
+| [Google Cloud](docs/google-cloud.md) | Putting it live in London |
+| [Personal data](docs/data-protection.md) | What is held, and what the shop must do |
+| [Security](SECURITY.md) | How it is protected, and how to report a problem |
 
-Rules worth keeping:
+## Before a real shop relies on it
 
-- Money is whole pence. Never use decimals.
-- Correct a sale or payslip by adding a new entry. HMRC can penalise anyone who supplies software that hides sales, so do not remove the triggers.
-- The till creates each sale's id, so resending a sale can never count it twice.
-- A sale made offline is never rejected for breaking a selling rule. It is saved and flagged for the owner.
-- PIN sign-ins act as staff. Pay, reports and settings need a password.
-- A customer's date of birth is checked and thrown away.
+- Try it with the shop's own scanner, printer, drawer and card machine. It has only been tested with stand-ins so far.
+- Turn on two-step sign-in for every owner, and set up email and daily backups. The Set up screen lists what is missing.
+- Register with the ICO, and copy the alcohol hours from the premises licence.
+- Have an independent security test, and ask a lawyer and an accountant to check the wording, tax and wage settings.
+- It does not calculate tax or National Insurance and does not replace payroll software.
 
-## Before a real shop uses it
-
-1. **Card payments.** The Stripe link follows Stripe's documentation and passes tests against a stand-in, but has not taken a real payment. Try it with a Stripe test key and reader first. Other linked companies need their own entry in `src/cards.js`.
-2. **Real hardware.** Network printing was tested against a simulated printer. Windows, Mac and Linux USB printing are written but untested. Try your exact models.
-3. **Payroll.** The app works out gross pay only. Tax, National Insurance and pension must come from HMRC-recognised payroll software. Holiday, sick pay and overtime rates are not included.
-4. **Rules that change.** Check the minimum wage table in `src/people.js` every April. VAT rates are set by category, so check products whose rate differs.
-5. **Alcohol floor price.** Enter duty plus VAT per product. The app enforces the figure but does not calculate it.
-6. **Security and data.** Use HTTPS, an independent security test, automatic off-site copies of the backups, staff privacy notices and data-deletion rules. The database file is not encrypted, so encrypt the disk.
-7. **Licensing advice.** Have a solicitor confirm the age and licence rules. The defaults suit England and Wales.
-
-## Not built yet
-
-Several shops under one owner, linked wholesaler price files, invoice photo reading, digital ID, the October 2027 bottle deposit, offers across different products, a customer-facing screen, rota and holidays, password reset by email, subscription billing, and extra languages.
-
-SQLite suits one shop on one server. Node marks its built-in SQLite as experimental, so move to PostgreSQL before hosting many shops. Every table already carries a shop id.
+The font is Albert Sans, under the open licence in [`public/FONT-LICENCES.txt`](public/FONT-LICENCES.txt). The drawings are our own.

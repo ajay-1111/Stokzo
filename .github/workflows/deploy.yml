@@ -45,7 +45,7 @@ jobs:
           if [ "${{ vars.GCP_EMAIL_ON }}" = "true" ]; then SECRETS="$SECRETS,SMTP_URL=stokzo-smtp-url:latest"; fi
           gcloud run deploy stokzo --project "$PROJECT" --region "$REGION" --image "$IMAGE" --port 3000 \
             --service-account "stokzo-run@$PROJECT.iam.gserviceaccount.com" --set-cloudsql-instances "$DB" \
-            --memory 512Mi --cpu 1 --min-instances 0 --max-instances 2 --concurrency 80 --timeout 3600 \
+            --memory 512Mi --cpu 1 --min-instances 0 --max-instances 2 --concurrency 80 --timeout 3600 --no-cpu-throttling \
             --set-secrets "$SECRETS" \
             --set-env-vars "^|^APP_URL=${{ vars.APP_URL }}|MAIL_FROM=${{ vars.MAIL_FROM }}|STOKZO__server__trustProxy=true|STOKZO__database__poolSize=5|STOKZO__database__sideConnections=2|STOKZO__backup__madeByHost=true"
       - name: Check it answers
