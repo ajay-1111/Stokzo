@@ -14,7 +14,7 @@ COPY web ./web
 RUN npm run build
 
 # The PostgreSQL tools that make and restore backups, with the libraries they need.
-FROM postgres:16-alpine AS tools
+FROM postgres:19-alpine AS tools
 RUN mkdir -p /tools/lib && cp /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/psql /tools/ && for t in pg_dump pg_restore psql; do ldd /tools/$t; done | awk '/=> \//{print $3}' | sort -u | grep -v musl | xargs -I{} cp -L {} /tools/lib/
 
 FROM node:22-alpine
