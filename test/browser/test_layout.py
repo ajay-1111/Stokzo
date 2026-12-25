@@ -15,11 +15,11 @@ MOUSE = {  # laptops and monitors, including a laptop zoomed in to 200%
     "monitor": (1920, 1080), "large monitor": (2560, 1440), "very wide monitor": (3440, 1440), "4K monitor": (3840, 2160),
 }
 VIEWS = {
-    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "setup", "mine"],
+    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "setup", "mine"],
     "staff": ["home", "till", "stock", "rota", "mine"],
 }
 # Buttons that act straight away instead of opening a pop-up, or leave the page.
-NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drawer", "clear", "park", "unpark", "jump", "save", "inviteAgain", "sent"}
+NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drop", "findPrinters", "drawer", "clear", "park", "unpark", "jump", "save", "inviteAgain", "sent"}
 KINDS = pytest.mark.parametrize("touch,sizes", [(True, TOUCH), (False, MOUSE)], ids=["touch", "mouse"])
 
 
@@ -44,7 +44,7 @@ def start(person, touch: bool, who: str | None = None):
 def test_pages_before_signing_in(person, touch, sizes):
     """The home page, both doors, the privacy notice and the customer screen."""
     one, wrong = start(person, touch), []
-    for place, there in {"": ".hero", "#owner": "#login", "#team": "#login", "#privacy": ".paper", "#display": ".display"}.items():
+    for place, there in {"": ".works", "#owner": "#login", "#team": "#login", "#privacy": ".paper", "#display": ".display"}.items():
         one.page.goto("about:blank")
         one.open(place)
         one.page.wait_for_selector(there)
@@ -67,6 +67,11 @@ def test_every_screen_and_popup(person, touch, sizes, who):
             for item in ("Pale ale", "Cola", "Merlot"):
                 page.click(f".item:has-text('{item}')")
         wrong += check(page, touch, sizes, view)
+        for part in page.query_selector_all("[data-step], [data-tab]"):  # the parts of a screen that has several
+            page.set_viewport_size({"width": 1366, "height": 768})
+            part.click()
+            page.wait_for_timeout(80)
+            wrong += check(page, touch, sizes, f"{view}, {part.inner_text().splitlines()[0]}")
         page.set_viewport_size({"width": 1366, "height": 768})
         for act in dict.fromkeys(page.eval_on_selector_all(".app [data-act]:not(:disabled)", "all => all.filter(e => e.checkVisibility()).map(e => e.dataset.act)")):
             if act in NOT_POPUPS or act in done:

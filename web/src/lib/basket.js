@@ -1,5 +1,6 @@
 // What the customer is buying, priced exactly as the server will price it.
 import { priceLines, barcodeForms, normaliseScan, validBarcode } from '../../../shared/rules.js';
+import { find as findIn } from '../../../shared/search.js';
 import { S, byId, cat, changed, memory, toast } from './store.js';
 import { A } from './actions.js';
 
@@ -34,18 +35,19 @@ export function add(p, qty = 1) {
   if (!S.basket.length) S.age = null; // every customer gets their own age check
   const l = S.basket.find(x => x.productId === p.id);
   if (l) l.qty += qty; else S.basket.push({ productId: p.id, name: p.name, price: p.price, qty });
+  S.last = l ?? S.basket.at(-1);
   S.find = ''; basketChanged();
 }
-/** Products whose name or barcode matches. */
-export const search = q => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return S.products.filter(p => w.every(x => p.name.toLowerCase().includes(x) || p.codes.some(c => c.includes(x)))); };
+/** Products whose name, category or barcode fits what was typed, forgiving the spelling. */
+export const search = q => findIn(q, S.products, { read: p => `${p.name} ${p.category}`, codes: p => p.codes });
 /** Act on a scanned barcode or typed name. */
 export function scan(raw) {
   if (SC.prefix && raw.startsWith(SC.prefix)) raw = raw.slice(SC.prefix.length);
   const code = normaliseScan(raw), forms = barcodeForms(code), digits = /^\d{8,}$/.test(code);
   const p = S.products.find(x => x.codes.some(c => forms.includes(c)));
   if (p) return add(p);
-  const hits = search(raw);
-  if (!digits && hits.length === 1) return add(hits[0]);
+  const { items: hits, guessed } = search(raw);
+  if (!digits && hits.length === 1 && !guessed) return add(hits[0]); // a guess is shown, never sold without a tap
   if (!digits && hits.length) return;
   const known = /^\d{8,14}$/.test(code); A.manual({ barcode: known ? code : '', name: /^\d+$/.test(code) ? '' : raw, misread: known && !validBarcode(code) });
 }

@@ -1,6 +1,7 @@
 // Everything an owner can change without touching code. Every change is recorded.
 import { fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
+import { canUndo, changesIn } from './undo.js';
 import { int, id, text, oneOf, flag } from '../shared/Validator.js';
 import { audit } from '../shared/AuditTrail.js';
 import { Guard } from '../shared/Guard.js';
@@ -156,13 +157,14 @@ export async function newAgentToken({ db, shop, user }, b) {
   return { token: t };
 }
 /** Add a category for this shop only, or change one it added. */
-export async function saveCategory({ db, shop, user }, b) {
+export async function saveCategory(ctx, b) {
+  const { db, shop, user } = ctx;
   const name = text(b.name, 'Name', { max: 40 });
   const have = b.id == null ? null : id(b.id), v = [name, oneOf(b.vatRate, 'VAT rate', config.tax.vatRates), oneOf(b.rule, 'Age rule', Object.keys(config.age.rules))];
   if (await db.get('SELECT 1 FROM categories WHERE lower(name)=lower(?) AND id IS DISTINCT FROM ?', name, have)) fail('exists', 'That category already exists', 409);
   if (have) {
     const old = await db.get('SELECT name,vat_rate,rule FROM categories WHERE id=? AND shop_id=?', have, shop.id) ?? fail('standard', 'The standard categories cannot be changed. Add your own instead.', 409);
-    await db.run('UPDATE categories SET name=?,vat_rate=?,rule=? WHERE id=?', ...v, have); await audit(db, shop.id, user.id, 'category_changed', have, { from: old, to: v }); return { id: have };
+    await db.run('UPDATE categories SET name=?,vat_rate=?,rule=? WHERE id=?', ...v, have); await audit(db, shop.id, user.id, 'category_changed', have, { from: old, to: v }); return { id: have, undo: await canUndo(ctx, 'edit', `Change to ${name}`, { rows: [{ table: 'categories', id: have, name, changes: changesIn(old, { name: v[0], vat_rate: v[1], rule: v[2] }) }] }) };
   }
   const n = await db.insert('INSERT INTO categories (shop_id,name,vat_rate,rule) VALUES (?,?,?,?)', shop.id, ...v);
   await audit(db, shop.id, user.id, 'category_added', n, { name, vatRate: b.vatRate, rule: b.rule });

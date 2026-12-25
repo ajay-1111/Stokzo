@@ -71,9 +71,9 @@ const HOURS = 'SELECT t.*, u.name FROM time_entries t JOIN users u ON u.id=t.use
 /** One shift, as the screens show it. */
 const shape = e => ({ id: e.id, userId: e.user_id, name: e.name, startedAt: e.started_at, endedAt: e.ended_at, breakMinutes: e.break_minutes, minutes: e.ended_at ? minutes(e) : null, approved: !!e.approved_by, query: e.query, paid: !!e.payslip_id });
 /** Your own hours. */
-export const myHours = async ({ db, user }) => (await db.all(HOURS + 'WHERE t.user_id=? ORDER BY t.started_at DESC LIMIT 60', user.id)).map(shape);
+export const myHours = async ({ db, user }) => (await db.all(HOURS + 'WHERE t.user_id=? ORDER BY t.started_at DESC LIMIT ' + config.lists.most, user.id)).map(shape);
 /** Everyone's hours that are not on a payslip yet. */
-export const allHours = async ({ db }) => (await db.all(HOURS + 'WHERE t.payslip_id IS NULL ORDER BY t.started_at DESC LIMIT 200')).map(shape);
+export const allHours = async ({ db }) => (await db.all(HOURS + 'WHERE t.payslip_id IS NULL ORDER BY t.started_at DESC LIMIT ' + config.lists.most)).map(shape);
 /** Say that something is wrong with your own hours. */
 export async function queryHours({ db, user }, b) {
   return await db.run('UPDATE time_entries SET query=? WHERE id=? AND user_id=? AND payslip_id IS NULL', text(b.query, 'Message'), id(b.id), user.id) ? { ok: true } : fail('missing', 'Those hours can no longer be queried', 404);

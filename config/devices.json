@@ -13,11 +13,11 @@
     { "name": "The camera on this device", "how": "camera", "like": ["Phone or tablet camera"] }
   ],
   "printers": [
-    { "name": "Epson TM", "width": 42, "like": ["TM-T20", "TM-T88", "TM-m30"] },
-    { "name": "Star, set to ESC/POS mode", "width": 48, "like": ["mC-Print3", "TSP654"], "note": "Some Star models, such as the TSP100, only speak Star's own language and will not work. Check the manual for ESC/POS mode." },
-    { "name": "Bixolon", "width": 42, "like": ["SRP-350", "SRP-330"] },
-    { "name": "Citizen", "width": 48, "like": ["CT-S310", "CT-E351"] },
-    { "name": "Xprinter, Munbyn, Rongta, HPRT", "width": 48, "like": ["Xprinter", "Munbyn", "Rongta", "HPRT"] },
+    { "name": "Epson", "width": 42, "like": ["Epson TM-T20", "Epson TM-T88", "Epson TM-m30"] },
+    { "name": "Star, in ESC/POS mode", "width": 48, "like": ["Star mC-Print3", "Star TSP654"], "note": "Some Star models, such as the TSP100, only speak Star's own language and will not work. Check the manual for ESC/POS mode." },
+    { "name": "Bixolon", "width": 42, "like": ["Bixolon SRP-350", "Bixolon SRP-330"] },
+    { "name": "Citizen", "width": 48, "like": ["Citizen CT-S310", "Citizen CT-E351"] },
+    { "name": "Xprinter and similar", "width": 48, "like": ["Xprinter", "Munbyn", "Rongta", "HPRT"] },
     { "name": "Small 58 mm printer", "width": 32, "like": ["Any 58 mm ESC/POS printer"] },
     { "name": "Another ESC/POS printer", "width": 42, "like": ["Metapace", "Sewoo", "Posiflex"] }
   ],

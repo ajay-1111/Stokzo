@@ -84,7 +84,7 @@ export async function addEntry({ db, shop, user }, b) {
 export async function logs({ db }) {
   const since = fromNow({ days: -30 }), open = v => v && db.vault.unlock(v, 'log');
   return {
-    entries: (await db.all('SELECT e.*, u.name FROM log_entries e JOIN users u ON u.id=e.user_id ORDER BY e.id DESC LIMIT 200')).map(e => ({ ...e, detail: open(e.detail), note: open(e.note) })),
+    entries: (await db.all('SELECT e.*, u.name FROM log_entries e JOIN users u ON u.id=e.user_id ORDER BY e.id DESC LIMIT ' + config.lists.most)).map(e => ({ ...e, detail: open(e.detail), note: open(e.note) })),
     drawer: await db.all('SELECT d.*, u.name FROM drawer_events d JOIN users u ON u.id=d.user_id WHERE d.at>? ORDER BY d.id DESC LIMIT 500', since),
     shifts: await db.all('SELECT s.*, u.name FROM shifts s JOIN users u ON u.id=s.user_id WHERE s.closed_at>? ORDER BY s.id DESC', since),
     flagged: await db.all(`SELECT s.id,s.total,s.flags,s.created_at,u.name FROM sales s JOIN users u ON u.id=s.user_id WHERE s.flags<>'' ORDER BY s.created_at DESC LIMIT 100`),
@@ -98,7 +98,8 @@ export async function auditSearch({ db, shop }, q) {
   const w = ['(a.at AT TIME ZONE ?)::date BETWEEN ? AND ?'], v = [shop.timezone, date(q.from, 'From'), date(q.to, 'To')];
   if (q.action) { w.push('a.action=?'); v.push(text(q.action, 'Action')); }
   if (q.userId) { w.push('a.user_id=?'); v.push(id(Number(q.userId))); }
-  const rows = await db.all(`SELECT a.id,a.at,u.name,a.action,a.entity,a.detail FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE ${w.join(' AND ')} ORDER BY a.id DESC LIMIT ?`, ...v, q.format === 'csv' ? 50000 : 200);
+  if (q.before) { w.push('a.id<?'); v.push(id(Number(q.before))); }
+  const rows = await db.all(`SELECT a.id,a.at,u.name,a.action,a.entity,a.detail FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE ${w.join(' AND ')} ORDER BY a.id DESC LIMIT ?`, ...v, q.format === 'csv' ? 50000 : config.lists.most);
   if (q.format !== 'csv') return { rows, actions: (await db.all('SELECT DISTINCT action FROM audit_log ORDER BY 1')).map(r => r.action) };
   return { raw: Csv.write([['record', 'time (UTC)', 'person', 'action', 'item', 'detail'], ...rows.map(Object.values)]), type: 'text/csv; charset=utf-8', name: `records-${q.from}-to-${q.to}.csv` };
 }

@@ -4,6 +4,7 @@ import { config } from '../shared/Config.js';
 import { int, id, list } from '../shared/Validator.js';
 import { audit } from '../shared/AuditTrail.js';
 import { saveProduct, adjust, currentAs } from './stock.js';
+import { canUndo } from './undo.js';
 import { labelSheet } from './labels.js';
 
 /** What may be changed from the big table, and the column each one is kept in. */
@@ -13,7 +14,7 @@ const FIELDS = { name: 'name', categoryId: 'category_id', supplierId: 'supplier_
  * `was` holds what the screen showed, so two people editing at once never undo each other's work without knowing.
  */
 export async function changeProducts(ctx, b) {
-  const { db, shop, user } = ctx, items = list(b.items, 'Change something first', { max: config.stock.importRows });
+  const { db, shop, user } = ctx, kept = {}, part = { ...ctx, kept }, items = list(b.items, 'Change something first', { max: config.stock.importRows });
   return db.tx(async () => {
     const keys = items.map(i => id(i.id)); if (new Set(keys).size !== keys.length) fail('invalid', 'A product is in the list twice');
     const now = new Map((await db.all('SELECT p.*,COALESCE((SELECT qty FROM stock_levels l WHERE l.product_id=p.id),0) AS stock FROM products p WHERE p.id=ANY(?) ORDER BY p.id FOR UPDATE OF p', keys)).map(p => [p.id, p]));
@@ -21,11 +22,11 @@ export async function changeProducts(ctx, b) {
       const p = now.get(i.id) ?? fail('missing', 'Product not found', 404), next = Object.fromEntries(Object.keys(FIELDS).filter(k => i[k] !== undefined).map(k => [k, i[k]]));
       for (const [k, seen] of Object.entries(i.was ?? {})) if (FIELDS[k] && seen !== p[FIELDS[k]]) fail('changed', `Somebody else has just changed ${p.name}. Load the page again to see it.`, 409);
       try {
-        if (Object.keys(next).length) await saveProduct(ctx, { ...currentAs(p), ...next });
-        if (i.stock !== undefined && i.stock !== p.stock) { if (i.was?.stock !== undefined && i.was.stock !== p.stock) fail('changed', `${p.name} was sold or delivered while you were counting. Count it again.`, 409); await adjust(ctx, { productId: p.id, reason: 'count', qty: i.stock }); }
+        if (Object.keys(next).length) await saveProduct(part, { ...currentAs(p), ...next });
+        if (i.stock !== undefined && i.stock !== p.stock) { if (i.was?.stock !== undefined && i.was.stock !== p.stock) fail('changed', `${p.name} was sold or delivered while you were counting. Count it again.`, 409); await adjust(part, { productId: p.id, reason: 'count', qty: i.stock }); }
       } catch (e) { if (e.status && e.status < 500 && e.code !== 'changed') e.message = `${p.name}: ${e.message}`; throw e; }
     }
-    await audit(db, shop.id, user.id, 'products_edited', '', { products: items.length }); return { saved: items.length };
+    await audit(db, shop.id, user.id, 'products_edited', '', { products: items.length }); return { saved: items.length, undo: await canUndo(ctx, 'edit', `Changes to ${items.length} product${items.length === 1 ? '' : 's'}`, kept) };
   });
 }
 /** Every price and cost a product has had, newest first, and who changed it. It comes from the sealed records, so it cannot be tidied up. */

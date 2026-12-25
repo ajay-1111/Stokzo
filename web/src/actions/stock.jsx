@@ -3,10 +3,10 @@ import { useRef, useState } from 'react';
 import { A } from '../lib/actions.js';
 import { api, download, refreshProducts, reloadMe } from '../lib/api.js';
 import { S, byId, rank, refresh, toast } from '../lib/store.js';
-import { gbp, many, need, pence, pounds } from '../lib/format.js';
+import { gbp, many, need, pence, pounds, when } from '../lib/format.js';
 import { readCsv } from '../../../shared/csv.js';
 import { ask, Pick } from '../ui/Dialog.jsx';
-import { Area, Check, Choices, Field, Money, ProductPick, Row, Select, Table } from '../ui/controls.jsx';
+import { Area, Check, Choices, Field, Money, NameBox, ProductPick, Row, Select, Table, tidyName } from '../ui/controls.jsx';
 
 /** Suppliers as choices, with an empty one first. */
 const suppliers = () => [['', 'None'], ...S.me.suppliers.map(s => [s.id, s.name])];
@@ -42,14 +42,26 @@ Object.assign(A, {
   /** Add or change a product. */
   product: d => {
     const p = byId(d.id) ?? {};
-    return ask({ title: p.id ? 'Edit product' : 'Add product', body: <><Field label="Name" name="name" value={p.name} required maxLength="80" /><Row><Select label="Category" name="categoryId" options={S.me.categories.map(c => [c.id, c.name])} value={p.categoryId} /><Select label="Supplier" name="supplierId" options={suppliers()} value={p.supplierId} /></Row>
+    return ask({ title: p.id ? 'Edit product' : 'Add product', body: <><NameBox label="Name" name="name" value={p.name} required /><Row><Select label="Category" name="categoryId" options={S.me.categories.map(c => [c.id, c.name])} value={p.categoryId} /><Select label="Supplier" name="supplierId" options={suppliers()} value={p.supplierId} /></Row>
       <Row><Money label="Selling price, with VAT" name="price" value={p.price} required /><Money label="Cost, before VAT" name="cost" value={p.cost ?? 0} required /></Row><Row><Field label="Offer: how many" name="offerQty" value={p.offerQty} type="number" min="2" /><Money label="Offer price" name="offerPrice" value={p.offerPrice} /></Row>
       <Row><Field label="Sold to you in cases of" name="caseSize" value={p.caseSize ?? 1} type="number" min="1" required /><Field label="Spare stock to keep" name="safety" value={p.safety ?? 0} type="number" min="0" required /></Row><Row><Money label="Duty plus VAT floor (alcohol)" name="floor" value={p.floor ?? 0} />{!p.id && <Field label="In stock now" name="openingStock" value={0} type="number" min="0" />}</Row>
       <Codes p={p} /><Check name="quick" on={p.quick}>Show as a quick item on the till</Check><Check name="keyItem" on={p.keyItem}>Alert straight away when low</Check>{p.id && <Check name="active" on>Still on sale</Check>}</>,
       save: async f => { await api('/products', { id: p.id, name: f.name, categoryId: Number(f.categoryId), supplierId: Number(f.supplierId) || null, price: pence(f.price, 'Price'), cost: pence(f.cost, 'Cost'), floor: pence(f.floor || '0'), offerQty: Number(f.offerQty) || null, offerPrice: f.offerQty ? pence(f.offerPrice, 'Offer price') : null, caseSize: Number(f.caseSize), safety: Number(f.safety), openingStock: Number(f.openingStock ?? 0), codes: f.codes.split(/\s+/).filter(Boolean), quick: !!f.quick, keyItem: !!f.keyItem, active: p.id ? !!f.active : true }); toast('Product saved'); refresh(); } });
   },
-  /** Add somebody the shop buys from. */
-  supplier: () => ask({ title: 'Add supplier', body: <><Field label="Name" name="name" required /><Field label="Email (optional)" name="email" type="email" /><Field label="Days from order to delivery" name="leadDays" value={2} type="number" min="0" max="60" required /></>, save: async d => { await api('/suppliers', { ...d, leadDays: Number(d.leadDays) }); await reloadMe(); toast('Supplier saved'); } }),
+  /** Every price a product has had, and who changed it. */
+  history: async d => {
+    const p = byId(d.id), rows = await api(`/products/history?id=${p.id}`), move = (a, b) => (a == null ? gbp(b) : `${gbp(a)} to ${gbp(b)}`);
+    await ask({ title: p.name, pic: 'chart', ok: null, cancel: 'Close', body: <><p>Now {gbp(p.price)}. This comes from the sealed records, so nobody can tidy it up.</p><Table heads={['When', 'Change', 'Who']} rows={rows.map(r => [when(r.at), [r.to != null && r.from !== r.to && `Price ${move(r.from, r.to)}`, r.costTo != null && r.costFrom !== r.costTo && `Cost ${move(r.costFrom, r.costTo)}`].filter(Boolean).join(', '), r.name ?? 'Stokzo'])} none="No changes yet." pic="chart" /></> });
+  },
+  /** Print shelf labels for every price that has changed, then note that they are on the shelf. */
+  labels: async () => {
+    const due = S.products.filter(p => p.labelDue).slice(0, S.me.rules.labels.most), { columns, rows } = S.me.rules.labels;
+    const f = await ask({ title: 'Print shelf labels', pic: 'printer', ok: 'Open the sheet', body: <><p>{many(due.length, 'label')} to print, on A4 sheets of {columns * rows}. Set your printer to actual size.</p><Field label="First label to use, if the sheet is part used" name="start" value={1} type="number" min="1" max={columns * rows} required /></> }); if (!f) return;
+    const a = document.createElement('a'); a.href = `/api/labels.pdf?ids=${due.map(p => p.id).join(',')}&start=${f.start}`; a.download = 'shelf-labels.pdf'; a.click();
+    if (await ask({ title: 'Are the labels on the shelf?', pic: 'printer', ok: 'Yes, all done', cancel: 'Not yet', body: <p>If not, they stay on the list.</p> })) { await api('/labels/done', { items: due.map(p => ({ id: p.id, price: p.price })) }); toast('Labels up to date'); await refreshProducts(); refresh(); }
+  },
+  /** Add somebody the shop buys from, or change their details. */
+  supplier: d => { const s = S.data?.suppliers?.find(x => x.id === Number(d.id)) ?? {}; return ask({ title: s.id ? 'Change supplier' : 'Add supplier', body: <><Field label="Name" name="name" value={s.name} required /><Field label="Email (optional)" name="email" value={s.email} type="email" /><Field label="Days from order to delivery" name="leadDays" value={s.leadDays ?? 2} type="number" min="0" max="60" required /></>, save: async f => { await api('/suppliers', { ...f, id: s.id, leadDays: Number(f.leadDays) }); await reloadMe(); toast('Supplier saved'); refresh(); } }); },
   /** Book in a delivery, line by line. */
   receive: async () => {
     const lines = [], manager = rank(S.me.user) > 1; let again = true, ref = '';
@@ -64,7 +76,7 @@ Object.assign(A, {
   /** Count a shelf, or write something off. */
   adjust: () => ask({ title: 'Count or write off', body: <><ProductPick /><Choices legend="What happened?" name="reason" options={[['count', 'I counted it'], ['breakage', 'Broken'], ['expired', 'Out of date'], ['theft', 'Stolen'], ['own_use', 'Used in shop'], ['return_to_supplier', 'Sent back']]} /><Field label="How many? For a count, enter the number on the shelf" name="qty" type="number" min="0" required /><Field label="Note (optional)" name="note" /></>, save: async d => { const r = await api('/stock/adjust', { productId: need(d.productId, 'Choose a product'), reason: d.reason, qty: Number(d.qty), note: d.note }); toast(`Stock is now ${r.stock}`); refresh(); } }),
   /** Tell the owner that a shelf is empty. */
-  empty: () => ask({ title: 'Shelf is empty', ok: 'Tell the owner', body: <Field label="What has run out?" name="detail" required maxLength="200" />, save: async d => { await api('/log', { kind: 'empty_shelf', detail: d.detail }); toast('Recorded for the owner'); } }),
+  empty: () => ask({ title: 'Shelf is empty', ok: 'Tell the owner', body: <Field label="What has run out?" name="detail" required maxLength="200" spellCheck lang="en-GB" onBlur={e => { e.target.value = tidyName(e.target.value).text; }} />, save: async d => { await api('/log', { kind: 'empty_shelf', detail: d.detail }); toast('Recorded for the owner'); } }),
   /** Mark a dated batch as sold or cleared. */
   clearBatch: async d => { await api('/stock/expiring', { id: Number(d.id) }); refresh(); },
   /** Copy the order list as text. */
@@ -100,7 +112,7 @@ Object.assign(A, {
   /** Book in what arrived from an order. */
   orderIn: d => {
     const o = S.data.orders.find(x => x.id === Number(d.id));
-    return ask({ title: `Order ${o.id} has arrived`, pic: 'van', ok: 'Book in', body: <><p>Change any number that is different on the delivery.</p><Table heads={['Product', '#Arrived']} rows={o.lines.map(l => [l.name, <input type="number" min="0" name={`q${l.productId}`} aria-label={`How many ${l.name} arrived`} defaultValue={Math.max(0, l.qty - l.received)} />])} /><Check name="finish" on>Nothing more is coming on this order</Check></>,
+    return ask({ title: `Order ${o.id} has arrived`, pic: 'van', ok: 'Book in', body: <><p>Change any number that is different on the delivery.</p><Table heads={['Product', '#Arrived']} rows={o.lines.map(l => [l.name, <input type="number" min="0" name={`q${l.productId}`} aria-label={`How many ${l.name} arrived`} defaultValue={Math.max(0, l.qty - l.received)} />])} whole /><Check name="finish" on>Nothing more is coming on this order</Check></>,
       save: async f => { const lines = o.lines.map(l => ({ productId: l.productId, qty: Number(f[`q${l.productId}`]) })).filter(l => l.qty); if (!lines.length) throw new Error('Enter what arrived'); await api('/orders/receive', { id: o.id, lines, finish: !!f.finish }); toast('Delivery booked in'); refresh(); } });
   },
   /** Cancel an order. */

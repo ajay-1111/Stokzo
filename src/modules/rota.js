@@ -1,4 +1,5 @@
 // The rota and holidays.
+import { canUndo } from './undo.js';
 import { fail } from '../shared/errors.js';
 import { id, text, oneOf, date, moment, list } from '../shared/Validator.js';
 import { now, daysBetween, addDays, local, niceDay } from '../shared/Clock.js';
@@ -32,9 +33,9 @@ export async function saveShift(ctx, b) {
 }
 /** Remove a shift. */
 export async function removeShift(ctx, b) {
-  const { db, shop, user } = ctx, [gone] = await db.all('DELETE FROM rota WHERE id=? RETURNING user_id,ends_at', id(b.id)); if (!gone) fail('missing', 'Shift not found', 404);
+  const { db, shop, user } = ctx, [gone] = await db.all('DELETE FROM rota WHERE id=? RETURNING user_id,starts_at,ends_at,note', id(b.id)); if (!gone) fail('missing', 'Shift not found', 404);
   if (Date.parse(gone.ends_at) > Date.now()) await tell(ctx, gone.user_id, 'shifts');
-  await audit(db, shop.id, user.id, 'rota_removed', id(b.id)); return { ok: true };
+  await audit(db, shop.id, user.id, 'rota_removed', id(b.id)); return { ok: true, undo: await canUndo(ctx, 'shift', 'Shift removed', { shift: gone }) };
 }
 /** Copy last week's shifts into this week, skipping any that clash. */
 export async function copyWeek(ctx, b) {

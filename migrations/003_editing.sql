@@ -42,3 +42,13 @@ GRANT EXECUTE ON FUNCTION catalogue_find(text[], int) TO :app;
 
 -- What the print helper found when the owner asked it to look for printers.
 ALTER TABLE shops ADD COLUMN agent_find_at timestamptz, ADD COLUMN agent_found text;
+
+-- What can be undone for a while. Undoing adds a matching entry the other way. Nothing is rubbed out.
+CREATE TABLE undoable (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, shop_id int NOT NULL REFERENCES shops(id), user_id int NOT NULL REFERENCES users(id), kind text NOT NULL, label text NOT NULL,
+  data jsonb NOT NULL, at timestamptz NOT NULL DEFAULT now(), undone_at timestamptz, undone_by int REFERENCES users(id)
+);
+CREATE INDEX ON undoable (shop_id, id DESC) WHERE undone_at IS NULL;
+ALTER TABLE undoable ENABLE ROW LEVEL SECURITY;
+CREATE POLICY one_shop ON undoable USING (shop_id = (SELECT app_shop())) WITH CHECK (shop_id = (SELECT app_shop()));
+GRANT SELECT, INSERT, UPDATE, DELETE ON undoable TO :app;

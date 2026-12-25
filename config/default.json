@@ -31,6 +31,8 @@
   "stock": { "demandDays": 28, "minimumDemandDays": 7, "coverDays": 7, "leadDays": 2, "expiryDays": 14, "alertHour": 8, "roundPriceTo": 5, "importRows": 5000, "sharedNamesNeeded": 3 },
   "printing": { "jobSeconds": 60, "agentOnlineSeconds": 15, "jobsAtOnce": 10,
     "labels": { "columns": 3, "rows": 7, "width": 63.5, "height": 38.1, "left": 7.2, "top": 15.1, "gapX": 2.5, "gapY": 0, "most": 420 } },
+  "undo": { "hours": 24 },
+  "lists": { "most": 500 },
   "email": { "batch": 25, "everyMs": 5000, "attempts": 8, "retrySeconds": 20, "quietMinutes": 5 },
   "insights": { "forecastWeeks": 4, "forecastNeeds": 3, "forecastDays": 7, "forecastTestDays": 14, "quietDates": "-(12-2[4-6]|12-31|01-01)$", "deadStockDays": 45, "thinMarginPercent": 10, "scannerFaults": 5, "unknownBarcode": 3, "peopleRatio": 3, "shortDrawers": 3, "show": 8 },
   "advice": { "url": "http://127.0.0.1:8100", "host": "127.0.0.1", "port": 8100, "timeoutMs": 3000, "restSeconds": 30, "signatureSeconds": 60, "keepSeconds": 60, "poolSize": 2 },

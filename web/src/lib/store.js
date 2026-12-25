@@ -11,7 +11,7 @@ export const memory = {
   drop(k) { try { localStorage.removeItem(k); } catch { /* nothing to forget */ } },
 };
 /** The state itself. */
-export const S = { ready: false, me: null, products: [], view: 'till', online: true, find: '', tap: 0, data: null, dialog: null, toast: '', toasts: 0, sold: null, tick: 0, week: null, report: null, basket: memory.get('basket', []), parked: memory.get('parked', []), queue: memory.get('queue', []), age: null, attempt: null, saleId: null, approver: null, busy: false };
+export const S = { ready: false, starting: true, me: null, products: [], view: 'till', online: true, find: '', tap: 0, data: null, dialog: null, toast: '', toasts: 0, sold: null, tick: 0, week: null, report: null, basket: memory.get('basket', []), parked: memory.get('parked', []), queue: memory.get('queue', []), age: null, attempt: null, saleId: null, approver: null, busy: false, undo: null, last: null, edits: {}, pages: {} };
 let version = 0; const watchers = new Set();
 /** Something in S changed, so draw what depends on it. */
 export function changed() { version++; watchers.forEach(f => f()); }
@@ -39,5 +39,7 @@ export const can = p => !S.me.user.perms || S.me.user.perms[p];
 /** How full the shelf is: stock against what is needed until a week after the next delivery. */
 export const level = (p, taken = 0) => { const full = Math.max(1, p.reorderAt + p.perDay * 7); return Math.max(0, Math.min(1, (p.stock - taken) / full)); };
 let toastTimer;
-/** A short message at the bottom of the screen. */
-export function toast(t) { S.toast = t; S.toasts++; changed(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ''; changed(); }, 4500); }
+/** What can be undone from the next message: a number from the server, or a function for something still only on this till. */
+export const undoable = { next: null, /** Offer it with the next message. */ offer(x) { this.next = x; } };
+/** A short message at the bottom of the screen, with an Undo button when the thing just done can be undone. */
+export function toast(t) { S.toast = t; S.undo = undoable.next; undoable.next = null; S.toasts++; changed(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ''; S.undo = null; changed(); }, S.undo ? 9000 : 4500); }

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
-import { int, id, text, oneOf, uuid, list } from '../shared/Validator.js';
+import { int, id, text, oneOf, uuid, list, moment } from '../shared/Validator.js';
 import { now, local } from '../shared/Clock.js';
 import { gbp } from '../shared/Money.js';
 import { audit } from '../shared/AuditTrail.js';
@@ -164,9 +164,9 @@ export async function saleDetail({ db }, key) {
     l.qty + COALESCE((SELECT SUM(qty) FROM sale_lines r WHERE r.refund_line=l.id),0) AS refundable FROM sale_lines l WHERE l.sale_id=? ORDER BY l.id`, key);
   return { sale, lines, payments: await db.all('SELECT method,amount,tendered FROM payments WHERE sale_id=? ORDER BY id', key) };
 }
-/** The latest sales, newest first. */
-export const recentSales = ({ db }) => db.all(`SELECT s.id,s.kind,s.total,s.created_at,s.flags,s.offline,u.name AS seller FROM sales s
-  JOIN users u ON u.id=s.user_id ORDER BY s.created_at DESC LIMIT 60`);
+/** The latest sales, newest first. `before` carries on from the oldest one already shown. */
+export const recentSales = ({ db }, b, _, q) => db.all(`SELECT s.id,s.kind,s.total,s.created_at,s.flags,s.offline,u.name AS seller FROM sales s
+  JOIN users u ON u.id=s.user_id WHERE s.created_at<COALESCE(?::timestamptz,'infinity') ORDER BY s.created_at DESC LIMIT ?`, q.before ? moment(q.before, 'Date') : null, config.lists.most);
 
 /** A refund is a new, negative sale linked to the original. Card refunds go through the provider first. */
 export async function refund(ctx, b) {

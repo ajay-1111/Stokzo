@@ -28,7 +28,7 @@ const SCAN = {
 /** Numbered steps. */
 const Steps = ({ list }) => <ol className="howto">{list.map(x => <li key={x}>{x}</li>)}</ol>;
 /** Big buttons to choose one thing, each with the brands people know it by. */
-const Kinds = ({ list, value, pick }) => <div className="kinds" role="group">{list.map(k => <button type="button" key={k.name} aria-pressed={value === k.name} className={value === k.name ? 'on' : ''} onClick={() => pick(k)}><b>{k.name}</b>{k.like && <small>{k.like.slice(0, 3).join(', ')}</small>}</button>)}</div>;
+const Kinds = ({ list, value, pick }) => <div className="kinds" role="group">{list.map(k => <button type="button" key={k.name} aria-pressed={value === k.name} onClick={() => pick(k)}><b>{k.name}</b>{k.like && <small>{k.like.slice(0, 3).join(', ')}</small>}</button>)}</div>;
 
 /** Step 1: is this a good till, and how to put the app on it. */
 function TillStep({ list }) {
@@ -84,7 +84,7 @@ export const Devices = loaded(async () => { const [list, c] = await Promise.all(
     ['Card machine', 'card', card.chosen !== 'simulator', <CardStep key="c" list={list.cards} c={c} />, card.chosen === 'separate' ? 'You type the amount' : card.live ? card.label || 'Connected' : 'Practice only'], ['Try it all', 'done', false, <TryStep key="y" />, 'One real sale'],
   ], at = Math.min(S.step ?? 0, steps.length - 1), done = steps.slice(0, 4).filter(s => s[2]).length, go = n => { S.step = n; changed(); };
   return <><Top title="Connect your devices" pic="setup" line={done === 4 ? 'Everything is connected. Finish with one real sale.' : `${done} of 4 ready. Take them one at a time, in any order.`} extra={<Progress done={done} all={4} />} />
-    <div className="stops" role="group" aria-label="Devices">{steps.map(([t, pic, ok, , now], i) => <button type="button" key={t} data-step={i} aria-current={i === at ? 'step' : undefined} className={i === at ? 'on' : ''} onClick={() => go(i)}><Bit name={pic} /><span><b>{t}</b><small className={ok ? 'yes' : ''}>{now}</small></span></button>)}</div>
+    <div className="stops" role="group" aria-label="Devices">{steps.map(([t, pic, ok, , now], i) => <button type="button" key={t} data-step={i} aria-current={i === at ? 'step' : undefined} onClick={() => go(i)}><Bit name={pic} /><span><b>{t}</b><small className={ok ? 'yes' : ''}>{now}</small></span></button>)}</div>
     <Panel title={steps[at][0]} look="guide">{steps[at][3]}</Panel>
     <Buttons>{at > 0 && <button type="button" onClick={() => go(at - 1)}>Back</button>}{at < steps.length - 1 && <button type="button" className="go" onClick={() => go(at + 1)}>Next: {steps[at + 1][0].toLowerCase()}</button>}</Buttons></>;
 });

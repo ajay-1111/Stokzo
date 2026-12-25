@@ -8,7 +8,7 @@ after(() => t.close());
 
 test('payslips: private, locked once issued, emailed without amounts', async () => {
   const today = local('Europe/London').date;
-  const p = await t.call('owner', '/api/payslips/draft', { userId: t.d.staff, from: addDays(today, -14), to: today, payDate: today });
+  const p = await t.call('owner', '/api/payslips/draft', { beforeTax: false, userId: t.d.staff, from: addDays(today, -14), to: today, payDate: today });
   assert.equal(p.gross, Math.round((1290 * p.minutes) / 60)); assert.ok(p.minutes > 0);
   assert.equal((await t.call('staff', `/api/payslips/${p.id}.pdf`)).status, 404, 'drafts are hidden');
   const e = await t.call('owner', '/api/payslips/edit', { id: p.id, gross: p.gross, tax: 1000, ni: 500, pension: 300, other: 0 });
@@ -37,13 +37,13 @@ test('hours: clock in and out, query, correct, approve, and lock once paid', asy
   const at = new Date(Date.now() - 864e5), edit = b => t.call('owner', '/api/hours', { id: h.id, startedAt: at.toISOString(), endedAt: new Date(+at + 4 * 36e5).toISOString(), breakMinutes: 15, approve: true, ...b });
   assert.equal((await edit({ endedAt: at.toISOString() })).status, 400); assert.equal((await edit({ breakMinutes: 999 })).status, 400); assert.equal((await edit({})).ok, true);
   const row = (await t.call('owner', '/api/hours')).list.find(x => x.id === h.id); assert.deepEqual([row.minutes, row.approved, row.query], [225, true, null]);
-  const today = local('Europe/London').date, p = await t.call('owner', '/api/payslips/draft', { userId: t.d.mgr, from: addDays(today, -3), to: today, payDate: today }); assert.equal(p.gross, Math.round(1450 * 225 / 60));
+  const today = local('Europe/London').date, p = await t.call('owner', '/api/payslips/draft', { beforeTax: false, userId: t.d.mgr, from: addDays(today, -3), to: today, payDate: today }); assert.equal(p.gross, Math.round(1450 * 225 / 60));
   assert.equal((await edit({})).code, 'locked'); assert.equal((await t.call('owner', '/api/payslips/discard', { id: p.id })).ok, true); assert.equal((await edit({})).ok, true);
 });
 test('salaried staff, pay below the minimum, and impossible figures', async () => {
   const today = local('Europe/London').date, m = (await t.call('owner', '/api/staff')).list.find(x => x.id === t.d.mgr);
-  await t.call('owner', '/api/staff', { ...m, payType: 'salaried', payRate: 2400000 }); const p = await t.call('owner', '/api/payslips/draft', { userId: t.d.mgr, from: today, to: today, payDate: today }); assert.equal(p.gross, 200000);
+  await t.call('owner', '/api/staff', { ...m, payType: 'salaried', payRate: 2400000 }); const p = await t.call('owner', '/api/payslips/draft', { beforeTax: false, userId: t.d.mgr, from: today, to: today, payDate: today }); assert.equal(p.gross, 200000);
   assert.equal((await t.call('owner', '/api/payslips/edit', { id: p.id, gross: 100, tax: 200, ni: 0, pension: 0, other: 0 })).status, 400);
   assert.equal((await t.call('owner', '/api/payslips/edit', { id: p.id, gross: 200000, tax: 0, ni: 0, pension: 0, other: 5 })).status, 400, 'another deduction needs a reason');
-  assert.equal((await t.call('owner', '/api/staff', { ...m, payRate: 500 })).belowMinimum, true); assert.equal((await t.call('owner', '/api/payslips/draft', { userId: t.d.mgr, from: '2026-13-01', to: today, payDate: today })).status, 400);
+  assert.equal((await t.call('owner', '/api/staff', { ...m, payRate: 500 })).belowMinimum, true); assert.equal((await t.call('owner', '/api/payslips/draft', { beforeTax: false, userId: t.d.mgr, from: '2026-13-01', to: today, payDate: today })).status, 400);
 });

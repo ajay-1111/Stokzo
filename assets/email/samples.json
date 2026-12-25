@@ -1,0 +1,298 @@
+[
+ {
+  "for": "A new employee",
+  "subject": "Welcome to Corner Cellar (demo)",
+  "body": "Hi Sam Reed,\n\nyour sign-in for Corner Cellar (demo) is ready. Choose a password to start.\n\nhttps://stokzo.example/#set=RHLs-bwIDGcUWaReiaB8mv0e9IiiIpLFL-P_vN71E6Q\n\nThis link works once, for 7 days.",
+  "view": {
+   "pic": "security",
+   "shop": "Corner Cellar (demo)",
+   "title": "Welcome to Corner Cellar (demo)",
+   "lead": "Hi Sam, your sign-in for Corner Cellar (demo) is ready. Choose a password to start.",
+   "button": "Choose my password",
+   "link": "https://stokzo.example/#set=RHLs-bwIDGcUWaReiaB8mv0e9IiiIpLFL-P_vN71E6Q",
+   "note": "This link works once, for 7 days."
+  }
+ },
+ {
+  "for": "Anyone who forgets their password",
+  "subject": "Reset your password",
+  "body": "Hi Ella Evening,\n\nuse this link to choose a new password.\n\nhttps://stokzo.example/#set=oMiRg_AzBf_mqzWTDGC8Hgq_XcuTnzY1fLJdrJKCoKo\n\nThis link works once, for 30 minutes. If you did not ask for it, ignore this email and nothing will change.",
+  "view": {
+   "pic": "security",
+   "shop": "Stokzo",
+   "title": "Reset your password",
+   "lead": "Hi Ella, use this link to choose a new password.",
+   "button": "Choose a new password",
+   "link": "https://stokzo.example/#set=oMiRg_AzBf_mqzWTDGC8Hgq_XcuTnzY1fLJdrJKCoKo",
+   "note": "This link works once, for 30 minutes. If you did not ask for it, ignore this email and nothing will change."
+  }
+ },
+ {
+  "for": "Staff",
+  "subject": "Your hours were checked",
+  "body": "Hi Ella, these hours at Corner Cellar (demo) were approved or corrected.\n\nTuesday 22 December  16:00 to 22:00, 5h 40m paid  Approved\n\nCorner Cellar (demo)",
+  "view": {
+   "pic": "hours",
+   "button": "See my hours",
+   "note": "If something looks wrong, open My work and press \"Something wrong?\".",
+   "shop": "Corner Cellar (demo)",
+   "title": "Your hours were checked",
+   "lead": "Hi Ella, these hours at Corner Cellar (demo) were approved or corrected.",
+   "groups": [
+    {
+     "title": "Corner Cellar (demo)",
+     "items": [
+      [
+       "Tuesday 22 December",
+       "16:00 to 22:00, 5h 40m paid",
+       "Approved"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "for": "Staff",
+  "subject": "Your time off",
+  "body": "Hi Ella, Corner Cellar (demo) has answered your request.\n\nWednesday 3 February to Sunday 7 February  Approved\n\nCorner Cellar (demo)",
+  "view": {
+   "pic": "shifts",
+   "button": "See my holidays",
+   "shop": "Corner Cellar (demo)",
+   "title": "Your time off",
+   "lead": "Hi Ella, Corner Cellar (demo) has answered your request.",
+   "groups": [
+    {
+     "title": "Corner Cellar (demo)",
+     "items": [
+      [
+       "Wednesday 3 February to Sunday 7 February",
+       "Approved"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "for": "Staff",
+  "subject": "Your shifts have changed",
+  "body": "Hi Ella, these are your next shifts at Corner Cellar (demo).\n\nSaturday 26 December  14:00 to 20:00\nSunday 27 December  14:00 to 20:00\n\nCorner Cellar (demo)",
+  "view": {
+   "pic": "shifts",
+   "button": "See my shifts",
+   "shop": "Corner Cellar (demo)",
+   "title": "Your shifts have changed",
+   "lead": "Hi Ella, these are your next shifts at Corner Cellar (demo).",
+   "groups": [
+    {
+     "title": "Corner Cellar (demo)",
+     "items": [
+      [
+       "Saturday 26 December",
+       "14:00 to 20:00",
+       ""
+      ],
+      [
+       "Sunday 27 December",
+       "14:00 to 20:00",
+       ""
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "for": "Staff",
+  "subject": "Your pay summary is ready",
+  "body": "Hi Ella Evening,\n\nSign in to view or download it: https://stokzo.example\n\nCorner Cellar (demo)",
+  "view": {
+   "pic": "payslip",
+   "shop": "Corner Cellar (demo)",
+   "title": "Your pay summary is ready",
+   "lead": "Hi Ella, your pay summary from Corner Cellar (demo) is ready to view or download.",
+   "button": "See my pay summary",
+   "note": "This shows your pay before tax. Your official payslip comes separately. To keep your pay private, the amount is only shown after you sign in with your password."
+  }
+ },
+ {
+  "for": "Staff",
+  "subject": "Your wages have been sent",
+  "body": "Hi Ella Evening,\n\nCorner Cellar (demo) has sent your wages for pay date 2026-12-25. Your bank decides when they show in your account.\n\nYour pay summary is in the app.",
+  "view": {
+   "pic": "wages",
+   "shop": "Corner Cellar (demo)",
+   "title": "Your wages have been sent",
+   "lead": "Hi Ella, Corner Cellar (demo) has sent your wages for Friday 25 December.",
+   "button": "See my payslip",
+   "note": "Your bank decides when they show in your account. Sign in to see your pay."
+  }
+ },
+ {
+  "for": "Staff",
+  "subject": "Your payslip is ready",
+  "body": "Hi Marcus Manager,\n\nSign in to view or download it: https://stokzo.example\n\nCorner Cellar (demo)",
+  "view": {
+   "pic": "payslip",
+   "shop": "Corner Cellar (demo)",
+   "title": "Your payslip is ready",
+   "lead": "Hi Marcus, your payslip from Corner Cellar (demo) is ready to view or download.",
+   "button": "See my payslip",
+   "note": "To keep your pay private, the amount is only shown after you sign in with your password."
+  }
+ },
+ {
+  "for": "Owners and anyone who gets stock alerts",
+  "subject": "Running out: Merlot 75cl",
+  "body": "2 left at Corner Cellar (demo).\nSuggested order: 36 from Demo Wine Merchant.",
+  "view": {
+   "pic": "low",
+   "shop": "Corner Cellar (demo)",
+   "title": "Merlot 75cl is running out",
+   "lead": "There are 2 left at Corner Cellar (demo).",
+   "stats": [
+    [
+     "Left",
+     2
+    ],
+    [
+     "Order",
+     36
+    ],
+    [
+     "Supplier",
+     "Demo Wine Merchant"
+    ]
+   ],
+   "button": "Open stock"
+  }
+ },
+ {
+  "for": "Owners, each morning",
+  "subject": "Stock list for 2026-12-25",
+  "body": "Stock to order for Corner Cellar (demo)\n\nDemo Wholesale\n  Bag of ice 2kg: 8 left, order 20\n  Blended whisky 70cl: 3 left, order 12\n  Dry cider 500ml: 11 left, order 36\n\nDemo Wine Merchant\n  Merlot 75cl: 2 left, order 36\n  Sauvignon blanc 75cl: 9 left, order 30\n",
+  "view": {
+   "pic": "list",
+   "shop": "Corner Cellar (demo)",
+   "title": "5 products to order",
+   "lead": "Your stock list for Friday 25 December.",
+   "button": "Open stock",
+   "groups": [
+    {
+     "title": "Demo Wholesale",
+     "items": [
+      [
+       "Bag of ice 2kg",
+       "8 left",
+       "Order 20"
+      ],
+      [
+       "Blended whisky 70cl",
+       "3 left",
+       "Order 12"
+      ],
+      [
+       "Dry cider 500ml",
+       "11 left",
+       "Order 36"
+      ]
+     ]
+    },
+    {
+     "title": "Demo Wine Merchant",
+     "items": [
+      [
+       "Merlot 75cl",
+       "2 left",
+       "Order 36"
+      ],
+      [
+       "Sauvignon blanc 75cl",
+       "9 left",
+       "Order 30"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "for": "Owners, each morning",
+  "subject": "Yesterday at Corner Cellar (demo)",
+  "body": "Corner Cellar (demo), 2026-12-24\n\nYou took £215.12 from 52 sales, 7% down on the same day last week.\n\nRecord seal: 1429-950a11a3db26ed24\nKeep this email. The seal can show later whether records were removed.",
+  "view": {
+   "pic": "daily",
+   "shop": "Corner Cellar (demo)",
+   "title": "You took £215.12 yesterday",
+   "lead": "Thursday 24 December, 7% down on the same day last week.",
+   "stats": [
+    [
+     "Sales",
+     52
+    ],
+    [
+     "Same day last week",
+     "£232.40"
+    ]
+   ],
+   "tips": [],
+   "button": "Open Stokzo",
+   "note": "Record seal: 1429-950a11a3db26ed24. Keep this email. The seal can show later whether records were removed."
+  }
+ },
+ {
+  "for": "A supplier",
+  "subject": "Order 1 from Corner Cellar (demo)",
+  "body": "Hello,\n\nPlease supply:\n\n48 x Cola 500ml\n24 x Merlot 75cl\n\nOrder number: 1\nCorner Cellar (demo)",
+  "view": {
+   "pic": "list",
+   "shop": "Corner Cellar (demo)",
+   "title": "Order 1 from Corner Cellar (demo)",
+   "lead": "Please supply these for our order of Friday 25 December.",
+   "groups": [
+    {
+     "title": "Items",
+     "items": [
+      [
+       "Cola 500ml",
+       "Cases of 24",
+       "48"
+      ],
+      [
+       "Merlot 75cl",
+       "Cases of 6",
+       "24"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "for": "Owners",
+  "subject": "A data protection request needs an answer",
+  "body": "Somebody on your team sent a data protection request. Acknowledge it and answer within 30 days. Sign in and open Privacy.",
+  "view": {
+   "pic": "security",
+   "shop": "Corner Cellar (demo)",
+   "title": "A data protection request needs an answer",
+   "lead": "Somebody on your team sent a request. The law gives you 30 days.",
+   "button": "Open Privacy"
+  }
+ },
+ {
+  "for": "Anyone signing in on a new device",
+  "subject": "New sign-in to your account",
+  "body": "Hi Priya Owner,\n\nYour account was used on Safari on iPhone. If that was you, there is nothing to do. If not, change your password now and sign out other devices.",
+  "view": {
+   "pic": "security",
+   "shop": "Stokzo",
+   "title": "New sign-in to your account",
+   "lead": "Your account was used on Safari on iPhone.",
+   "button": "Check my account",
+   "note": "If that was you, there is nothing to do. If not, change your password now and sign out other devices."
+  }
+ }
+]

@@ -10,6 +10,7 @@ import * as sales from '../modules/sales.js';
 import * as stock from '../modules/stock.js';
 import * as orders from '../modules/orders.js';
 import * as imports from '../modules/products-import.js';
+import * as undoing from '../modules/undo.js';
 import * as devices from '../modules/devices.js';
 import * as edit from '../modules/products-edit.js';
 import * as people from '../modules/people.js';
@@ -36,8 +37,8 @@ async function me(c) {
   const { db, shop } = c, cfg = await setup.settings(db, shop.id), pay = cfg.payments, payments = KINDS.payments.registry;
   return {
     user: { id: c.person.id, name: c.person.name, role: c.person.role, auth: c.auth, manualLimit: c.person.manual_limit, perms: people.permsOf(c.person), reports: c.level === 3 || (c.auth === 'password' && !!c.person.can_reports), twoStep: !!c.person.totp_on, needsTwoStep: config.security.ownersNeedTwoStep && c.person.role === 'owner' && !c.person.totp_on },
-    shop: { id: shop.id, name: shop.name, timezone: shop.timezone, nation: shop.nation, alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, linkedCard: payments.get(pay.provider).linked, practice: payments.get(pay.provider).linked && !pay.live, printer: cfg.printer.mode !== 'none', askReceipt: cfg.receipt.print === 'ask', lookup: cfg.catalogue.provider !== 'none' },
-    rules: { age: config.age.rules, looksOver: config.age.looksOver, reasons: config.till.reasons, vatRates: config.tax.vatRates, maxQty: config.till.maxQty, passwordMin: config.security.passwordMin, replyDays: config.privacy.replyDays, breachHours: config.privacy.breachHours, leaveDays: config.pay.defaultLeaveDays, payBeforeTax: config.pay.beforeTax, labels: config.printing.labels, manualLimit: config.till.manualLimit, scopes: setup.SCOPES, nations: setup.NATIONS },
+    shop: { id: shop.id, name: shop.name, timezone: shop.timezone, nation: shop.nation, alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, linkedCard: payments.get(pay.provider).linked, practice: payments.get(pay.provider).linked && !pay.live, printer: cfg.printer.mode !== 'none', printsHere: cfg.printer.mode === 'till', askReceipt: cfg.receipt.print === 'ask', lookup: cfg.catalogue.provider !== 'none' },
+    rules: { age: config.age.rules, looksOver: config.age.looksOver, reasons: config.till.reasons, vatRates: config.tax.vatRates, maxQty: config.till.maxQty, passwordMin: config.security.passwordMin, replyDays: config.privacy.replyDays, breachHours: config.privacy.breachHours, leaveDays: config.pay.defaultLeaveDays, payBeforeTax: config.pay.beforeTax, labels: config.printing.labels, listMost: config.lists.most, manualLimit: config.till.manualLimit, scopes: setup.SCOPES, nations: setup.NATIONS },
     deals: await stock.liveDeals(db, shop, local(shop.timezone).date), shops: await business.myShops({ db, user: c.person }),
     categories: await db.all('SELECT id,name,vat_rate,rule,shop_id IS NOT NULL AS own FROM categories ORDER BY id'), suppliers: await db.all('SELECT id,name,lead_days FROM suppliers ORDER BY name'),
     team: await db.all('SELECT id,name,role FROM people WHERE active=1 ORDER BY name'),
@@ -79,6 +80,7 @@ export const routes = ({ live, cookies }) => [
   ['POST', /^\/api\/card\/([0-9a-f-]{36})\/signature$/, 'staff', (c, b, id) => sales.signCard(c, id, b.accepted === true)],
   ['GET', /^\/api\/print\/(\d{1,15})$/, 'staff', async (c, b, id) => await c.db.get('SELECT status,error FROM print_jobs WHERE id=?', Number(id)) ?? fail('missing', 'Not found', 404)],
   ['POST', /^\/api\/print\/(\d{1,15})\/take$/, 'staff', (c, b, id) => devices.takePrint(c, id)], ['POST', /^\/api\/print\/(\d{1,15})\/done$/, 'staff', (c, b, id) => devices.printDone(c, id, b)], ['POST', '/api/settings/agent/find', 'owner', devices.findPrinters],
+  ['GET', '/api/undo', 'staff', undoing.undoList], ['POST', /^\/api\/undo\/(\d{1,15})$/, 'staff', undoing.undo, true],
   ['POST', '/api/shift/open', 'staff', sales.openShift, true], ['POST', '/api/shift/close', 'staff', sales.closeShift, true], ['POST', '/api/drawer', 'staff', sales.drawer, true],
 
   ['POST', '/api/log', 'staff', reports.addEntry, true], ['GET', '/api/logs', 'manager', reports.logs], ['GET', '/api/dashboard', 'reports', reports.dashboard],

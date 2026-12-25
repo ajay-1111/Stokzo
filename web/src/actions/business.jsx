@@ -6,13 +6,14 @@ import { S, daysAgo, memory, refresh, toast, today } from '../lib/store.js';
 import { clockTime, many, mondayOf, need, pence, shiftDate } from '../lib/format.js';
 import { ask, Pick } from '../ui/Dialog.jsx';
 import { Area, Check, Choices, Field, Money, ProductPick, Row, Select, Ticks } from '../ui/controls.jsx';
+import { find as findIn } from '../../../shared/search.js';
 import { WORDS, dateAt } from '../screens/Business.jsx';
 import { pickLines } from './stock.jsx';
 
 /** Tick the products in an offer, with a box to find them. */
 function OfferProducts({ ids }) {
-  const [find, set] = useState(''), w = find.toLowerCase().trim();
-  return <><label className="field"><span>Find products</span><input name="find" value={find} onChange={e => set(e.target.value)} autoComplete="off" /></label><Ticks tall legend="Products in the offer" options={S.products.map(p => [`d${p.id}`, p.name, ids?.includes(p.id), !p.name.toLowerCase().includes(w)])} /></>;
+  const [find, set] = useState(''), fits = new Set(findIn(find, S.products).items.map(p => p.id));
+  return <><label className="field"><span>Find products</span><input name="find" value={find} onChange={e => set(e.target.value)} autoComplete="off" /></label><Ticks tall legend="Products in the offer" options={S.products.map(p => [`d${p.id}`, p.name, ids?.includes(p.id), !fits.has(p.id)])} /></>;
 }
 /** The moment when it is this date and time at the shop, whatever zone this device is in. */
 const atShop = (date, time) => { const u = new Date(`${date}T${time}:00Z`), real = new Date(u.toLocaleString('en-US', { timeZone: S.me.shop.timezone }) + ' UTC'); return new Date(2 * u - real).toISOString(); };

@@ -1,15 +1,14 @@
 // "Edit everything": one place to search and change products, prices, people, suppliers, categories, offers and shop details.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { find as findIn } from '../../../shared/search.js';
 import { api, refreshProducts } from '../lib/api.js';
 import { ask } from '../ui/Dialog.jsx';
-import { S, changed, rank, toast } from '../lib/store.js';
+import { S, changed, rank, toast, undoable } from '../lib/store.js';
 import { gbp, many, pence, pounds } from '../lib/format.js';
-import { Act, Buttons, Choices, Field, Panel, Select, Table, Top } from '../ui/controls.jsx';
+import { Act, Buttons, Choices, Field, PAGE, Pager, Panel, Select, Table, Top, keepWords, showTop, tidyName } from '../ui/controls.jsx';
 import { Goods } from '../ui/Art.jsx';
 import { loaded } from './loaded.jsx';
 
-/** How many products are drawn at once, so a shop with thousands stays quick. */
-const PAGE = 60;
 /** The boxes in the big table: what each is called, and how to show and read it. */
 const BOXES = [['price', 'Price (£)', pounds, v => pence(v, 'Price')], ['cost', 'Cost (£)', pounds, v => pence(v, 'Cost')], ['stock', 'In stock', String, v => { if (!/^\d{1,5}$/.test(v.trim())) throw new Error('Stock should be a whole number'); return Number(v); }]];
 /** Make a price tidy: as it is, to the nearest 5p, or ending in 9. */
@@ -27,8 +26,8 @@ async function manyPrices(set) {
 }
 /** Every product in one table that can be typed into, like a spreadsheet. */
 function Products() {
-  const [find, setFind] = useState(''), [only, setOnly] = useState('all'), [edits, setEdits] = useState({}), [shown, setShown] = useState(PAGE), [busy, setBusy] = useState(false), n = Object.keys(edits).length;
-  const list = useMemo(() => { const words = find.toLowerCase().split(/\s+/).filter(Boolean); return S.products.filter(p => (only === 'all' || (only === 'changed' ? edits[p.id] : only === 'label' ? p.labelDue : only === 'low' ? p.low : String(p.categoryId) === only)) && words.every(w => p.name.toLowerCase().includes(w) || p.codes.some(c => c.includes(w)))); }, [find, only, edits, S.products]);
+  const [find, setFind] = useState(''), [only, setOnly] = useState('all'), edits = S.edits, setEdits = v => { S.edits = typeof v === 'function' ? v(S.edits) : v; changed(); }, [page, go] = useState(0), top = useRef(null), [busy, setBusy] = useState(false), n = Object.keys(edits).length;
+  const { items: list, guessed } = useMemo(() => { return findIn(find, S.products.filter(p => (only === 'all' || (only === 'changed' ? edits[p.id] : only === 'label' ? p.labelDue : only === 'low' ? p.low : String(p.categoryId) === only))), { codes: p => p.codes }); }, [find, only, edits, S.products]);
   /** Remember one typed box, or forget it when it is back to how it was. */
   const type = (p, k, v) => setEdits(all => { const mine = { ...all[p.id], [k]: v }, box = BOXES.find(b => b[0] === k); if (v === (box ? box[2](p[k]) : String(p[k] ?? ''))) delete mine[k]; const next = { ...all, [p.id]: mine }; if (!Object.keys(mine).length) delete next[p.id]; return next; });
   /** Save every change together. If one is wrong, none are saved and nothing typed is lost. */
@@ -39,13 +38,13 @@ function Products() {
       const r = await api('/products/change', { items }); setEdits({}); await refreshProducts(); toast(`Saved ${many(r.saved, 'product')}`);
     } catch (e) { toast(e.message); if (e.code === 'changed') await refreshProducts(); } finally { setBusy(false); }
   };
-  const due = S.products.filter(p => p.labelDue).length, cell = (p, k) => edits[p.id]?.[k] ?? (BOXES.find(b => b[0] === k)?.[2](p[k]) ?? p[k]);
-  return <><Panel><div className="bar"><Field label="Search by name or barcode" name="find" type="search" onChange={e => { setFind(e.target.value); setShown(PAGE); }} /><Select label="Show" name="only" onChange={e => { setOnly(e.target.value); setShown(PAGE); }} options={[['all', 'All products'], ['changed', 'Changed, not saved'], ['low', 'Running low'], ['label', 'Needs a new shelf label'], ...S.me.categories.map(c => [String(c.id), c.name])]} />
+  const at = Math.min(page, Math.max(0, Math.ceil(list.length / PAGE) - 1)), due = S.products.filter(p => p.labelDue).length, cell = (p, k) => edits[p.id]?.[k] ?? (BOXES.find(b => b[0] === k)?.[2](p[k]) ?? p[k]);
+  return <><Panel><div className="bar"><Field label="Search by name or barcode" name="find" type="search" onChange={e => { setFind(e.target.value); go(0); }} /><Select label="Show" name="only" onChange={e => { setOnly(e.target.value); go(0); }} options={[['all', 'All products'], ['changed', 'Changed, not saved'], ['low', 'Running low'], ['label', 'Needs a new shelf label'], ...S.me.categories.map(c => [String(c.id), c.name])]} />
     <button type="button" data-act="manyPrices" onClick={() => manyPrices(setEdits)}>Change many prices</button><Act act="labels" disabled={!due}>{due ? `Print ${many(due, 'shelf label')}` : 'Shelf labels are up to date'}</Act><Act act="product">Add product</Act></div></Panel>
-    <Panel><div className="scroll"><table className="grid"><thead><tr><th>Product</th><th>Category</th>{BOXES.map(b => <th key={b[0]}>{b[1]}</th>)}<th>Margin</th><th /></tr></thead><tbody>{list.slice(0, shown).map(p => { let m = ''; try { const c = S.me.categories.find(x => x.id === Number(cell(p, 'categoryId'))), net = pence(cell(p, 'price')) / (1 + c.vat_rate / 100); m = net ? `${Math.round((1 - pence(cell(p, 'cost')) / net) * 100)}%` : ''; } catch { /* still typing */ }
-      return <tr key={p.id} className={edits[p.id] ? 'edited' : ''}><td><span className="named"><Goods p={p} /><input aria-label={`Name of ${p.name}`} value={cell(p, 'name')} maxLength="80" onChange={e => type(p, 'name', e.target.value)} /></span></td><td><select aria-label={`Category of ${p.name}`} value={cell(p, 'categoryId')} onChange={e => type(p, 'categoryId', e.target.value)}>{S.me.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></td>
-        {BOXES.map(([k, t]) => <td key={k}><input aria-label={`${t} of ${p.name}`} inputMode={k === 'stock' ? 'numeric' : 'decimal'} value={cell(p, k)} onChange={e => type(p, k, e.target.value)} /></td>)}<td className="num">{m}</td><td><Buttons><Act act="product" id={p.id} look="plain">More</Act><Act act="history" id={p.id} look="plain">Prices</Act></Buttons></td></tr>; })}</tbody></table></div>
-      {!list.length && <p className="muted">Nothing matches.</p>}{list.length > shown && <button type="button" onClick={() => setShown(shown + PAGE)}>Show more ({list.length - shown} left)</button>}</Panel>
+    <Panel>{guessed && <p className="guess" role="status">Nothing is spelled exactly like that. Did you mean one of these?</p>}<div className="scroll" ref={top}><table className="grid"><thead><tr><th>Product</th><th>Category</th>{BOXES.map(b => <th key={b[0]}>{b[1]}</th>)}<th>Margin</th><th /></tr></thead><tbody>{list.slice(at * PAGE, at * PAGE + PAGE).map(p => { let m = ''; try { const c = S.me.categories.find(x => x.id === Number(cell(p, 'categoryId'))), net = pence(cell(p, 'price')) / (1 + c.vat_rate / 100); m = net ? `${Math.round((1 - pence(cell(p, 'cost')) / net) * 100)}%` : ''; } catch { /* still typing */ }
+      return <tr key={p.id} className={edits[p.id] ? 'edited' : ''}><td><span className="named"><Goods p={p} /><input aria-label={`Name of ${p.name}`} value={cell(p, 'name')} maxLength="80" spellCheck lang="en-GB" onChange={e => type(p, 'name', e.target.value)} onBlur={e => { const was = e.target.value, r = tidyName(was); if (!edits[p.id]?.name || !r.changes.length) return; type(p, 'name', r.text); undoable.offer(() => { keepWords(r.changes); type(p, 'name', was); }); toast(`Spelling corrected: ${r.text}`); }} /></span></td><td><select aria-label={`Category of ${p.name}`} value={cell(p, 'categoryId')} onChange={e => type(p, 'categoryId', e.target.value)}>{S.me.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></td>
+        {BOXES.map(([k, t]) => <td key={k} data-t={t}><input aria-label={`${t} of ${p.name}`} inputMode={k === 'stock' ? 'numeric' : 'decimal'} value={cell(p, k)} onChange={e => type(p, k, e.target.value)} /></td>)}<td className="num" data-t="Margin">{m}</td><td><Buttons><Act act="product" id={p.id} look="plain">More</Act><Act act="history" id={p.id} look="plain">Prices</Act></Buttons></td></tr>; })}</tbody></table></div>
+      {!list.length && <p className="muted">Nothing matches.</p>}<Pager at={at} size={PAGE} all={list.length} go={n => { go(n); showTop(top.current); }} /></Panel>
     {n > 0 && <div className="savebar" role="status"><span>{many(n, 'product')} changed, not saved yet</span><button type="button" onClick={() => setEdits({})} disabled={busy}>Undo all</button><button type="button" className="go" id="saveall" onClick={save} disabled={busy}>Save all</button></div>}</>;
 }
 /** The other lists. Each row opens the full form. */
@@ -63,6 +62,6 @@ export const Manage = loaded(async () => {
   await refreshProducts(); const owner = rank(S.me.user) > 2, [deals, suppliers, staff, settings] = await Promise.all([api('/deals'), api('/suppliers'), owner ? api('/staff') : [], owner ? api('/settings') : {}]); return { ...settings, deals, suppliers, staff };
 }, d => {
   const tabs = TABS.filter(t => rank(S.me.user) >= t[2]), at = tabs.find(t => t[0] === S.tab)?.[0] ?? 'products';
-  return <><Top title="Edit everything" pic="stock" line="Search, type over anything, and save it all at once. Every change is recorded with who made it."><Act act="importFile">Import a price file</Act>{rank(S.me.user) > 2 && <Act act="go" view="log">See all changes</Act>}</Top>
+  return <><Top title="Edit everything" pic="stock" line="Search, type over anything, and save it all at once. Every change is recorded with who made it."><Act act="importFile">Import a price file</Act><Act act="undoList">Undo a change</Act>{rank(S.me.user) > 2 && <Act act="go" view="log">See all changes</Act>}</Top>
     <div className="tabs" role="group" aria-label="What to edit">{tabs.map(([k, t]) => <button type="button" key={k} data-tab={k} aria-pressed={k === at} onClick={() => { S.tab = k; changed(); }}>{t}</button>)}</div>{at === 'products' ? <Products /> : LISTS[at](d)}</>;
 });

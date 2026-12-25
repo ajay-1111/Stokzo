@@ -3,29 +3,32 @@ import { useEffect, useRef, useState } from 'react';
 import { oldEnough, withinHours, validBarcode, barcodeForms } from '../../../shared/rules.js';
 import { A } from '../lib/actions.js';
 import { api, online, refreshProducts } from '../lib/api.js';
-import { S, byId, cat, changed, memory, toast, today } from '../lib/store.js';
+import { S, byId, cat, changed, memory, toast, today, undoable } from '../lib/store.js';
 import { gbp, pence, pounds, uuid, when } from '../lib/format.js';
 import { add, basketChanged, canChange, ruleOf, saleLines, scan, tellCustomer, total } from '../lib/basket.js';
+import { deliver } from '../lib/printer.js';
 import { ask, Pick } from '../ui/Dialog.jsx';
-import { Approver, Buttons, Check, Choices, Field, Money, Row, Select, Table } from '../ui/controls.jsx';
+import { Approver, Buttons, Check, Choices, Field, Money, NameBox, PAGE, Pager, Row, Select, Table } from '../ui/controls.jsx';
 
-/** Sell something that will not scan. */
+/** Sell something that will not scan. If what they type is already on the system, they can pick it instead. */
 const manual = async ({ barcode = '', name = '', misread } = {}) => {
   if (!canChange()) return;
-  await ask({ title: 'Sell without a scan', ok: 'Add to basket',
+  const r = await ask({ title: 'Sell without a scan', ok: 'Add to basket',
     body: <>{barcode && <p>{misread ? `The number ${barcode} looks misread. Check it, or carry on below.` : `${barcode} is not on the system yet. The owner can match it later.`}</p>}
       <Choices legend="What is it?" name="categoryId" options={S.me.categories.map(c => [c.id, c.name])} /><Money label="Price each" name="price" required />
       <Choices legend="Why can’t it scan?" name="reason" options={Object.entries(S.me.rules.reasons)} value={barcode ? 'not_found' : null} />
-      <Row><Field label="Name (optional)" name="name" value={name} maxLength="80" /><Field label="Number under barcode (optional)" name="barcode" value={barcode} inputMode="numeric" maxLength="14" /></Row><Field label="Note (needed for Other)" name="note" maxLength="200" /></>,
+      <Row><NameBox label="Name (optional)" name="name" value={name} already /><Field label="Number under barcode (optional)" name="barcode" value={barcode} inputMode="numeric" maxLength="14" /></Row><Field label="Note (needed for Other)" name="note" maxLength="200" /></>,
     save: async d => {
+      if (!d.price) throw new Error('Enter a price');
       const price = pence(d.price, 'Price'); if (!price) throw new Error('Enter a price');
       if (d.reason === 'other' && !d.note.trim()) throw new Error('Add a short note');
       const code = d.barcode.trim(), known = code && S.products.find(p => p.codes.some(c => barcodeForms(code).includes(c)));
       if (known && d.reason !== 'price_differs') { add(known); toast(`Found it: ${known.name}`); return; }
       if (!S.basket.length) S.age = null;
       S.basket.push({ manual: true, categoryId: Number(d.categoryId), price, qty: 1, reason: d.reason, name: d.name.trim() || cat(d.categoryId).name, note: d.note.trim() || null, barcode: validBarcode(code) ? code : null });
-      S.find = ''; basketChanged();
+      S.last = S.basket.at(-1); S.find = ''; basketChanged();
     } });
+  if (String(r).startsWith('p:')) add(byId(r.slice(2)));
 };
 /** Record a refused sale. */
 const refuse = async () => {
@@ -85,7 +88,7 @@ function CashGiven({ due }) {
   let g = null; try { g = pence(text); } catch { /* still typing */ }
   return <><div className="big">{gbp(due)}</div><label className="field"><span>Cash given (£)</span><input ref={box} name="given" value={text} onChange={e => setText(e.target.value)} inputMode="decimal" autoComplete="off" required /></label>
     <Buttons>{[...new Set([due, Math.ceil(due / 500) * 500, Math.ceil(due / 1000) * 1000, Math.ceil(due / 2000) * 2000, 5000])].filter(n => n >= due).slice(0, 5).map(n => <button type="button" key={n} data-note={n} onClick={() => setText(pounds(n))}>{gbp(n)}</button>)}</Buttons>
-    <p id="change" aria-live="polite">{g == null ? 'Type an amount like 20.00' : g > due ? `Change to give: ${gbp(g - due)}` : g < due ? `${gbp(due - g)} left to pay by card` : 'No change to give'}</p></>;
+    <p id="change" aria-live="polite">{g == null ? 'Type an amount like 20.00' : g > due ? `Change to give: ${gbp(g - due)}` : g < due ? `${gbp(due - g)} left to pay by card` : 'No change to give'}</p><p className="muted">Paying part in cash? Type the cash they gave. The rest goes on a card.</p></>;
 }
 /** Ask for the cash given. */
 const takeCash = due => ask({ title: 'Cash', ok: 'Take cash', body: <CashGiven due={due} />, save: async d => { const g = pence(d.given, 'Cash given'); if (!g && due) throw new Error('Enter the cash given'); return [{ method: 'cash', amount: Math.min(g, due), tendered: g }]; } });
@@ -96,12 +99,17 @@ async function takeCard(amount) {
   if (!S.online && !S.attempt) return separate('The linked card machine needs a connection. ');
   S.attempt ??= { id: uuid(), amount };
   toast('Ask the customer to tap or insert their card');
-  let status, message;
-  try { ({ status, message } = await api('/card', S.attempt)); } catch (e) { if (!e.offline) { S.attempt = null; throw e; } status = 'unknown'; }
+  let status, message, wants;
+  try { ({ status, message, ask: wants } = await api('/card', S.attempt)); } catch (e) { if (!e.offline) { S.attempt = null; throw e; } status = 'unknown'; }
   while (!['approved', 'declined'].includes(status)) {
+    if (wants === 'signature') { // a few foreign cards still need a signed slip
+      const ok = await ask({ title: 'Check the signature', pic: 'card', ok: 'It matches', cancel: null, body: <><p>The card machine has printed a slip. Ask the customer to sign it, then compare it with the back of their card.</p><Pick value="no" look="stop">It does not match</Pick></> });
+      try { ({ status, message, ask: wants } = await api(`/card/${S.attempt.id}/signature`, { accepted: ok !== 'no' })); } catch (e) { wants = null; toast(e.message); }
+      continue;
+    }
     const r = await ask({ title: 'Did the card payment go through?', ok: 'Check again', cancel: null, body: <><p>The result for {gbp(amount)} is not clear. Look at the card machine before taking another payment, so the customer is not charged twice.</p><Pick value="no" look="stop">Cancel this payment</Pick></> });
     // Cancelling is confirmed by the card company, so the customer can never be charged for it later.
-    try { ({ status, message } = r === 'no' ? await api(`/card/${S.attempt.id}/cancel`, {}) : await api('/card/' + S.attempt.id)); if (message) toast(message); } catch (e) { toast(e.message); }
+    try { ({ status, message, ask: wants } = r === 'no' ? await api(`/card/${S.attempt.id}/cancel`, {}) : await api('/card/' + S.attempt.id)); if (message) toast(message); } catch (e) { toast(e.message); }
   }
   if (status === 'declined') { S.attempt = null; toast(message ?? 'Card not approved. Try another card or take cash.'); return null; }
   return { method: 'card', amount, attemptId: S.attempt.id };
@@ -128,11 +136,12 @@ async function finish(sale, payments) {
   const cash = payments.some(p => p.method === 'cash'), how = offline ? ` Saved on this till.${cash ? ' Open the drawer with its key.' : ''}` : done && !done.printer && cash ? ' Open the drawer by hand.' : '';
   tellCustomer({ thanks: true, change });
   if (change) sold(gbp(change), `Sold. Give this change.${how}`); else sold('Sold', how.trim() || (cash ? 'Exact cash' : 'Paid by card'));
+  if (done) { undoable.offer(() => oneSale(sale.id, true)); toast(`Sale of ${gbp(done.total)} saved`); }
   watchPrint(done?.printJob, cash);
 }
 /** If the printer did not do its job, say so while the customer is still there. */
 export async function watchPrint(job, cash) {
-  if (!job) return;
+  if (!job) return; await deliver(job);
   for (const ms of [2000, 4000]) {
     await new Promise(x => setTimeout(x, ms));
     const j = await api('/print/' + job).catch(() => null);
@@ -174,17 +183,27 @@ function Camera({ found }) {
 const CameraPick = () => { const go = useRef(null); return <><Camera found={v => { S.seen = v; go.current.click(); }} /><Pick value="seen" ref={go} hidden>Found</Pick></>; };
 
 /** One sale from the list, with a refund form for whatever has not come back yet. */
-async function oneSale(id) {
+async function oneSale(id, all) {
   const r = await api('/sales/' + id), can = r.sale.kind === 'sale' && r.lines.some(l => l.refundable > 0), refundId = uuid(), linked = r.payments.some(p => p.method === 'card');
   await ask({ title: `${r.sale.kind === 'refund' ? 'Refund' : 'Sale'} ${id.slice(0, 8)}`, ok: can ? 'Refund' : null, cancel: 'Close',
     body: <>{S.me.shop.printer && <button type="button" data-print="" onClick={async () => { try { watchPrint((await api(`/sales/${id}/print`, {})).printJob); toast('Printing receipt'); } catch (e) { toast(e.message); } }}>Print receipt</button>}
-      <Table heads={['Item', '#Qty', '#Total', ...(can ? ['Refund'] : [])]} rows={r.lines.map(l => [l.name, l.qty, gbp(l.line_total), ...(can ? [<input type="number" name={'l' + l.id} aria-label={`How many ${l.name} to refund`} min="0" max={l.refundable} defaultValue="0" />] : [])])} />
+      <Table heads={['Item', '#Qty', '#Total', ...(can ? ['Refund'] : [])]} rows={r.lines.map(l => [l.name, l.qty, gbp(l.line_total), ...(can ? [<input type="number" name={'l' + l.id} aria-label={`How many ${l.name} to refund`} min="0" max={l.refundable} defaultValue={all ? l.refundable : 0} />] : [])])} whole />
       {can && <><Select label="Give money back by" name="method" options={[...(linked ? [['card', 'Back to their card']] : []), ['cash', 'Cash'], ['card_unlinked', 'Separate card machine']]} /><Check name="restock" on>Put it back in stock</Check><Field label="Reason" name="reason" required /><Approver label="Approved by" /></>}</>,
     save: async d => {
       const lines = r.lines.map(l => ({ lineId: l.id, qty: Number(d['l' + l.id]) })).filter(l => l.qty); if (!lines.length) throw new Error('Choose how many to refund');
       const x = await api('/refunds', { id: refundId, saleId: id, lines, method: d.method, restock: !!d.restock, reason: d.reason, approver: { userId: Number(d.userId), pin: d.pin } });
       toast(`Refund ${gbp(-x.total)}${{ cash: ' in cash', card: ' sent back to their card', card_unlinked: ' on the card machine now' }[d.method]}`);
     } });
+}
+
+/** Let the next message put the basket back as it is now. It only works while the basket is not being paid for. */
+const putBackBasket = () => { const was = structuredClone(S.basket), age = S.age; undoable.offer(() => { if (!canChange()) return; S.basket = was; S.age = age; basketChanged(); }); };
+/** The latest sales, a page at a time. Older ones are fetched when they are wanted. */
+function SalesList({ first }) {
+  const [list, set] = useState(first), [page, go] = useState(0), [end, setEnd] = useState(first.length < S.me.rules.listMost), shown = list.slice(page * PAGE, page * PAGE + PAGE);
+  /** Turn the page, fetching older sales when the list runs out. */
+  const turn = async n => { if (!end && (n + 1) * PAGE >= list.length) { const more = await api(`/sales?before=${encodeURIComponent(list.at(-1).created_at)}`); set([...list, ...more]); setEnd(more.length < S.me.rules.listMost); } go(n); };
+  return <><div className="stack">{shown.map(s => <Pick key={s.id} value={s.id}>{when(s.created_at)}, {s.kind === 'refund' ? 'refund ' : ''}{gbp(s.total)}, {s.seller}</Pick>)}</div><Pager at={page} size={PAGE} all={list.length} more={!end} go={turn} /></>;
 }
 
 Object.assign(A, {
@@ -195,10 +214,12 @@ Object.assign(A, {
   add: d => { const p = byId(d.id); if (p) add(p); },
   /** One more of a line. */
   more: d => { if (canChange()) { S.basket[d.i].qty++; basketChanged(); } },
+  /** Take a whole line out. */
+  drop: d => { if (canChange()) { putBackBasket(); const [l] = S.basket.splice(d.i, 1); basketChanged(); toast(`${l.name} taken out`); } },
   /** One less of a line. */
   less: d => { if (canChange()) { if (--S.basket[d.i].qty < 1) S.basket.splice(d.i, 1); basketChanged(); } },
   /** Empty the basket. */
-  clear: () => { if (canChange()) { S.basket = []; S.age = null; basketChanged(); } },
+  clear: () => { if (canChange()) { putBackBasket(); S.basket = []; S.age = null; basketChanged(); toast('Basket cleared'); } },
   /** Take payment. */
   pay: d => pay(d.how),
   /** Go to the basket on a small screen. */
@@ -217,7 +238,7 @@ Object.assign(A, {
   /** Open the drawer without a sale, with a reason. */
   drawer: async () => { if (!S.me.shift && !(await startShift())) return; await ask({ title: 'Open drawer without a sale', ok: 'Open drawer', body: <><Choices legend="What for?" name="kind" options={[['no_sale', 'Give change'], ['safe_drop', 'Move cash to safe'], ['pay_out', 'Take cash out'], ['pay_in', 'Put cash in']]} /><Money label="Amount, if cash moves" name="amount" /><Field label="Reason" name="reason" required maxLength="200" /></>, save: async d => { const r = await api('/drawer', { kind: d.kind, reason: d.reason, amount: d.kind === 'no_sale' ? 0 : pence(d.amount) }); toast(r.printer ? 'Drawer opening recorded' : 'Recorded. Open the drawer by hand.'); watchPrint(r.printJob, true); } }); },
   /** Look back at sales, print a receipt or give a refund. */
-  recent: async () => { const list = await api('/sales'), id = await ask({ title: 'Recent sales', ok: null, cancel: 'Close', body: list.length ? <div className="stack">{list.slice(0, 25).map(s => <Pick key={s.id} value={s.id}>{when(s.created_at)}, {s.kind === 'refund' ? 'refund ' : ''}{gbp(s.total)}, {s.seller}</Pick>)}</div> : <p>No sales yet.</p> }); if (id) await oneSale(id); },
+  recent: async () => { const list = await api('/sales'), id = await ask({ title: 'Recent sales', ok: null, cancel: 'Close', body: list.length ? <SalesList first={list} /> : <p>No sales yet.</p> }); if (id) await oneSale(id); },
   /** Sales kept on this till, waiting to be sent. */
   queue: () => ask({ title: 'Sales waiting to send', ok: 'Send now', cancel: 'Close', body: <Table heads={['When', '#Paid', 'Status']} rows={S.queue.map(q => [when(q.createdAt), gbp(q.payments.reduce((t, p) => t + p.amount, 0)), q.error ? <span className="bad">{q.error}</span> : 'Waiting'])} />, save: sync }),
   /** Scan with the camera. */

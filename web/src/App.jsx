@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { S, changed, refresh, toast, useStore } from './lib/store.js';
 import { api, load } from './lib/api.js';
+import { follow, noteMove, startAt } from './lib/moves.js';
 import { run } from './lib/actions.js';
 import { calm } from './lib/look.js';
 import { onCustomerOpen, tellCustomer } from './lib/basket.js';
@@ -18,9 +19,11 @@ import { Till } from './screens/Till.jsx';
 import { Dashboard, Fix, Home, Reports, Stock } from './screens/Shop.jsx';
 import { Log, Mine, Setup, Team } from './screens/Office.jsx';
 import { Orders, Privacy, Rota, Shops } from './screens/Business.jsx';
+import { Devices } from './screens/Devices.jsx';
+import { Manage } from './screens/Manage.jsx';
 import { VIEWS, firstView, menu, roleName } from './screens/views.js';
 
-const SCREENS = { home: Home, dashboard: Dashboard, till: Till, stock: Stock, reports: Reports, fix: Fix, team: Team, setup: Setup, mine: Mine, log: Log, orders: Orders, rota: Rota, shops: Shops, privacy: Privacy };
+const SCREENS = { devices: Devices, manage: Manage, home: Home, dashboard: Dashboard, till: Till, stock: Stock, reports: Reports, fix: Fix, team: Team, setup: Setup, mine: Mine, log: Log, orders: Orders, rota: Rota, shops: Shops, privacy: Privacy };
 
 /** Says when the till is offline or sales are waiting. */
 function NetBar() {
@@ -34,7 +37,7 @@ function Rail() {
 }
 /** Everything somebody sees after signing in. */
 function Shell() {
-  const u = S.me.user, Screen = SCREENS[S.view];
+  const u = S.me.user, Screen = SCREENS[S.view]; useEffect(noteMove);
   return <><header><Logo /><strong>{S.me.shop.name}</strong><Act act="find">Find</Act><Act act="person_menu" look="me"><span>{u.name.split(' ')[0]}</span><small>{roleName(u)}</small></Act></header>
     {S.me.shop.practice && <div className="net practice">Practice card machine. No card money is being taken.</div>}<NetBar />
     <div className="frame"><Rail /><main id="view" className={S.view === 'till' ? 'wide' : ''}><Screen key={S.view + S.me.shop.id} /></main></div></>;
@@ -52,17 +55,18 @@ function useLive() {
   useEffect(() => { if (!sees) return; let soon; const events = new EventSource('/api/events'); events.onmessage = () => { clearTimeout(soon); soon = setTimeout(() => { if (S.view === 'dashboard' && !S.dialog) refresh(); }, 400); }; return () => { clearTimeout(soon); events.close(); }; }, [id, shop, sees]);
   useEffect(() => { if (!id) return; sync(); const t = setInterval(() => { if (!S.online || S.queue.length) api('/me').then(sync).catch(() => {}); }, 10000); return () => clearInterval(t); }, [id]);
   useEffect(() => onCustomerOpen(() => { if (S.me) tellCustomer(); }), []);
+  useEffect(() => { if (id) return follow(); }, [id]);
   useEffect(() => { const f = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && S.me && !S.dialog) { e.preventDefault(); run('find'); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
 }
 /** A soft light that follows the pointer across a card. */
 const shine = e => { const c = e.pointerType === 'mouse' && !calm() && e.target.closest?.('.item,.quick button'); if (!c) return; const b = c.getBoundingClientRect(); c.style.setProperty('--x', `${e.clientX - b.left}px`); c.style.setProperty('--y', `${e.clientY - b.top}px`); };
 /** The start of everything. */
 export function App() {
-  useStore(); useLive(); useEffect(() => { load().then(() => { if (S.me) { S.view = firstView(); changed(); } }).catch(e => toast(e.message)); }, []);
+  useStore(); useLive(); useEffect(() => { load().then(() => { if (S.me) S.view = startAt(); }).catch(e => toast(e.message)).finally(() => { S.starting = false; changed(); }); }, []);
   if (location.hash === '#display') return <Display />;
-  if (!S.ready) return null;
-  if (S.me && !VIEWS[S.view][1](S.me.user)) S.view = firstView();
+  if (!S.ready || S.starting) return null; // the right screen first, never a flash of the wrong one
+  if (S.me && !VIEWS[S.view]?.[1](S.me.user)) S.view = firstView();
   return <div className="app" onPointerMove={shine}>{S.me ? <Shell /> : <Outside />}<DialogHost />
     {S.sold && <button type="button" id="sold" key={S.sold.key} aria-live="assertive" onClick={() => { S.sold = null; changed(); }}><Bit name="sold" /><div><span>{S.sold.note}</span><b>{S.sold.head}</b></div></button>}
-    <div id="toast" data-n={S.toasts} role="status" aria-live="polite">{S.toast}</div></div>;
+    <div id="toast" data-n={S.toasts} role="status" aria-live="polite">{S.toast}{S.undo && <button type="button" id="undo" onClick={() => run('undoNow')}>Undo</button>}</div></div>;
 }

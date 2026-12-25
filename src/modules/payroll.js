@@ -99,7 +99,7 @@ export async function correctPayslip({ db, shop, user }, b) {
   return payslipRow(db, key);
 }
 /** The latest payslips for everyone. */
-export const allPayslips = async ({ db }) => (await db.all(ROW + 'ORDER BY p.id DESC LIMIT 100')).map(p => shape(db, p));
+export const allPayslips = async ({ db }) => (await db.all(ROW + 'ORDER BY p.id DESC LIMIT ' + config.lists.most)).map(p => shape(db, p));
 /** Your own issued payslips. */
 export const myPayslips = async ({ db, user }) => (await db.all(ROW + `WHERE p.user_id=? AND p.status='issued' ORDER BY p.pay_date DESC, p.id DESC`, user.id)).map(p => shape(db, p));
 /** A payslip as a PDF. Employees can only open their own. */

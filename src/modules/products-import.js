@@ -1,4 +1,5 @@
 // Adds and updates many products at once from a wholesaler's price file, and looks up unknown barcodes.
+import { canUndo } from './undo.js';
 import { fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
 import { int, id, text, list } from '../shared/Validator.js';
@@ -28,12 +29,13 @@ export async function importProducts(ctx, b) {
   }
   const summary = { add: add.length, change: change.length, same: rows.length - add.length - change.length - problems.length, problems: problems.slice(0, 50), problemCount: problems.length, examples: [...add.slice(0, 5).map(r => `New: ${r.name}`), ...change.slice(0, 5).map(r => `Change: ${r.p.name}`)] };
   if (!b.apply) return summary;
+  const kept = {}, part = { ...ctx, kept }; let undo;
   await db.tx(async () => {
-    for (const r of add) await saveProduct(ctx, { name: r.name, categoryId: category.id, supplierId: supplier?.id, price: r.price, cost: r.cost ?? 0, caseSize: r.caseSize ?? 1, codes: [r.code] });
-    for (const { p, ...r } of change) await saveProduct(ctx, { ...currentAs(p), price: b.prices && r.price != null ? r.price : p.price, cost: r.cost ?? p.cost, caseSize: r.caseSize ?? p.case_size });
-    await audit(db, shop.id, user.id, 'products_imported', '', { add: add.length, change: change.length });
+    for (const r of add) await saveProduct(part, { name: r.name, categoryId: category.id, supplierId: supplier?.id, price: r.price, cost: r.cost ?? 0, caseSize: r.caseSize ?? 1, codes: [r.code] });
+    for (const { p, ...r } of change) await saveProduct(part, { ...currentAs(p), price: b.prices && r.price != null ? r.price : p.price, cost: r.cost ?? p.cost, caseSize: r.caseSize ?? p.case_size });
+    await audit(db, shop.id, user.id, 'products_imported', '', { add: add.length, change: change.length }); undo = await canUndo(ctx, 'edit', `Price file: ${add.length} new, ${change.length} changed`, kept);
   });
-  return { ...summary, saved: true };
+  return { ...summary, saved: true, undo };
 }
 /** Ask the shop's chosen product database about a barcode. */
 export async function lookupBarcode({ db, shop }, b) {
