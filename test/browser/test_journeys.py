@@ -27,8 +27,7 @@ def open_till(one, float_: str = "100") -> None:
 
 def test_the_wrong_door_says_so(person):
     """An owner who uses the team door is told where to go."""
-    p = person().page
-    p.goto(person().shop.url + "/#team")
+    p = person().open("#team")
     p.fill("[name=email]", "owner@demo.test")
     p.fill("[name=password]", "demo-owner-1")
     p.click("button.go")
@@ -302,7 +301,7 @@ def test_inviting_somebody_and_their_first_sign_in(person):
     assert "Invitation sent" in one.save()
     link = "A" * 43
     shop.sql("INSERT INTO user_tokens (token_hash,user_id,org_id,kind,expires_at) SELECT %s,id,org_id,'invite',now()+interval '1 day' FROM users WHERE name='Noor New'", hashlib.sha256(link.encode()).hexdigest())
-    x.goto(f"{shop.url}/#set={link}")
+    new.open(f"#set={link}")
     x.wait_for_selector("#set")
     assert link not in x.url  # the link is taken out of the address bar at once
     x.fill("[name=password]", "velvet harbour tiger")
@@ -320,14 +319,13 @@ def test_inviting_somebody_and_their_first_sign_in(person):
 def test_signing_up_and_forgetting_a_password(person):
     """A new business can sign up. Asking for a reset never says whether the address exists."""
     one = person()
-    p, url = one.page, one.shop.url
-    p.goto(url)
+    p = one.open()
     p.click("#signup")
     for box, text in {"shop": "Hill Wines", "name": "Sam Hill", "email": "sam@hill.test"}.items():
         p.fill(f"[name={box}]", text)
     p.check("[name=agree]")
     assert "email" in one.save()
-    p.goto(url + "/#owner")
+    one.open("#owner")
     p.click("#forgot")
     p.fill("dialog [name=email]", "nobody@demo.test")
     assert "If there is an account" in one.save()
@@ -339,11 +337,38 @@ def test_the_keyboard_is_enough(person):
     p.click("[data-view=till]")
     p.wait_for_selector(".item")
     reached = set()
-    for _ in range(60):
-        p.keyboard.press("Tab")
+    for key in ["Tab"] * 40 + ["Shift+Tab"] * 80:  # forwards to the end, then back to the menu
+        p.keyboard.press(key)
         reached.add(p.evaluate("() => document.activeElement?.dataset?.act ?? document.activeElement?.tagName"))
     assert {"go", "tap", "add"} <= reached
     p.keyboard.press("Control+k")
     p.wait_for_selector("dialog[open]")
     p.keyboard.press("Escape")
     p.wait_for_selector("dialog[open]", state="detached")
+
+
+def test_the_till_starts_again_without_internet(person):
+    """Close and open the till while the connection is down: it still opens, and still sells for cash."""
+    one = person("staff", offline=True)
+    p = one.page
+    p.evaluate("() => navigator.serviceWorker.ready.then(() => true)")
+    open_till(one)
+    p.wait_for_timeout(1000)
+    one.shop.stop()
+    p.reload(wait_until="commit")
+    try:
+        p.wait_for_selector("nav")
+        one.go("till")
+        p.click(".item:has-text('Cola')")
+        p.click("[data-how=cash]")
+        p.wait_for_selector("[name=given]")
+        p.click("dialog .go")
+        empty_basket(p)
+        assert p.evaluate("() => JSON.parse(localStorage.queue).length") == 1
+    finally:
+        one.shop.start()
+    for _ in range(60):
+        if p.evaluate("() => JSON.parse(localStorage.queue).length") == 0:
+            break
+        p.wait_for_timeout(500)
+    assert p.evaluate("() => JSON.parse(localStorage.queue).length") == 0

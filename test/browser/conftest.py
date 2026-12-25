@@ -17,6 +17,7 @@ from urllib.request import urlopen
 import psycopg
 import pytest
 from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 ROOT = Path(__file__).resolve().parents[2]
 ADMIN = os.environ.get("TEST_DATABASE_ADMIN_URL", "postgres://postgres@localhost:5432")
@@ -56,8 +57,13 @@ class Shop:
         }
         subprocess.run(["node", "scripts/setup.js", "--demo"], cwd=ROOT, env=env, check=True, capture_output=True)
         self.sql("UPDATE shops SET alcohol_from='00:00', alcohol_to='00:00'")  # tests can run at any hour
+        self.env = env
         self.log = open(ROOT / ".browser-test.log", "w+", encoding="utf8")
-        self.server = subprocess.Popen(["node", "src/main.js"], cwd=ROOT, env=env, stdout=self.log, stderr=self.log)
+        self.start()
+
+    def start(self) -> None:
+        """Switch the server on and wait until it answers."""
+        self.server = subprocess.Popen(["node", "src/main.js"], cwd=ROOT, env=self.env, stdout=self.log, stderr=self.log)
         for _ in range(100):
             try:
                 urlopen(self.url + "/healthz", timeout=1)
@@ -65,6 +71,11 @@ class Shop:
             except (URLError, ConnectionError):
                 time.sleep(0.2)
         raise RuntimeError("The server did not start. See .browser-test.log")
+
+    def stop(self) -> None:
+        """Switch the server off, as a power cut or lost connection would."""
+        self.server.terminate()
+        self.server.wait(15)
 
     def sql(self, text: str, *values):
         """Run SQL as the administrator and return the rows, if there are any."""
@@ -79,8 +90,7 @@ class Shop:
 
     def close(self) -> None:
         """Stop the server and remove the database."""
-        self.server.terminate()
-        self.server.wait(15)
+        self.stop()
         self.log.close()
         with psycopg.connect(f"{ADMIN}/postgres", autocommit=True) as db:
             db.execute(f"DROP DATABASE {self.name} WITH (FORCE)")
@@ -89,21 +99,31 @@ class Shop:
 class Person:
     """Somebody using Stokzo in their own browser window."""
 
-    def __init__(self, browser, shop: Shop, width: int = 1280, height: int = 860, touch: bool = False) -> None:
-        """Open a window of a certain size."""
+    def __init__(self, browser, shop: Shop, width: int = 1280, height: int = 860, touch: bool = False, offline: bool = False) -> None:
+        """Open a window of a certain size. The offline copy of the app is kept only when a test is about it."""
         more = {"has_touch": True} if touch else {}
         if touch and ENGINE != "firefox":
             more["is_mobile"] = True
         self.shop, self.troubles, self.said = shop, [], 0
-        self.context = browser.new_context(viewport={"width": width, "height": height}, locale="en-GB", accept_downloads=True, **more)
+        self.context = browser.new_context(viewport={"width": width, "height": height}, locale="en-GB", accept_downloads=True, service_workers="allow" if offline else "block", **more)
         self.page: Page = self.context.new_page()
         self.page.set_default_timeout(12000)
         self.page.on("pageerror", lambda e: self.troubles.append(str(e)))
 
+    def open(self, place: str = "") -> Page:
+        """Go to a page. Firefox's test driver sometimes loses the first request of a new window, so it is asked again."""
+        for last in (False, False, True):
+            try:
+                self.page.goto(f"{self.shop.url}/{place}", wait_until="commit", timeout=12000 if last else 4000)
+                break
+            except PlaywrightTimeout:
+                if last:
+                    raise
+        return self.page
+
     def sign_in(self, who: str) -> "Person":
         """Sign in as owner, manager or staff."""
-        p = self.page
-        p.goto(self.shop.url + ("/#owner" if who == "owner" else "/#team"))
+        p = self.open("#owner" if who == "owner" else "#team")
         p.fill("[name=email]", f"{who}@demo.test")
         p.fill("[name=password]", f"demo-{who}-1")
         p.click("button.go")
@@ -143,12 +163,18 @@ class Person:
 
 
 @pytest.fixture(scope="session")
-def browser():
-    """The browser engine for this run."""
+def engines():
+    """The program that drives the browsers."""
     with sync_playwright() as p:
-        b = getattr(p, ENGINE).launch()
-        yield b
-        b.close()
+        yield p
+
+
+@pytest.fixture
+def browser(engines):
+    """A fresh browser for every test, so one test can never disturb the next."""
+    b = getattr(engines, ENGINE).launch()
+    yield b
+    b.close()
 
 
 @pytest.fixture(scope="module")

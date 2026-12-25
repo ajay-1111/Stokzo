@@ -45,7 +45,7 @@ def test_pages_before_signing_in(person, touch, sizes):
     one, wrong = start(person, touch), []
     for place, there in {"": ".hero", "#owner": "#login", "#team": "#login", "#privacy": ".paper", "#display": ".display"}.items():
         one.page.goto("about:blank")
-        one.page.goto(f"{one.shop.url}/{place}")
+        one.open(place)
         one.page.wait_for_selector(there)
         wrong += check(one.page, touch, sizes, place or "home page")
     assert not wrong, "\n".join(wrong)
