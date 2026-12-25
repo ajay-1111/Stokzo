@@ -19,6 +19,7 @@ function open(at) {
 export function startAt() { const at = location.hash.match(/^#\/([a-z]+(?:\/\w+)?)$/)?.[1]; if (at) open(at); else S.view = firstView(); return S.view; }
 /** Write the current screen into the history. Called after every draw, so any way of changing screen counts. */
 export function noteMove() {
+  if (still) requestAnimationFrame(() => requestAnimationFrame(() => { still = false; })); // the new screen is up, so scrolling is the person's again
   const at = place(); if (at === here) return;
   const first = here === null || history.state?.at === at; here = at; history[first ? 'replaceState' : 'pushState']({ at }, '', `#/${at}`);
 }
