@@ -19,7 +19,7 @@
 - **Trust:** sealed records that show any tampering, privacy tools for UK GDPR, two-step sign-in, and encrypted backups.
 - **Connect:** card machines, barcode databases, stock systems and email, all chosen on a screen.
 
-**[Open the design document](docs/lld.html)** for every feature with its flow diagram, rules and tests. GitHub shows it as code, so download it and open it in a browser.
+**[Open the design document](docs/lld.html)** for every feature with its flow diagram, steps, rules, refusals and tests, plus the data dictionary, role matrix and traceability. GitHub shows it as code, so download it and open it in a browser.
 
 ## Try it in two minutes
 

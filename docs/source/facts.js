@@ -24,8 +24,13 @@ export const addresses = (() => {
     return { method, path, who, about };
   });
 })();
-/** Every table, its columns and what it is for. */
-export const tables = (() => { const s = read('migrations/001_base.sql'); return [...s.matchAll(/^CREATE TABLE (\w+) \(([\s\S]*?)\);/gm)].map(([, name, body]) => ({ name, columns: body.replace(/--.*$/gm, '').split(/,(?![^(]*\))/).map(c => c.trim().split(/\s+/)[0]).filter(c => /^[a-z_]+$/.test(c)) })); })();
+/** Every table, with each column, its type and the rules the database itself keeps. */
+export const tables = (() => { const s = read('migrations/001_base.sql'); return [...s.matchAll(/^CREATE (?:UNLOGGED )?TABLE (\w+) \(([\s\S]*?)\);/gm)].map(([, name, raw]) => {
+  const parts = raw.replace(/--.*$/gm, '').split(/,(?![^(]*\))/).map(c => c.trim().replace(/\s+/g, ' ')).filter(Boolean), columns = parts.filter(c => /^[a-z_]+ /.test(c)).map(c => { const [, col, type, rest] = c.match(/^(\w+) (\w+(?:\[\])?)(.*)$/); return { name: col, type, needed: /NOT NULL|PRIMARY KEY/.test(rest), rule: [...(rest.match(/REFERENCES (\w+)/) ? [`links to ${rest.match(/REFERENCES (\w+)/)[1]}`] : []), ...(/PRIMARY KEY/.test(rest) ? ['identifies the row'] : []), ...(/UNIQUE/.test(rest) ? ['never repeated'] : []), ...(rest.match(/CHECK \((.*)\)$/) ? [rest.match(/CHECK \((.*)\)$/)[1]] : [])].join('; ') }; });
+  return { name, columns, rules: parts.filter(c => /^(PRIMARY|UNIQUE|FOREIGN|CHECK)/.test(c)) };
+}); })();
+/** Every way the server says no: the code, what the person sees, and the web status. */
+export const refusals = ['src/modules', 'src/server', 'src/shared', 'src/integrations'].flatMap(js).flatMap(f => [...read(f).matchAll(/(?:(?:fail|broken)\(|new AppError\((\d{3}), )'(\w+)', (['`])((?:(?!\3)[^\\]|\\.)*)\3(?:, (\d{3}))?/g)].map(m => ({ code: m[2], file: f, status: Number(m[1] ?? m[5] ?? 400), message: m[4].replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, '…') })));
 /** Every setting, flattened, with its starting value. */
 export const settings = (() => { const out = [], walk = (o, p) => { for (const [k, v] of Object.entries(o)) if (k !== '//') { if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, [...p, k]); else out.push([[...p, k].join('.'), Array.isArray(v) ? JSON.stringify(v) : String(v)]); } }; walk(JSON.parse(read('config/default.json')), []); return out; })();
 /** Every test, by file. */
