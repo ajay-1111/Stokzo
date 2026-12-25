@@ -1,6 +1,6 @@
 // npm run docs          makes docs/lld.html, the illustrated design document, from docs/source and the code itself.
 import { writeFileSync, readFileSync, statSync } from 'node:fs';
-import { storeArt, scene, bit } from '../public/art.js';
+import { storeArt, scene, bit } from '../web/src/art.js';
 import { flow, talk, safe } from '../docs/source/draw.js';
 import { classes, modules, addresses, tables, settings, tests, refusals, version } from '../docs/source/facts.js';
 import { FEATURES } from '../docs/source/features.js';
@@ -9,7 +9,7 @@ import { HOLDS } from '../src/modules/privacy.js';
 import { KINDS } from '../src/integrations/index.js';
 import { email } from '../src/integrations/email.js';
 
-const at = new URL('../docs/lld.html', import.meta.url), font = readFileSync(new URL('../public/albert.woff2', import.meta.url)).toString('base64'), testCount = tests.reduce((n, t) => n + t.names.length, 0);
+const at = new URL('../docs/lld.html', import.meta.url), font = readFileSync(new URL('../web/public/albert.woff2', import.meta.url)).toString('base64'), testCount = tests.reduce((n, t) => n + t.names.length, 0);
 /** A table. */
 const table = (heads, rows) => `<div class="pan"><table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 /** A list with ticks. */

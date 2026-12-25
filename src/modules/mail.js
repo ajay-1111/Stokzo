@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { config } from '../shared/Config.js';
 /** Make text safe to put inside HTML. */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-/** The pictures an email can have, in public/email. */
+/** The pictures an email can have, in assets/email. */
 export const PICTURES = ['low', 'list', 'payslip', 'wages', 'daily', 'security'];
 const INK = '#1c1014', SOFT = '#6d5b60', LINE = '#f1e9eb', ROSE = '#fbf1f3', BRAND = '#9c1433', AMBER = '#a65a00';
 const FONT = `font-family:'Albert Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
@@ -40,6 +40,6 @@ const saved = {};
 export function message(m, { appUrl }) {
   const base = { to: m.recipient, subject: m.subject, text: m.body }, view = m.view ? JSON.parse(m.view) : null;
   if (!view || !PICTURES.includes(view.pic)) return base;
-  saved[view.pic] ??= readFileSync(new URL(`../../public/email/${view.pic}.png`, import.meta.url));
+  saved[view.pic] ??= readFileSync(new URL(`../../assets/email/${view.pic}.png`, import.meta.url));
   return { ...base, html: renderEmail(view, { appUrl }), attachments: [{ filename: `${view.pic}.png`, content: saved[view.pic], cid: `${view.pic}@stokzo`, contentDisposition: 'inline' }] };
 }

@@ -12,7 +12,7 @@ import { sha, token } from '../src/shared/tokens.js';
 import { audit } from '../src/shared/AuditTrail.js';
 import { saleHash } from '../src/modules/records.js';
 import { createBusiness } from '../src/modules/business.js';
-import { vatInside } from '../public/rules.js';
+import { vatInside } from '../shared/rules.js';
 
 /** Create a business, its first shop and its owner, with a password and PIN. */
 export async function makeShop(db, { password, pin, ...who }) {

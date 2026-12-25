@@ -3,7 +3,7 @@ import { fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
 import { int, id, text, list } from '../shared/Validator.js';
 import { audit } from '../shared/AuditTrail.js';
-import { normaliseScan, validBarcode } from '../../public/rules.js';
+import { normaliseScan, validBarcode } from '../../shared/rules.js';
 import { findByBarcode, saveProduct } from './stock.js';
 import { integration } from './settings.js';
 
