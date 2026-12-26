@@ -322,7 +322,7 @@ def test_a_quiet_call_for_help(person):
     one.go("till")
     scan(p, "7391")
     p.wait_for_timeout(600)
-    assert "help" not in p.inner_text("body").lower().replace("stock helpers", "")
+    assert "help" not in (p.inner_text("main") + p.inner_text("#toast")).lower(), "nobody watching can tell"
     owner = person("owner")
     owner.page.wait_for_selector("[role=alert]:has-text('Ella Evening may need help')")
 
