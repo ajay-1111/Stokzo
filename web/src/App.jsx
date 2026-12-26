@@ -1,10 +1,11 @@
 // The whole app: the right page for whoever is here, and the frame around every screen.
 import { useEffect, useState } from 'react';
-import { S, changed, refresh, toast, useStore } from './lib/store.js';
+import { S, changed, memory, refresh, toast, useStore } from './lib/store.js';
 import { api, load } from './lib/api.js';
 import { follow, noteMove, startAt } from './lib/moves.js';
 import { run } from './lib/actions.js';
 import { calm } from './lib/look.js';
+import { showIn } from './lib/language.js';
 import { onCustomerOpen, tellCustomer } from './lib/basket.js';
 import { sync } from './actions/till.jsx';
 import './actions/stock.jsx';
@@ -23,9 +24,17 @@ import { Customers } from './screens/Customers.jsx';
 import { Orders, Privacy, Rota, Shops } from './screens/Business.jsx';
 import { Devices } from './screens/Devices.jsx';
 import { Manage } from './screens/Manage.jsx';
+import { Money } from './screens/Money.jsx';
+import { Care } from './screens/Care.jsx';
+import { Helpers } from './screens/Helpers.jsx';
+import { Neighbours, Online } from './screens/Online.jsx';
+import { OrderPage } from './screens/OrderPage.jsx';
+import { SelfCheckout } from './screens/SelfCheckout.jsx';
+import './actions/shop.jsx';
+import { finishConnect } from './actions/shop.jsx';
 import { VIEWS, firstView, menu, roleName } from './screens/views.js';
 
-const SCREENS = { customers: Customers, devices: Devices, manage: Manage, home: Home, dashboard: Dashboard, till: Till, stock: Stock, reports: Reports, fix: Fix, team: Team, setup: Setup, mine: Mine, log: Log, orders: Orders, rota: Rota, shops: Shops, privacy: Privacy };
+const SCREENS = { money: Money, care: Care, helpers: Helpers, online: Online, neighbours: Neighbours, customers: Customers, devices: Devices, manage: Manage, home: Home, dashboard: Dashboard, till: Till, stock: Stock, reports: Reports, fix: Fix, team: Team, setup: Setup, mine: Mine, log: Log, orders: Orders, rota: Rota, shops: Shops, privacy: Privacy };
 
 /** Says when the till is offline or sales are waiting. */
 function NetBar() {
@@ -64,11 +73,11 @@ function useLive() {
 const shine = e => { const c = e.pointerType === 'mouse' && !calm() && e.target.closest?.('.item,.quick button'); if (!c) return; const b = c.getBoundingClientRect(); c.style.setProperty('--x', `${e.clientX - b.left}px`); c.style.setProperty('--y', `${e.clientY - b.top}px`); };
 /** The start of everything. */
 export function App() {
-  useStore(); useLive(); useEffect(() => { load().then(() => { if (S.me) S.view = startAt(); }).catch(e => toast(e.message)).finally(() => { S.starting = false; changed(); }); }, []);
-  if (location.hash === '#display') return <Display />;
+  useStore(); useLive(); const lang = S.me ? S.me.user.lang ?? 'en' : memory.get('lang', 'en'); useEffect(() => { showIn(lang).then(changed); }, [lang]); useEffect(() => { load().then(() => { if (S.me) { S.view = startAt(); finishConnect(); } }).catch(e => toast(e.message)).finally(() => { S.starting = false; changed(); }); }, []);
+  if (location.hash === '#display') return <Display />; if (location.hash.startsWith('#order=')) return <OrderPage slug={location.hash.slice(7)} />;
   if (!S.ready || S.starting) return null; // the right screen first, never a flash of the wrong one
   if (S.me && !VIEWS[S.view]?.[1](S.me.user)) S.view = firstView();
-  return <div className="app" onPointerMove={shine}>{S.me ? <Shell /> : <Outside />}<DialogHost />
+  return <div className="app" onPointerMove={shine}>{S.me ? S.kiosk && S.me.shop.kiosk && S.me.shift ? <SelfCheckout /> : <Shell /> : <Outside />}<DialogHost />
     {S.sold && <button type="button" id="sold" key={S.sold.key} aria-live="assertive" onClick={() => { S.sold = null; changed(); }}><Bit name="sold" /><div><span>{S.sold.note}</span><b>{S.sold.head}</b></div></button>}
     <div id="toast" data-n={S.toasts} role="status" aria-live="polite">{S.toast}{S.undo && <button type="button" id="undo" onClick={() => run('undoNow')}>Undo</button>}{S.also && <button type="button" id="also" onClick={() => { const f = S.also[1]; S.toast = ''; S.undo = S.also = null; changed(); f(); }}>{S.also[0]}</button>}</div></div>;
 }

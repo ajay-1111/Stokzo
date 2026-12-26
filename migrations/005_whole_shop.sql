@@ -2,7 +2,7 @@
 
 ALTER TABLE products ADD COLUMN container text NOT NULL DEFAULT 'none' CHECK (container IN ('none','plastic','metal','glass')), ADD COLUMN containers int NOT NULL DEFAULT 1 CHECK (containers BETWEEN 1 AND 99),
   ADD COLUMN marked_price int CHECK (marked_price > 0), ADD COLUMN daily int NOT NULL DEFAULT 0, ADD COLUMN online int NOT NULL DEFAULT 1;
-ALTER TABLE users ADD COLUMN help_hash text;
+ALTER TABLE users ADD COLUMN help_hash text, ADD COLUMN lang text; -- lang: the words this person wants to see
 -- The view was made before that column, so make it again.
 CREATE OR REPLACE VIEW people WITH (security_invoker = true) AS SELECT u.* FROM users u WHERE u.shop_id = app_shop() OR EXISTS (SELECT 1 FROM shop_access a WHERE a.user_id = u.id AND a.shop_id = app_shop());
 

@@ -1,9 +1,10 @@
 // What people see before they sign in: the home page, the two doors, the page behind an emailed link, the privacy notice and the customer's screen.
 import { useEffect, useRef, useState } from 'react';
+import LANGUAGES from '../../../shared/languages/names.json';
 import { ownerArt, counterArt, teamArt, streetArt, moment, trouble } from '../art.js';
 import { api, load } from '../lib/api.js';
 import { A, run } from '../lib/actions.js';
-import { S, changed, toast } from '../lib/store.js';
+import { S, changed, memory, toast } from '../lib/store.js';
 import { calm } from '../lib/look.js';
 import { NAME, gbp } from '../lib/format.js';
 import { hearTill } from '../lib/basket.js';
@@ -83,7 +84,7 @@ export function Door({ who }) {
   };
   return <Sides who={who} home="#" pic={<Art svg={who === 'team' ? counterArt() : ownerArt()} />} line={d.line}><form id="login" ref={form} onSubmit={enter}><h1>{d.title}</h1><Field label="Email" name="email" type="email" autoComplete="username" required /><Field label="Password" name="password" type="password" autoComplete="current-password" required />
     {code && <label className="field"><span>Code from your authenticator app, or a recovery code</span><input name="code" ref={codeBox} autoComplete="one-time-code" required /></label>}<div className="err" role="alert">{error}</div><button className="go" disabled={busy}>Sign in</button>
-    <div className="ways"><button type="button" className="plain" id="forgot" onClick={() => A.forgot({ email: form.current.elements.email.value })}>Forgotten your password?</button><a href={`#${d.other}`}>{d.swap}</a><a href="#privacy">Privacy</a></div></form></Sides>;
+    <div className="ways"><button type="button" className="plain" id="forgot" onClick={() => A.forgot({ email: form.current.elements.email.value })}>Forgotten your password?</button><a href={`#${d.other}`}>{d.swap}</a>{who === 'team' && <label className="lang"><select aria-label="Language" value={memory.get('lang', 'en')} onChange={e => { memory.set('lang', e.target.value); changed(); }}>{Object.entries(LANGUAGES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}<a href="#privacy">Privacy</a></div></form></Sides>;
 }
 /** The page behind a link in an email: choose a password, and a PIN when joining. */
 export function LinkPage({ token, done }) {

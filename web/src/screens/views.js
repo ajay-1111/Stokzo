@@ -2,7 +2,7 @@
 import { S, can, rank } from '../lib/store.js';
 /** Each screen: its name, and who may open it. */
 export const VIEWS = {
-  customers: ['Customers', u => rank(u) > 1],
+  customers: ['Customers', u => rank(u) > 1], online: ['Online orders', () => !!S.me.shop.web && can('sell')], care: ['Checks and laws', () => true], helpers: ['Stock helpers', () => can('deliver') || rank(S.me.user) > 1], money: ['Money', u => rank(u) > 2], neighbours: ['Neighbours', u => rank(u) > 1],
   manage: ['Edit everything', u => rank(u) > 1], devices: ['Devices', u => rank(u) > 2],
   orders: ['Orders', u => rank(u) > 1], rota: ['Rota', () => true], shops: ['Shops', u => rank(u) > 2], privacy: ['Privacy', u => rank(u) > 2],
   home: ['Home', u => rank(u) < 3], dashboard: ['Today', u => u.reports], till: ['Till', () => can('sell')], stock: ['Stock', () => true], reports: ['Reports', u => u.reports],
@@ -10,8 +10,8 @@ export const VIEWS = {
 };
 /** Owners and employees share the shop floor. The rest of the menu depends on the role. */
 const MENU = {
-  owner: [['', ['dashboard']], ['Shop floor', ['till', 'stock', 'orders']], ['Owner', ['manage', 'customers', 'reports', 'team', 'rota', 'fix', 'log', 'shops', 'privacy', 'devices', 'setup']], ['Me', ['mine']]],
-  team: [['', ['home']], ['Shop floor', ['till', 'stock']], ['Me', ['rota', 'mine']], ['Manager', ['dashboard', 'orders', 'manage', 'customers', 'reports', 'fix', 'log']]],
+  owner: [['', ['dashboard']], ['Shop floor', ['till', 'online', 'stock', 'helpers', 'orders', 'care']], ['Owner', ['money', 'manage', 'customers', 'reports', 'team', 'rota', 'fix', 'log', 'shops', 'neighbours', 'privacy', 'devices', 'setup']], ['Me', ['mine']]],
+  team: [['', ['home']], ['Shop floor', ['till', 'online', 'stock', 'helpers', 'care']], ['Me', ['rota', 'mine']], ['Manager', ['dashboard', 'orders', 'manage', 'customers', 'reports', 'fix', 'log', 'neighbours']]],
 };
 /** The menu for this person's role. */
 export const menu = () => MENU[rank(S.me.user) > 2 ? 'owner' : 'team'].map(([t, v]) => [t, v.filter(k => VIEWS[k][1](S.me.user))]).filter(g => g[1].length);

@@ -2,8 +2,10 @@
 import { S, changed, toast } from './store.js';
 import { VIEWS, firstView } from '../screens/views.js';
 
+/** The screens that come in parts. */
+const PARTED = ['manage', 'customers', 'money', 'care', 'helpers'];
 /** Which screen this is, and which part of it, such as "manage/people". It is what the address bar shows after "#/". */
-const place = () => S.view + (S.view === 'devices' && S.step ? `/${S.step}` : ['manage', 'customers'].includes(S.view) && S.tab ? `/${S.tab}` : '');
+const place = () => S.view + (S.view === 'devices' && S.step ? `/${S.step}` : PARTED.includes(S.view) && S.tab ? `/${S.tab}` : '');
 /** May this person open it? */
 const allowed = view => Object.hasOwn(VIEWS, view) && VIEWS[view][1](S.me.user);
 const seen = {}; let here = null;

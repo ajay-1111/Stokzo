@@ -2,10 +2,10 @@
 import { useState } from 'react';
 import { find as findIn } from '../../../shared/search.js';
 import { api } from '../lib/api.js';
-import { S, changed, daysAgo, rank, refresh, today } from '../lib/store.js';
+import { S, daysAgo, rank, today } from '../lib/store.js';
 import { day, gbp, many, when } from '../lib/format.js';
-import { Act, Buttons, Field, Nothing, Panel, Row, Table, Top } from '../ui/controls.jsx';
-import { loaded } from './loaded.jsx';
+import { Act, Buttons, Field, Nothing, Panel, Dates, Table } from '../ui/controls.jsx';
+import { loaded, parted } from './loaded.jsx';
 
 /** What to show when a shop has not switched something on. */
 const Off = ({ words, act }) => <Panel><Nothing pic="card">{words}</Nothing>{rank(S.me.user) > 2 ? <Act act={act} look="go">Switch it on</Act> : <p className="muted">The owner can switch it on.</p>}</Panel>;
@@ -19,14 +19,17 @@ function People({ d }) {
 const Gifts = ({ d }) => (!d.on ? <Off words="Sell gift cards at the till, on your own cards or printed on the receipt." act="giftSet" /> : <Panel title="Gift cards"><p>{many(d.count, 'card')} with {gbp(d.owed)} still to be spent. This is money you owe, so it is not in your sales until somebody spends it.</p>
   <Table heads={['Card', '#Left', 'Use by', '']} rows={d.list.map(g => [<><b>Ends {g.last4}</b>{g.blocked && <span className="tag"> Stopped</span>}<br /><span className="muted">{when(g.soldAt)}, {g.shop}</span></>, gbp(g.balance), day(g.expiresOn), <Buttons><Act act="giftStory" id={g.id}>History</Act><Act act="giftBlock" id={g.id} blocked={!g.blocked} look="plain">{g.blocked ? 'Allow again' : 'Stop'}</Act></Buttons>])} none="No gift cards sold yet." pic="card" /></Panel>);
 /** Money taken and paid out for other companies. */
-const Services = ({ d }) => (!S.me.shop.services.length ? <Off words="Record lottery, PayPoint and parcels, so the drawer always adds up." act="servicesSet" /> : <Panel title="Lottery and services"><form className="bar" onSubmit={e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); S.services = f; refresh(); }}><Row><Field label="From" name="from" type="date" value={d.from} required /><Field label="To" name="to" type="date" value={d.to} required /></Row><button>Show</button><a className="btn" href={`/api/services.csv?from=${d.from}&to=${d.to}`} download>Download</a></form>
+const Services = ({ d }) => (!S.me.shop.services.length ? <Off words="Record lottery, PayPoint and parcels, so the drawer always adds up." act="servicesSet" /> : <Panel title="Lottery and services"><Dates keep="services" from={d.from} to={d.to}><a className="btn" href={`/api/services.csv?from=${d.from}&to=${d.to}`} download>Download</a></Dates>
   <p>Owed to the companies: <b>{gbp(d.owed)}</b>. Your share: <b>{gbp(d.share)}</b>. Check it against each company’s own statement.</p>
   <Table heads={['Service', '#How many', '#Money', '#Your share', '#Owed']} rows={d.list.map(x => [<><b>{x.label}</b><br /><span className="muted">{x.company}</span></>, x.count, gbp(x.amount), gbp(x.share), gbp(x.owed)])} none="Nothing between these dates." pic="receipt" /></Panel>);
-/** The parts of this screen. */
-const PARTS = [['people', 'Loyalty', People], ['gifts', 'Gift cards', Gifts], ['services', 'Lottery and services', Services]];
+/** Who owes the shop money. */
+const Tabs = ({ d }) => (!d.on ? <Off words="Let people you trust pay later, up to a limit you choose." act="tabsSet" /> : <Panel title="Tabs"><p>Customers owe you {gbp(d.owed)} in all.</p><Act act="tabEdit" look="go">Open a tab</Act><Table heads={['Customer', '#Owes', '#Limit', 'Last used', '']} rows={d.list.map(t => [<><b>{t.name}</b>{t.overdue && <span className="tag"> Late</span>}{!t.active && <span className="tag"> Closed</span>}<br /><span className="muted">{t.phone}</span></>, gbp(t.balance), gbp(t.most), when(t.lastAt), <Buttons><Act act="tabEdit" id={t.id}>Edit</Act><Act act="tabStory" id={t.id}>History</Act></Buttons>])} none="Nobody has a tab yet." pic="people" /><p className="muted">To take money off a tab, press "Pay off a tab" on the till.</p></Panel>);
+/** Bottle and can deposits. */
+const Deposits = ({ d }) => <Panel title="Bottle and can deposits"><Dates keep="deposits" from={d.from} to={d.to} /><p>From {day(d.starts)}, the till adds {gbp(d.pence)} for each plastic bottle or can by itself. {many(d.marked, 'product')} marked with a container so far. Mark the rest in Stock.</p><Table whole heads={['What', '#Amount']} rows={[['Deposits customers paid', gbp(d.taken)], [`Paid back for ${many(d.containers, 'container')}`, gbp(d.back)], ['Fee you can claim for taking them back', gbp(d.fee)]]} /><p>{d.returns ? 'This shop takes empty containers back.' : 'This shop does not take empty containers back.'}</p>{rank(S.me.user) > 2 && <Act act="depositSet">Change this</Act>}</Panel>;
+/** Fetch one part and draw it. */
+const part = (get, View) => loaded(async () => ({ d: await get() }), View);
+/** The dates a report was last asked for, or the last week. */
+const span = k => { const s = S[k] ?? { from: daysAgo(6), to: today() }; return `from=${s.from}&to=${s.to}`; };
 /** The screen. */
-export const Customers = loaded(async () => { const s = S.services ?? { from: daysAgo(6), to: today() }, [people, gifts, services] = await Promise.all([api('/customers'), api('/gifts'), api(`/services?from=${s.from}&to=${s.to}`)]); return { people, gifts, services }; }, d => {
-  const at = PARTS.find(p => p[0] === S.tab) ?? PARTS[0], Part = at[2];
-  return <><Top title="Customers" pic="receipt" line={d.people.on ? `${many(d.people.count, 'customer')} collecting points, and ${gbp(d.gifts.owed)} waiting on gift cards.` : 'Points, gift cards, lottery and PayPoint, in one place.'}>{rank(S.me.user) > 2 && <><Act act="loyaltySet">Points settings</Act><Act act="giftSet">Gift card settings</Act><Act act="servicesSet">Services settings</Act></>}</Top>
-    <div className="tabs" role="group" aria-label="What to show">{PARTS.map(([k, t]) => <button type="button" key={k} data-tab={k} aria-pressed={k === at[0]} onClick={() => { S.tab = k; changed(); }}>{t}</button>)}</div><Part d={d[at[0]]} /></>;
-});
+export const Customers = parted({ title: 'Customers', pic: 'receipt', line: 'Points, gift cards, tabs, lottery and deposits, in one place.', extra: () => rank(S.me.user) > 2 && <><Act act="loyaltySet">Points settings</Act><Act act="giftSet">Gift card settings</Act><Act act="tabsSet">Tab settings</Act><Act act="servicesSet">Services settings</Act></>,
+  parts: [['people', 'Loyalty', loaded(async () => ({ d: await api('/customers') }), People)], ['gifts', 'Gift cards', part(() => api('/gifts'), Gifts)], ['tabs', 'Tabs', part(() => api('/tabs'), Tabs)], ['services', 'Lottery and services', part(() => api(`/services?${span('services')}`), Services)], ['deposits', 'Bottle deposits', part(() => api(`/deposits?${span('deposits')}`), Deposits)]] });

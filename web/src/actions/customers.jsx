@@ -8,13 +8,13 @@ import { Check, Field, PasswordBox, Row, Table, Ticks } from '../ui/controls.jsx
 import { join } from './till.jsx';
 
 /** The customer or card a button is about. */
-const pickOne = (list, d) => S.data[list].list.find(x => x.id === Number(d.id));
+const pickOne = (list, d) => S.data.d.list.find(x => x.id === Number(d.id));
 /** Read a whole number from a box. */
 const whole = (v, name) => { const n = Number(v); if (!Number.isInteger(n)) throw new Error(`${name} should be a whole number`); return n; };
 /** Save one group of settings and show the result. */
-const keep = async (key, value) => { await api('/settings', { key, value }); await reloadMe(); toast('Saved'); refresh(); };
+export const keep = async (key, value) => { await api('/settings', { key, value }); await reloadMe(); toast('Saved'); refresh(); };
 /** One group of settings, as it is now. */
-const now = async key => (await api('/settings'))[key];
+export const now = async key => (await api('/settings'))[key];
 /** Add or take away points, with a reason. */
 const points = c => ask({ title: `${c.name}’s points`, pic: 'people', body: <><p>They have {c.points} now.</p><Field label="Add (or take away, with a minus)" name="points" type="number" required /><Field label="Reason" name="note" required maxLength="200" /></>, save: async f => { const r = await api('/customers/points', { id: c.id, points: whole(f.points, 'Points'), note: f.note }); toast(`${c.name} has ${r.points} points`); refresh(); } });
 /** Remove a customer's details because they asked. */

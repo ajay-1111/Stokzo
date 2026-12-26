@@ -1,5 +1,6 @@
 // Builds the React screens in web/ into web/dist, which the Node.js server sends out.
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { readFileSync, readdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -15,7 +16,8 @@ const offline = () => ({
   },
 });
 export default defineConfig({
-  root: 'web', plugins: [react(), offline()],
-  build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0, target: ['chrome107', 'edge107', 'firefox104', 'safari16'], sourcemap: false },
+  root: 'web', plugins: [react({ jsxImportSource: 'stokzo-jsx' }), offline()], // every word on screen passes through web/src/jsx, where it can be translated
+  resolve: { alias: { 'stokzo-jsx': fileURLToPath(new URL('web/src/jsx', import.meta.url)) } },
+  build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0, target: ['chrome107', 'edge107', 'firefox104', 'safari16'], sourcemap: false, rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'react', test: /node_modules/ }] } } } },
   server: { port: 5173, proxy: { '/api': 'http://localhost:3000' } },
 });

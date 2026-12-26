@@ -7,7 +7,7 @@ import { Pick } from './Dialog.jsx';
 import { Bit, Scene, Goods } from './Art.jsx';
 import { run } from '../lib/actions.js';
 import { gbp, pounds } from '../lib/format.js';
-import { S, amountOf, memory } from '../lib/store.js';
+import { S, amountOf, changed, memory, refresh } from '../lib/store.js';
 import { calm } from '../lib/look.js';
 
 /** A button that runs an action by name. Anything else given is passed to the action. */
@@ -26,6 +26,10 @@ export const Check = ({ children, name, on = false }) => <label className="check
 export const Choices = ({ legend, name, options, value, onChange }) => <fieldset className="choices"><legend>{legend}</legend>{options.map(([v, t]) => <label key={v}><input type="radio" name={name} value={v} defaultChecked={value != null && String(v) === String(value)} onChange={onChange && (() => onChange(v))} required />{t}</label>)}</fieldset>;
 /** A group where several can be ticked. Each option is [name, words, ticked]. */
 export const Ticks = ({ legend, options, tall }) => <fieldset className={'choices' + (tall ? ' tall' : '')}><legend>{legend}</legend>{options.map(([k, t, on, hidden]) => <label key={k} hidden={hidden}><input type="checkbox" name={k} defaultChecked={!!on} />{t}</label>)}</fieldset>;
+/** The parts of a screen, as a row of buttons. */
+export const TabBar = ({ parts, at }) => <div className="tabs" role="group" aria-label="What to show">{parts.map(([k, t]) => <button type="button" key={k} data-tab={k} aria-pressed={k === at} onClick={() => { S.tab = k; changed(); }}>{t}</button>)}</div>;
+/** Two dates with a Show button. `keep` is where they are remembered. More buttons can follow. */
+export const Dates = ({ keep, from, to, children }) => <form className="bar" onSubmit={e => { e.preventDefault(); S[keep] = Object.fromEntries(new FormData(e.target)); refresh(); }}><Row><Field label="From" name="from" type="date" value={from} required /><Field label="To" name="to" type="date" value={to} required /></Row><button>Show</button>{children}</form>;
 /** Boxes side by side. Their boxes stay level even when one label is longer. */
 export const Row = ({ children }) => <div className="row">{children}</div>;
 /** Buttons in a line, which wrap together on a small screen. */

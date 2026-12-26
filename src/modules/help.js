@@ -1,5 +1,6 @@
 // The silent help PIN. Somebody in danger types it where a PIN or a barcode goes. The till carries on as normal, and the owner is told at once.
 // It is not a replacement for calling 999.
+import { readFileSync } from 'node:fs';
 import { fail } from '../shared/errors.js';
 import { local } from '../shared/Clock.js';
 import { audit } from '../shared/AuditTrail.js';
@@ -7,11 +8,14 @@ import { Guard } from '../shared/Guard.js';
 import { addressOf, queueAlert, queueEmail } from './notify.js';
 import { goodPin } from './account.js';
 
+const LANGUAGES = JSON.parse(readFileSync(new URL('../../shared/languages/names.json', import.meta.url), 'utf8'));
 /** Choose your own help PIN, or remove it. */
 export async function setHelpPin({ db, shop, user, person }, b) {
   await Guard.password(db, user, b.password); const pin = b.pin ? goodPin(b.pin, 'staff') : null; if (pin && person.pin_hash && await db.vault.check(pin, person.pin_hash)) fail('same', 'It must be different from your usual PIN', 409);
   await db.run('UPDATE users SET help_hash=? WHERE id=?', pin && await db.vault.hash(pin, 'pin'), user.id); await audit(db, shop.id, user.id, pin ? 'help_pin_set' : 'help_pin_removed'); return { ok: true };
 }
+/** The words somebody wants to see. It follows them to every till. */
+export async function setLanguage({ db, person }, b) { if (!LANGUAGES[b.lang]) fail('input', 'Choose a language from the list'); await db.run('UPDATE users SET lang=? WHERE id=?', b.lang, person.id); return { ok: true }; }
 /** Tell every owner, by email and by text message where that is set up. The words never appear on the till. */
 async function callForHelp(db, shop, who) {
   const at = local(shop.timezone), line = `${who.name} may be in danger at ${shop.name}. They used their help PIN at ${at.time}. Call the shop, look at the cameras, and call 999 if you are worried.`, key = `help:${who.id}:${at.date}:${at.time}`;
