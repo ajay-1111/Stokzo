@@ -1,0 +1,3 @@
+// The shop-floor permission each action needs. The server checks it before every action, and Talk to Stokzo reads it to know what to offer.
+/** Each address, and the permission it needs. */
+export const NEEDS = { '/api/sales': 'sell', '/api/sales/check': 'sell', '/api/card': 'sell', '/api/refunds': 'sell', '/api/customers': 'sell', '/api/customers/find': 'sell', '/api/gifts/check': 'sell', '/api/drawer': 'drawer', '/api/stock/receive': 'deliver', '/api/orders/receive': 'deliver', '/api/transfers/finish': 'deliver', '/api/stock/adjust': 'adjust', '/api/tabs': 'sell', '/api/web-orders/change': 'sell', '/api/deliveries/check': 'deliver', '/api/papers': 'deliver', '/api/id-check': 'sell' };

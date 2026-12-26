@@ -4,6 +4,7 @@ import { now } from '../shared/Clock.js';
 import { message } from './mail.js';
 import { settings, integration } from './settings.js';
 import { events } from '../integrations/events.js';
+import { placeWholesale } from '../integrations/wholesale.js';
 
 /** The label that ties encrypted queue entries to their place. */
 const LABEL = 'outbox';
@@ -18,10 +19,12 @@ export async function queueEvent({ db, shop }, event, data) {
 }
 /** Put something in the queue for a plug-in. It is tried again if the other side is down. */
 const queueFor = channel => ({ db, shop }, data, dedupe = null, subject = channel) => db.run('INSERT INTO outbox (shop_id,channel,recipient,subject,body,dedupe_key,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT (dedupe_key) DO NOTHING', shop.id, channel, '', subject, db.vault.lock(JSON.stringify(data), LABEL), dedupe && `${shop.id}:${channel}:${dedupe}`, now());
-/** Text somebody who can help, tell shelf labels a price, or answer a delivery app. */
-export const queueAlert = queueFor('alert'), queueShelf = queueFor('shelf'), queueAnswer = queueFor('order');
+/** Text somebody who can help, tell shelf labels a price, answer a delivery app, or send an order to a wholesaler. */
+export const queueAlert = queueFor('alert'), queueShelf = queueFor('shelf'), queueAnswer = queueFor('order'), queueBuy = queueFor('buy');
 /** Deliver one queued entry that is not an email. */
-async function deliverOne(db, m, data, http) {
+async function deliverOne(db, m, data, http, appUrl) {
+  if (m.channel === 'push') return (await import('./push.js')).sendPush(db, data, { appUrl }); // push.js needs this file too, so it is fetched when first used
+  if (m.channel === 'buy') return placeWholesale(await (await import('./trips.js')).linkOf(db, data.supplierId) ?? (() => { throw new Error('That supplier is no longer connected'); })(), data.order);
   if (m.channel === 'event') { const i = await integration(db, m.shop_id, 'events'); return events.get(i.provider).send({ id: String(m.id), event: m.subject, data }, i.options); }
   if (m.channel === 'order') { const i = await integration(db, m.shop_id, data.app); return i.plugin.answer(data.remote, data.status, data.why ?? '', { ...i.options, http }); }
   const i = await integration(db, m.shop_id, m.channel === 'alert' ? 'alerts' : 'shelf'); return m.channel === 'alert' ? i.plugin.alert(data, { ...i.options, http }) : i.plugin.show(data, i.options);
@@ -39,7 +42,7 @@ export async function flushOutbox(db, { send, appUrl, http, log = () => {} }) {
     try {
       let result = 'sent';
       if (m.channel === 'email') result = await send(message({ recipient: open(m.recipient), subject: m.subject, body: open(m.body), view: open(m.view) }, { appUrl }));
-      else await db.as({ org: orgs.get(m.shop_id), shop: m.shop_id }, () => deliverOne(db, m, JSON.parse(open(m.body)), http));
+      else { const work = () => deliverOne(db, m, JSON.parse(open(m.body)), http, appUrl); await (m.shop_id ? db.as({ org: orgs.get(m.shop_id), shop: m.shop_id }, work) : db.desk(work)); }
       await db.all('SELECT outbox_done(?,?,NULL,?,?)', m.id, result, c.attempts, c.retrySeconds);
     } catch (e) {
       log({ level: 'warn', event: 'send_failed', channel: m.channel, id: m.id, attempt: m.attempts, error: String(e.message).slice(0, 200) });

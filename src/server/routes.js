@@ -7,6 +7,17 @@ import { sha } from '../shared/tokens.js';
 import { local } from '../shared/Clock.js';
 import { audit } from '../shared/AuditTrail.js';
 import { Guard } from '../shared/Guard.js';
+import * as push from '../modules/push.js';
+import * as facing from '../modules/screens.js';
+import * as sensing from '../modules/sensors.js';
+import * as trip from '../modules/trips.js';
+import * as shelving from '../modules/shelves.js';
+import * as cams from '../modules/cameras.js';
+import * as insurance from '../modules/insurance.js';
+import * as ids from '../modules/idcheck.js';
+import * as legal from '../modules/legal.js';
+import * as plans from '../modules/plans.js';
+import * as talking from '../modules/talk.js';
 import * as sales from '../modules/sales.js';
 import * as stock from '../modules/stock.js';
 import * as orders from '../modules/orders.js';
@@ -46,8 +57,7 @@ import { KINDS } from '../integrations/index.js';
 import { APPS } from '../integrations/delivery.js';
 import { safetyCheck } from '../modules/safety.js';
 
-/** The shop-floor permission each action needs. */
-export const NEEDS = { '/api/sales': 'sell', '/api/sales/check': 'sell', '/api/card': 'sell', '/api/refunds': 'sell', '/api/customers': 'sell', '/api/customers/find': 'sell', '/api/gifts/check': 'sell', '/api/drawer': 'drawer', '/api/stock/receive': 'deliver', '/api/orders/receive': 'deliver', '/api/transfers/finish': 'deliver', '/api/stock/adjust': 'adjust', '/api/tabs': 'sell', '/api/web-orders/change': 'sell', '/api/deliveries/check': 'deliver', '/api/papers': 'deliver' };
+export { NEEDS } from './needs.js';
 /** How senior each role is. */
 export const RANK = { staff: 1, manager: 2, owner: 3 };
 /** A handler that answers a live stream itself returns this. */
@@ -58,8 +68,9 @@ async function me(c) {
   const { db, shop } = c, cfg = await setup.settings(db, shop.id), pay = cfg.payments, payments = KINDS.payments.registry;
   return {
     user: { id: c.person.id, name: c.person.name, role: c.person.role, lang: c.person.lang, auth: c.auth, manualLimit: c.person.manual_limit, perms: people.permsOf(c.person), reports: c.level === 3 || (c.auth === 'password' && !!c.person.can_reports), hasEmail: !!c.person.email_enc, twoStep: !!c.person.totp_on, needsTwoStep: config.security.ownersNeedTwoStep && c.person.role === 'owner' && !c.person.totp_on },
-    shop: { id: shop.id, name: shop.name, timezone: shop.timezone, nation: shop.nation, alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, linkedCard: payments.get(pay.provider).linked, practice: payments.get(pay.provider).linked && !pay.live, printer: cfg.printer.mode !== 'none', printsHere: cfg.printer.mode === 'till', askReceipt: cfg.receipt.print === 'ask', lookup: cfg.catalogue.provider !== 'none', loyalty: cfg.loyalty.on ? cfg.loyalty : null, gifts: cfg.gifts.on, services: cfg.services.on, emailReceipts: cfg.receipt.email, tabs: cfg.tabs.on, takesBack: cfg.deposit.returns && local(shop.timezone).date >= config.deposit.from, web: cfg.web.on || Object.keys(APPS).some(k => cfg[k].provider !== 'none'), kiosk: cfg.kiosk.on },
-    rules: { deposit: config.deposit, tabMost: config.tabs.ceiling, photoBytes: config.invoice.photoBytes, age: config.age.rules, looksOver: config.age.looksOver, reasons: config.till.reasons, vatRates: config.tax.vatRates, maxQty: config.till.maxQty, passwordMin: config.security.passwordMin, replyDays: config.privacy.replyDays, breachHours: config.privacy.breachHours, leaveDays: config.pay.defaultLeaveDays, payBeforeTax: config.pay.beforeTax, labels: config.printing.labels, listMost: config.lists.most, noPoints: config.loyalty.never, gifts: config.gifts, services: config.services, scaleLabels: config.till.scaleLabels, maxGrams: config.till.maxGrams, manualLimit: config.till.manualLimit, scopes: setup.SCOPES, nations: setup.NATIONS },
+    shop: { id: shop.id, name: shop.name, timezone: shop.timezone, nation: shop.nation, alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, linkedCard: payments.get(pay.provider).linked, practice: payments.get(pay.provider).linked && !pay.live, printer: cfg.printer.mode !== 'none', printsHere: cfg.printer.mode === 'till', askReceipt: cfg.receipt.print === 'ask', lookup: cfg.catalogue.provider !== 'none', loyalty: cfg.loyalty.on ? cfg.loyalty : null, gifts: cfg.gifts.on, services: cfg.services.on, emailReceipts: cfg.receipt.email, tabs: cfg.tabs.on, takesBack: cfg.deposit.returns && local(shop.timezone).date >= config.deposit.from, web: cfg.web.on || Object.keys(APPS).some(k => cfg[k].provider !== 'none'), kiosk: cfg.kiosk.on, screen: { ...cfg.screen, charity: cfg.screen.charity && cfg.services.on.includes('charity') }, digital: ids.digitalRules(shop, cfg.idcheck.provider), cameras: cfg.cameras.list.length > 0 },
+    terms: c.level === 3 ? await legal.legalDue(db) : [], late: c.level === 3 && config.plans.provider !== 'none' ? (await db.get('SELECT standing,late_since FROM my_plan()')).late_since : null,
+    rules: { deposit: config.deposit, tabMost: config.tabs.ceiling, photoBytes: config.invoice.photoBytes, age: config.age.rules, looksOver: config.age.looksOver, reasons: config.till.reasons, vatRates: config.tax.vatRates, maxQty: config.till.maxQty, passwordMin: config.security.passwordMin, replyDays: config.privacy.replyDays, breachHours: config.privacy.breachHours, leaveDays: config.pay.defaultLeaveDays, payBeforeTax: config.pay.beforeTax, labels: config.printing.labels, listMost: config.lists.most, noPoints: config.loyalty.never, neverShown: config.customerScreen.never, screenMs: config.customerScreen.refreshMs, gifts: config.gifts, services: config.services, scaleLabels: config.till.scaleLabels, maxGrams: config.till.maxGrams, manualLimit: config.till.manualLimit, scopes: setup.SCOPES, nations: setup.NATIONS },
     news: await tickets.newsNow(db), cuts: await rescue.liveReductions(db, local(shop.timezone).date), deals: await stock.liveDeals(db, shop, local(shop.timezone).date), shops: await business.myShops({ db, user: c.person }),
     categories: await db.all('SELECT id,name,vat_rate,rule,shop_id IS NOT NULL AS own FROM categories ORDER BY id'), suppliers: await db.all('SELECT id,name,lead_days FROM suppliers ORDER BY name'),
     team: await db.all('SELECT id,name,role FROM people WHERE active=1 ORDER BY name'),
@@ -140,5 +151,16 @@ export const routes = ({ live, cookies }) => [
   ['GET', '/api/groups', 'manager', circles.circles], ['POST', '/api/groups', 'owner', circles.makeCircle], ['POST', '/api/groups/join', 'owner', circles.joinCircle], ['POST', '/api/groups/leave', 'owner', circles.leaveCircle], ['POST', '/api/groups/post', 'manager', circles.postCircle], ['POST', '/api/groups/reply', 'manager', circles.replyCircle], ['POST', '/api/groups/answer', 'manager', circles.answerCircle, true], ['POST', '/api/groups/close', 'manager', circles.closePost],
   ['GET', '/api/web-orders', 'staff', web.webOrders], ['GET', '/api/web-orders/waiting', 'staff', web.waitingOrders], ['POST', '/api/web-orders/change', 'staff', web.changeOrder, true],
   ['GET', '/api/support', 'staff', tickets.shopHelp], ['POST', '/api/support', 'staff', tickets.askHelp], ['GET', '/api/support/ticket', 'staff', tickets.shopTicket], ['GET', '/api/support/file', 'staff', tickets.shopFile], ['POST', '/api/support/say', 'staff', tickets.shopSays], ['POST', '/api/support/change', 'staff', tickets.shopChanges],
+  ['POST', '/api/talk', 'staff', talking.talk],
+  ['GET', '/api/alerts', 'staff', push.pushView], ['POST', '/api/alerts', 'staff', push.pushOn], ['POST', '/api/alerts/off', 'staff', push.pushOff],
+  ['GET', '/api/screens', 'staff', facing.screens], ['POST', '/api/screens', 'staff', facing.pairScreen], ['POST', '/api/screens/show', 'staff', facing.showScreen], ['POST', '/api/screens/end', 'staff', facing.endScreen],
+  ['POST', '/api/id-check', 'staff', ids.startId], ['GET', '/api/id-check', 'staff', ids.lookId],
+  ['GET', '/api/sensors', 'staff', sensing.sensors],
+  ['GET', '/api/trip', 'manager', trip.trips], ['POST', '/api/trip/order', 'manager', trip.orderTrip], ['POST', '/api/trip/price', 'manager', trip.savePrice], ['POST', '/api/trip/list', 'manager', trip.importPrices], ['POST', '/api/trip/link', 'owner', trip.saveLink], ['POST', '/api/trip/ask', 'manager', trip.askPrices],
+  ['GET', '/api/shelves', 'staff', shelving.shelves], ['GET', '/api/shelves/photo', 'staff', shelving.shelfPhoto], ['POST', '/api/shelves', 'manager', shelving.saveShelf], ['POST', '/api/shelves/remove', 'manager', shelving.dropShelf],
+  ['GET', '/api/moments', 'manager', cams.moments], ['POST', '/api/moments/looked', 'manager', cams.cameraLooked],
+  ['GET', '/api/claim', 'owner', insurance.claimView], ['GET', '/api/claim.pdf', 'owner', insurance.claimPack],
+  ['GET', '/api/terms', 'owner', legal.accepted], ['POST', '/api/terms', 'owner', legal.acceptLegal],
+  ['GET', '/api/plan', 'owner', plans.myPlan], ['POST', '/api/plan/start', 'owner', plans.startPlan], ['POST', '/api/plan/manage', 'owner', plans.managePlan], ['POST', '/api/plan/shops', 'owner', plans.resizePlan],
   ['POST', '/api/language', 'staff', help.setLanguage], ['POST', '/api/help-pin', 'staff+', help.setHelpPin], ['POST', '/api/look', 'staff', help.quietCheck], ['POST', '/api/own-pin', 'staff', async (c, b) => { if (!await Guard.pin(c.db, c.person, b.pin) && !await help.wasHelpPin(c.db, c.shop, c.person, b.pin)) fail('wrong', 'That PIN is not right', 403); return { ok: true }; }],
 ];

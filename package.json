@@ -1,6 +1,6 @@
 {
   "name": "stokzo",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,6 +20,7 @@
     "agent": "node scripts/print-agent.js",
     "check": "node scripts/check-code.js",
     "load": "node scripts/load-test.js",
+    "watch": "node scripts/watch.js",
     "test": "npm run build && npm run check && node scripts/build-docs.js --check && node --test --test-concurrency=2 \"test/**/*.test.js\"",
     "test:python": "python3 -m ruff check advice test && python3 -m pytest test/advice",
     "test:browser": "npm run build && python3 -m pytest test/browser",

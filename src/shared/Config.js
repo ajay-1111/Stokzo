@@ -28,7 +28,7 @@ export class Config {
     return out;
   }
   /** Sections where new names may be added, such as another age rule. */
-  static OPEN = ['age.rules.', 'age.multibuyBanned.', 'till.reasons.', 'security.limits.'];
+  static OPEN = ['digitalId.rules', 'age.rules.', 'age.multibuyBanned.', 'till.reasons.', 'security.limits.'];
   /** Turn ['stock','coverDays'], 10 into { stock: { coverDays: 10 } }. */
   static nest(keys, value) { return keys.reduceRight((v, k) => ({ [k]: v }), value); }
   /** Read an environment value as a number, true, false or JSON when it looks like one. */

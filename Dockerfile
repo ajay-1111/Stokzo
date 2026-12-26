@@ -27,6 +27,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY config ./config
 COPY migrations ./migrations
+COPY legal ./legal
 COPY assets ./assets
 COPY shared ./shared
 COPY --from=screens /app/web/dist ./web/dist

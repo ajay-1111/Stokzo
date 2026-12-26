@@ -26,6 +26,11 @@ export const HOLDS = [
   { what: 'Training, licences and right to work dates', who: 'Staff', why: 'Licensing and employment law', basis: 'Legal obligation', keep: 'Until the owner erases your details' },
   { what: 'Name, email, shop and what you wrote when asking for help', who: 'Anybody who contacts support', why: 'To answer you, and to learn from what goes wrong', basis: 'Legitimate interests', keep: `${R.ticketMonths} months after the ticket is closed, then deleted` },
   { what: 'When support looked inside a shop, and why', who: 'Shops and support staff', why: 'So a shop can always check', basis: 'Legitimate interests', keep: 'As long as the shop’s records' },
+  { what: 'Which phones and computers get alerts', who: 'Staff', why: 'To send the alerts you chose', basis: 'Consent', keep: 'Until you turn them off. The address is encrypted' },
+  { what: 'What the customer screen shows, and what is tapped on it', who: 'Customers', why: 'To show the basket, find your points or email a receipt', basis: 'Contract', keep: 'Until the next customer, and never more than a day' },
+  { what: 'Digital proof of age', who: 'Customers', why: 'Licensing law', basis: 'Legal obligation', keep: 'Only whether you are old enough, for one day. No name, picture or date of birth' },
+  { what: 'Words said to Stokzo', who: 'Staff', why: 'To do the job you asked for', basis: 'Legitimate interests', keep: 'Not kept. Sound never reaches this app. Your browser may send it to its own maker to turn it into words' },
+  { what: 'Which legal terms were accepted, by whom and when', who: 'Owners', why: 'To prove what was agreed', basis: 'Legitimate interests', keep: 'As long as the business has an account, and 6 years after' },
   { what: 'Card payments', who: 'Customers', why: 'To take payment', basis: 'Contract', keep: 'Only the amount and a reference. Card numbers never reach this app' },
 ];
 /** The public privacy notice for the app, or for one shop when somebody is signed in. */

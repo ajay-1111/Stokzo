@@ -20,6 +20,8 @@ import { checkTabPayment, holdTab, moveTab, refundTab } from './tabs.js';
 import { depositLine } from './deposits.js';
 import { useReduction } from './rescue.js';
 import { recalled } from './care.js';
+import { idPassed } from './idcheck.js';
+import { tellPhones } from './push.js';
 import { holdOrder, orderSold } from './weborders.js';
 import { alertIfLow, costOf, moveStock, findByBarcode, liveDeals, multibuyBanned } from './stock.js';
 
@@ -28,7 +30,7 @@ import { alertIfLow, costOf, moveStock, findByBarcode, liveDeals, multibuyBanned
  * Online, a broken rule stops the sale. Offline sales have already happened, so the
  * broken rule is recorded as a flag for the owner instead of losing the sale.
  */
-export async function checkBasket({ db, shop, user }, b) {
+export async function checkBasket({ db, shop, user }, b, selling = false) {
   const flags = [];
   const broken = (code, message) => (b.offline ? flags.push(code) : fail(code, message, 409));
   list(b.lines, 'The basket', { min: b.extras?.length ? 0 : 1, max: config.till.maxLines });
@@ -95,6 +97,9 @@ export async function checkBasket({ db, shop, user }, b) {
     else if (b.age?.method === 'id') {
       if (!checks.every(r => oldEnough(r, b.age.dob, at.date))) fail('too_young', 'This customer is not old enough. Refuse the sale.', 409);
       ageCheck = 'ID checked'; // the date of birth itself is never stored
+    } else if (!b.offline && b.age?.method === 'digital') {
+      if (!await idPassed(db, shop, b.age.check, [...rules].filter(r => config.age.rules[r]?.minimum), at.date, selling)) fail('age_needed', 'The digital check did not pass, or is too old. Ask for a card or passport.', 409);
+      ageCheck = 'Digital ID checked';
     } else broken('age_needed', 'Check the customer’s age before taking payment');
   }
   const total = lines.reduce((s, l) => s + l.line_total, 0), due = total + extras.reduce((s, x) => s + x.amount, 0);
@@ -129,7 +134,7 @@ export async function createSale(ctx, b, again = false) {
     return await db.tx(async () => {
       const seen = await db.get('SELECT * FROM sales WHERE id=?', saleId);
       if (seen) return { ...(await summary(db, seen)), duplicate: true };
-      const s = await checkBasket(ctx, b);
+      const s = await checkBasket(ctx, b, true);
       const shift = await db.get('SELECT * FROM shifts WHERE user_id=? AND closed_at IS NULL FOR SHARE', s.seller.id); // a drawer cannot be counted while a sale is going through it
       if (!shift) { if (b.offline) s.flags.push('no_shift'); else fail('no_shift', 'Count the drawer and start your shift first', 409); }
       const order = b.orderId ? await holdOrder(db, b.orderId) : null, payments = await checkPayments(ctx, b, s, order);
@@ -284,6 +289,7 @@ async function recordRefund(ctx, b, dryRun = false, agreed = null) {
     if (original.customer_id) await returnPoints(ctx, original, sale.id);
     if (b.restock) await moveStock(db, shop.id, lines.filter(l => l.product_id).map(l => ({ productId: l.product_id, qty: -(l.grams ?? l.qty) })), 'refund', sale.id, user.id);
     await audit(db, shop.id, by.id, 'refund', sale.id, { of: original.id, total, reason, hash: await saleHash(db, sale.id) });
+    if (-total >= config.push.refundOver) await tellPhones(ctx, 'refund', { title: `Refund of ${gbp(-total)}`, body: `${user.name.split(' ')[0]} at ${shop.name}: ${reason}`, view: 'log' }, `refund:${sale.id}`, { not: by.id });
     await queueEvent(ctx, 'sale.refunded', { id: sale.id, of: original.id, total, restocked: !!b.restock });
     await finishSale(db, shop, await settings(db, shop.id), sale, lines, [{ method, amount: total }], { extras });
     return { id: sale.id, total };
@@ -407,18 +413,20 @@ export async function closeShift(ctx, b) {
     const expected = await expectedCash(db, s);
     await db.run('UPDATE shifts SET closed_at=?, counted=?, expected=? WHERE id=?', now(), counted, expected, s.id);
     await audit(db, shop.id, user.id, 'closed_shift', s.id, { counted, expected });
+    if (expected - counted >= config.push.shortOver) await tellPhones(ctx, 'short', { title: `Drawer short by ${gbp(expected - counted)}`, body: `${user.name.split(' ')[0]} at ${shop.name} counted ${gbp(counted)}.`, view: 'log' }, `short:${s.id}`, { not: user.id });
     await queueEvent(ctx, 'day.closed', { shift: s.id, counted, expected });
     return { counted, expected, difference: counted - expected };
   });
 }
 /** Open the drawer without a sale, or move cash in or out. */
-export async function drawer({ db, shop, user }, b) {
+export async function drawer(ctx, b) {
+  const { db, shop, user } = ctx;
   const kind = oneOf(b.kind, 'Reason type', ['no_sale', 'pay_in', 'pay_out', 'safe_drop']);
   const amount = kind === 'no_sale' ? 0 : int(b.amount, 'Amount', { min: 1 });
   const reason = text(b.reason, 'Reason');
   const shift = await db.get('SELECT * FROM shifts WHERE user_id=? AND closed_at IS NULL', user.id) ?? fail('no_shift', 'Start your shift first', 409);
   await db.run('INSERT INTO drawer_events (shop_id,user_id,shift_id,kind,amount,reason,at) VALUES (?,?,?,?,?,?,?)', shop.id, user.id, shift.id, kind, amount, reason, now());
-  await audit(db, shop.id, user.id, 'drawer_opened', kind, { amount, reason });
+  await audit(db, shop.id, user.id, 'drawer_opened', kind, { amount, reason }); if (kind === 'no_sale') await tellPhones(ctx, 'drawer', { title: 'Drawer opened, no sale', body: `${user.name.split(' ')[0]} at ${shop.name}: ${reason}`, view: 'log' }, null, { not: user.id });
   const cfg = await settings(db, shop.id);
   return { ok: true, printJob: cfg.printer.mode === 'none' ? null : await queuePrint(db, shop.id, Buffer.alloc(0), kickBytes(cfg.drawer)), printer: cfg.printer.mode !== 'none' };
 }
