@@ -2,7 +2,7 @@
 import { S, can, rank } from '../lib/store.js';
 /** Each screen: its name, and who may open it. */
 export const VIEWS = {
-  customers: ['Customers', u => rank(u) > 1], online: ['Online orders', () => !!S.me.shop.web && can('sell')], care: ['Checks and laws', () => true], helpers: ['Stock helpers', () => can('deliver') || rank(S.me.user) > 1], money: ['Money', u => rank(u) > 2], neighbours: ['Neighbours', u => rank(u) > 1],
+  customers: ['Customers', u => rank(u) > 1], online: ['Online orders', () => !!S.me.shop.web && can('sell')], care: ['Checks', () => true], helpers: ['Stock helpers', () => can('deliver') || rank(S.me.user) > 1], money: ['Money', u => rank(u) > 2], neighbours: ['Neighbours', u => rank(u) > 1],
   manage: ['Edit everything', u => rank(u) > 1], devices: ['Devices', u => rank(u) > 2],
   orders: ['Orders', u => rank(u) > 1], rota: ['Rota', () => true], shops: ['Shops', u => rank(u) > 2], privacy: ['Privacy', u => rank(u) > 2],
   home: ['Home', u => rank(u) < 3], dashboard: ['Today', u => u.reports], till: ['Till', () => can('sell')], stock: ['Stock', () => true], reports: ['Reports', u => u.reports],

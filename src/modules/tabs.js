@@ -42,7 +42,7 @@ export async function refundTab({ db }, originalId, amount) {
   if (amount > paid.t - back) fail('invalid', `Only ${gbp(paid.t - back)} of this sale was put on the tab`, 409); return paid.tab_id;
 }
 /** What has happened to one tab. */
-export async function tabHistory({ db, user }, b, _, q) { await limit(db, 'tab', user.id); return db.all('SELECT m.at,m.amount,m.reason,u.name FROM tab_moves m LEFT JOIN users u ON u.id=m.user_id WHERE m.tab_id=? ORDER BY m.id DESC LIMIT ?', id(Number(q.id)), config.lists.most); }
+export async function tabHistory({ db, user }, b, _, q) { await limit(db, 'tab', user.id); if (!await db.get('SELECT 1 FROM tabs WHERE id=?', id(Number(q.id)))) fail('missing', 'That tab was not found', 404); return db.all('SELECT m.at,m.amount,m.reason,u.name FROM tab_moves m LEFT JOIN users u ON u.id=m.user_id WHERE m.tab_id=? ORDER BY m.id DESC LIMIT ?', id(Number(q.id)), config.lists.most); }
 /** Give up on money that will never be paid. */
 export const writeOffTab = (ctx, b) => ctx.db.tx(async () => {
   const t = await ctx.db.get('SELECT * FROM tabs WHERE id=? FOR UPDATE', id(b.id)) ?? fail('missing', 'Tab not found', 404); if (!t.balance) fail('done', 'Nothing is owed', 409); if (!flag(b.sure)) fail('invalid', 'Tick the box to confirm');

@@ -4,7 +4,7 @@
  "Home": "Start",
  "My work": "Moja praca",
  "Rota": "Grafik",
- "Online orders": "Zamówienia online",
+ "Online orders": "Zamówienia",
  "Checks and laws": "Kontrole i przepisy",
  "Stock helpers": "Pomoc z towarem",
  "More": "Więcej",
@@ -158,5 +158,6 @@
  "Sold": "Sprzedano",
  "Book in a delivery": "Przyjmij dostawę",
  "No connection. You can keep selling for cash or on a separate card machine.": "Brak połączenia. Możesz dalej sprzedawać za gotówkę lub na osobnym terminalu.",
- "Self-checkout": "Kasa samoobsługowa"
+ "Self-checkout": "Kasa samoobsługowa",
+ "Checks": "Kontrole"
 }

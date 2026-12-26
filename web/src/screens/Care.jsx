@@ -2,7 +2,7 @@
 import { api } from '../lib/api.js';
 import { S, daysAgo, rank, today } from '../lib/store.js';
 import { day, when } from '../lib/format.js';
-import { Act, Buttons, Dates, Panel, Progress, Table } from '../ui/controls.jsx';
+import { Act, Buttons, Field, Panel, Progress, Row, Table } from '../ui/controls.jsx';
 import { loaded, parted } from './loaded.jsx';
 
 const PART = { open: 'Opening', day: 'During the day', close: 'Closing' };
@@ -18,6 +18,6 @@ const File = loaded(async () => ({ d: await api('/staff-records') }), ({ d }) =>
 const Laws = loaded(async () => ({ d: await api('/laws') }), ({ d }) => <Panel title="Law watch"><p>Changes that matter to a small shop where you are. Last checked {day(d.checked)}. A reminder, not legal advice.</p>
   <ul className="laws">{d.list.map(l => <li key={l.id} className={l.done ? 'done' : ''}><h3>{l.title}{l.done ? <span className="tag"> Dealt with</span> : l.started && <span className="tag"> In force</span>}</h3><p><b>{l.started ? 'Since' : l.planned ? 'Planned for' : 'From'} {day(l.from)}.</b> {l.what}</p><ul>{l.do.map(x => <li key={x}>{x}</li>)}</ul><Buttons><a className="btn" href={l.source} target="_blank" rel="noreferrer">Read the source</a>{rank(S.me.user) > 2 && <Act act="lawDone" id={l.id} done={!l.done}>{l.done ? 'Not done after all' : 'I have dealt with this'}</Act>}</Buttons></li>)}</ul></Panel>);
 /** Everything an inspector asks for. */
-const Pack = loaded(async () => ({ d: S.pack ?? { from: daysAgo(90), to: today() } }), ({ d }) => <Panel pic="shield" title="Inspection pack"><p>One PDF for Trading Standards, licensing or food safety: age checks, refused sales, incidents, staff training, daily checks and recalls. It comes from records that cannot be edited afterwards.</p><Dates keep="pack" from={d.from} to={d.to}><a className="btn go" href={`/api/inspection.pdf?from=${d.from}&to=${d.to}`} download>Get the pack</a></Dates></Panel>);
+const Pack = loaded(async () => ({ d: { from: daysAgo(90), to: today() } }), ({ d }) => <Panel pic="shield" title="Inspection pack"><p>One PDF for Trading Standards, licensing or food safety: age checks, refused sales, incidents, staff training, daily checks and recalls. It comes from records that cannot be edited afterwards.</p><form className="bar" action="/api/inspection.pdf"><Row><Field label="From" name="from" type="date" value={d.from} required /><Field label="To" name="to" type="date" value={d.to} required /></Row><button className="go">Get the pack</button></form></Panel>);
 /** The screen. */
-export const Care = parted({ title: 'Checks and laws', pic: 'log', line: () => `Keep the shop safe, legal and ready for an inspector.${rank(S.me.user) > 1 ? '' : ' Do today’s checks here.'}`, parts: [['today', 'Today', Checks], ['recalls', 'Recalls', Recalls], ['staff', 'Staff file', File, 3], ['laws', 'Law watch', Laws, 2], ['pack', 'Inspection pack', Pack, 3]] });
+export const Care = parted({ title: 'Checks and laws', pic: 'care', line: () => `Keep the shop safe, legal and ready for an inspector.${rank(S.me.user) > 1 ? '' : ' Do today’s checks here.'}`, parts: [['today', 'Today', Checks], ['recalls', 'Recalls', Recalls], ['staff', 'Staff file', File, 3], ['laws', 'Law watch', Laws, 2], ['pack', 'Inspection pack', Pack, 3]] });

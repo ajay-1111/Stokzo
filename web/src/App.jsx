@@ -67,7 +67,7 @@ function useLive() {
   useEffect(() => { if (!id) return; sync(); const t = setInterval(() => { if (!S.online || S.queue.length) api('/me').then(sync).catch(() => {}); }, 10000); return () => clearInterval(t); }, [id]);
   useEffect(() => onCustomerOpen(() => { if (S.me) tellCustomer(); }), []);
   useEffect(() => { if (id) return follow(); }, [id]);
-  useEffect(() => { const f = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && S.me && !S.dialog) { e.preventDefault(); run('find'); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  useEffect(() => { const f = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && S.me && !S.kiosk && !S.dialog) { e.preventDefault(); run('find'); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
 }
 /** A soft light that follows the pointer across a card. */
 const shine = e => { const c = e.pointerType === 'mouse' && !calm() && e.target.closest?.('.item,.quick button'); if (!c) return; const b = c.getBoundingClientRect(); c.style.setProperty('--x', `${e.clientX - b.left}px`); c.style.setProperty('--y', `${e.clientY - b.top}px`); };

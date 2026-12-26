@@ -16,7 +16,7 @@ const Order = ({ o }) => <section className={`panel order ${o.status}`}><h2>{o.f
 /** Every order placed ahead. */
 export const Online = loaded(async () => { await refreshProducts(); const d = await api('/web-orders'); S.waiting = d.list.filter(o => o.status === 'new').length; return { d }; }, ({ d }) => {
   useFresh(15); const open = d.list.filter(o => ['new', 'accepted', 'ready'].includes(o.status)), past = d.list.filter(o => !open.includes(o)), link = d.slug && `${location.origin}/#order=${d.slug}`;
-  return <><Top title="Online orders" pic="orders" line={open.length ? `${many(open.length, 'order')} open.` : 'No orders waiting.'}>{d.on && link && <><Act act="copyLink" link={link}>Copy my order page</Act><a className="btn" href={link} target="_blank" rel="noreferrer">See it</a></>}{rank(S.me.user) > 2 && <Act act="webSet">Order page settings</Act>}</Top>
+  return <><Top title="Online orders" pic="online" line={open.length ? `${many(open.length, 'order')} open.` : 'No orders waiting.'}>{d.on && link && <><Act act="copyLink" link={link}>Copy my order page</Act><a className="btn" href={link} target="_blank" rel="noreferrer">See it</a></>}{rank(S.me.user) > 2 && <Act act="webSet">Order page settings</Act>}</Top>
     {open.length ? <div className="orders">{open.map(o => <Order key={o.id} o={o} />)}</div> : <Panel><Nothing pic="basket">{d.on ? 'Share your order page. New orders show here and on the till.' : 'New orders from delivery apps show here and on the till.'}</Nothing></Panel>}
     <Panel title="Finished"><Table heads={['Order', 'When', '#Total', 'Status']} rows={past.map(o => [`${o.from} ${o.ref}`, when(o.at), gbp(o.total), <>{STATE[o.status]}{o.why && <><br /><span className="muted">{o.why}</span></>}</>])} none="Nothing yet." /></Panel></>;
 });
@@ -30,7 +30,7 @@ function Post({ p, me }) {
 }
 /** Shops nearby that help each other. */
 export const Neighbours = loaded(async () => { await refreshProducts(); return { d: await api('/groups') }; }, ({ d }) => {
-  const owner = rank(S.me.user) > 2; return <><Top title="Neighbours" pic="shops" line="Share spare stock with shops you trust, and order together for a better price.">{owner && <><Act act="groupJoin" look="go">Join a group</Act><Act act="groupMake">Start a group</Act></>}</Top>
+  const owner = rank(S.me.user) > 2; return <><Top title="Neighbours" pic="neighbours" line="Share spare stock with shops you trust, and order together for a better price.">{owner && <><Act act="groupJoin" look="go">Join a group</Act><Act act="groupMake">Start a group</Act></>}</Top>
     {!d.list.length && <Panel><Nothing pic="people">Start a group and give its code to shops you trust, or join one with a code. They see only what you post, never your sales or prices.</Nothing></Panel>}
     {d.list.map(g => <div key={g.id}><Panel title={g.name}><p>{g.shops.map(s => s.name).join(', ')}</p><Buttons><Act act="groupPost" circle={g.id} kind="spare" look="go">Offer spare stock</Act><Act act="groupPost" circle={g.id} kind="bulk">Order together</Act>{owner && <Act act="groupLeave" id={g.id} look="plain">Leave</Act>}</Buttons>{!g.posts.length && <p className="muted">Nothing posted right now.</p>}</Panel>{g.posts.map(p => <Post key={p.id} p={p} me={d.me} />)}</div>)}</>;
 });

@@ -4,11 +4,13 @@ import { S, amountOf, byId, can, cat, changed, level, toast, useStore } from '..
 import { calm } from '../lib/look.js';
 import { gbp, many } from '../lib/format.js';
 import { SC, catchScans, depositNow, inBasket, pointsNow, priceBasket, scan, search, total } from '../lib/basket.js';
-import { api, refreshProducts } from '../lib/api.js';
+import { api, refreshProducts, reloadMe } from '../lib/api.js';
 import { run } from '../lib/actions.js';
 import { Act, Pager, Roll, showTop } from '../ui/controls.jsx';
 import { Bit, Goods } from '../ui/Art.jsx';
 
+/** Fetch prices, recalls, offers and reductions when a till is opened, and every minute while it stays open. */
+export const useFreshShop = () => useEffect(() => { const look = () => { if (S.online && !S.find && !S.dialog && !S.attempt) Promise.all([refreshProducts(), reloadMe()]).catch(() => {}); }; look(); const t = setInterval(look, 60000); return () => clearInterval(t); }, []);
 /** How many products one page of the shelf holds. */
 const SHELF = 60;
 /** One product button, with a line showing how full its shelf is. */
@@ -50,7 +52,7 @@ export function Till() {
   const { items, guessed } = S.find ? search(S.find) : { items: S.tap ? S.products.filter(p => p.categoryId === S.tap) : S.products.filter(p => p.quick) }, [turn, setTurn] = useState({ of: '', at: 0 }), of = `${S.find}|${S.tap}`, page = turn.of === of ? Math.min(turn.at, Math.max(0, Math.ceil(items.length / SHELF) - 1)) : 0, list = items.slice(page * SHELF, page * SHELF + SHELF), shelf = useRef(null);
   useEffect(catchScans, []);
   useEffect(() => { if (!me.web) return; const look = () => { if (S.online && !S.busy) api('/web-orders/waiting').then(r => { if (r.n !== S.waiting) { if (r.n > S.waiting) toast('A new order has come in'); S.waiting = r.n; changed(); } }).catch(() => {}); }; look(); const t = setInterval(look, 15000); return () => clearInterval(t); }, []);
-  useEffect(() => { const t = setInterval(() => { if (S.online && !S.find && !S.dialog) refreshProducts().catch(() => {}); }, 60000); return () => clearInterval(t); }, []);
+  useFreshShop();
   // The basket fills the space under whatever is above it, however tall that is.
   useLayoutEffect(() => { let was, soon; const set = () => { const top = till.current && `${Math.round(till.current.getBoundingClientRect().top + scrollY)}px`; if (top && top !== was) till.current.style.setProperty('--top', was = top); }, fit = () => { cancelAnimationFrame(soon); soon = requestAnimationFrame(set); }, eye = new ResizeObserver(fit); set(); eye.observe(document.body); addEventListener('resize', fit); return () => { cancelAnimationFrame(soon); eye.disconnect(); removeEventListener('resize', fit); }; }, []);
   // On a phone, the shortcut to the basket hides once the pay buttons are on screen.

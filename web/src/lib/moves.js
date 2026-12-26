@@ -35,7 +35,7 @@ export function follow() {
     if (S.dialog || S.busy || S.attempt) { // Back closes a pop-up. It never walks away from a payment.
       history.pushState({ at: here }, '', `#/${here}`); document.querySelector('dialog[open]')?.dispatchEvent(new Event('cancel', { cancelable: true })); return;
     }
-    leaving(); const at = e.state?.at ?? firstView(), ok = open(at); here = ok ? at : null; changed(); if (ok) settle(seen[at] ?? 0);
+    if (S.kiosk) return; leaving(); const at = e.state?.at ?? firstView(), ok = open(at); here = ok ? at : null; changed(); if (ok) settle(seen[at] ?? 0);
   };
   addEventListener('popstate', back);
   return () => { removeEventListener('popstate', back); here = null; };

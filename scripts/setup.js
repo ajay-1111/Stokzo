@@ -66,12 +66,28 @@ export async function demo(db, { name = 'Corner Cellar (demo)', mail = 'demo.tes
   }));
 }
 
+/** More for the sample shop: bills, checks, a staff file, tabs, an order page, newspapers and things customers asked for. */
+async function demoMore(db, { orgId, shopId, ownerId, mgr, staff, items }) {
+  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), find = name => items.find(i => i.name.startsWith(name));
+  await db.as({ org: orgId, shop: shopId }, () => db.tx(async () => {
+    for (const [k, v] of [['tabs', { on: true }], ['web', { on: true }], ['kiosk', { on: true }], ['cash', { balance: 640000, asOf: day(0), vatMonth: 0 }]]) await db.run('INSERT INTO settings (shop_id,key,value) VALUES (?,?,?)', shopId, k, JSON.stringify(v));
+    await db.run('INSERT INTO shop_links (slug,org_id,shop_id) VALUES (?,?,?)', 'corner-cellar', orgId, shopId);
+    await many(db, 'bills', ['shop_id', 'category', 'name', 'amount', 'vat', 'bill_date', 'due_on', 'paid_on', 'repeats', 'user_id'], [['rent', 'Shop rent', 120000, 0, -20, -6, day(-6), 'none'], ['rent', 'Shop rent', 120000, 0, 5, 24, null, 'monthly'], ['power', 'Electricity', 48250, 8042, -12, 9, null, 'monthly'], ['insurance', 'Shop insurance', 31000, 0, -30, -2, null, 'yearly']].map(([c, n, a, v, b, u, paid, r]) => [shopId, c, n, a, v, day(b), day(u), paid, r, ownerId]));
+    for (const [name, phone, most, balance] of [['Tom Baker', '07700900111', 5000, 1840], ['Asha Verma', '07700900112', 3000, 0]]) { const id = await db.insert('INSERT INTO tabs (shop_id,name_enc,phone_enc,most,balance) VALUES (?,?,?,?,?)', shopId, db.vault.lock(name, 'tab'), db.vault.lock(phone, 'tab'), most, balance); if (balance) await db.run("INSERT INTO tab_moves (shop_id,tab_id,amount,reason,user_id) VALUES (?,?,?,'bought',?)", shopId, id, balance, mgr); }
+    await many(db, 'staff_records', ['shop_id', 'user_id', 'kind', 'name', 'done_on', 'expires_on', 'added_by'], [[shopId, staff, 'training', 'Age checks', day(-350), day(12), ownerId], [shopId, mgr, 'right_to_work', 'British passport seen', day(-400), null, ownerId]]);
+    for (const [n, k] of [['Cola', 'plastic'], ['Tonic', 'plastic'], ['Dry cider', 'glass']]) await db.run('UPDATE products SET container=? WHERE id=?', k, find(n).id);
+    const paper = await db.insert('INSERT INTO products (shop_id,name,category_id,price,cost,case_size,safety_stock,daily,online) VALUES (?,?,?,?,?,1,0,1,0)', shopId, 'Daily Example', 9, 130, 104); await db.run("INSERT INTO stock_movements (shop_id,product_id,qty,reason,at) VALUES (?,?,20,'opening',now())", shopId, paper);
+    await many(db, 'asks', ['shop_id', 'name', 'day', 'times'], [[shopId, 'oat milk', day(0), 4], [shopId, 'gluten free bread', day(-2), 2]]);
+    const crisps = find('Ready salted'); await db.run('INSERT INTO batches (shop_id,product_id,qty,expires_on) VALUES (?,?,?,?)', shopId, crisps.id, 24, day(3));
+  }));
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { values: a } = parseArgs({ options: { demo: { type: 'boolean' }, shop: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' }, link: { type: 'boolean' } } }), env = process.env;
   if (env.DATABASE_ADMIN_URL) await Migrator.migrate(env.DATABASE_ADMIN_URL);
   const db = new Database(env.DATABASE_URL, { vault: new Vault(Vault.loadKeys()) });
   if ((await db.all('SELECT * FROM all_shops()')).length) console.log('This database already has a shop; nothing was changed.');
-  else if (a.demo) { const m = await demo(db); console.log(`Demo shop ready. Sign-ins:\n  owner@demo.test / demo-owner-1 (PIN 1111)\n  manager@demo.test / demo-manager-1 (PIN 2222)\n  staff@demo.test / demo-staff-1 (PIN 3333)\nPrint helper token: ${m.agent}`); }
+  else if (a.demo) { const m = await demo(db); await demoMore(db, m); console.log(`Demo shop ready. Sign-ins:\n  owner@demo.test / demo-owner-1 (PIN 1111)\n  manager@demo.test / demo-manager-1 (PIN 2222)\n  staff@demo.test / demo-staff-1 (PIN 3333)\nPrint helper token: ${m.agent}`); }
   else if (!a.shop || !a.name || !a.email) { console.error('Use: npm run setup -- --shop "Your Shop" --name "Your Name" --email you@example.com'); process.exitCode = 1; }
   else if (a.link) {
     const m = await createBusiness(db, { shop: a.shop, name: a.name, email: a.email.toLowerCase() }), t = token();
