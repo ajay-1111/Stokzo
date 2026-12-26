@@ -132,12 +132,13 @@ def test_an_offer_reaches_the_till_and_the_customer_screen(person):
     for _ in range(3):
         p.click(".item:has-text('Cola')")
     p.wait_for_selector(".total b:has-text('£4.50')")
+    p.click(".me")
+    p.click("[data-pick=customer]")
     with p.expect_popup() as popup:
-        p.click(".me")
-        p.click("[data-pick=customer]")
+        p.click("[data-pick=here]")
     customer = popup.value
-    customer.wait_for_selector(".display .lines li")
-    assert "£4.50" in customer.inner_text(".display .lead h1")
+    customer.wait_for_selector(".face-shop li")
+    assert "£4.50" in customer.inner_text(".face-shop")
     p.bring_to_front()
     p.click("[data-how=cash]")
     p.wait_for_selector("dialog[open]")
@@ -146,8 +147,8 @@ def test_an_offer_reaches_the_till_and_the_customer_screen(person):
         p.click("dialog .go")
     p.fill("[name=given]", "5")
     p.click("dialog .go")
-    customer.wait_for_selector(".hi")
-    assert "£0.50" in customer.inner_text(".hi")
+    customer.wait_for_selector(".face-hi")
+    assert "£0.50" in customer.inner_text(".face-hi h1")
 
 
 def test_a_supplier_price_file(person):

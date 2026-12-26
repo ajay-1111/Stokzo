@@ -25,6 +25,12 @@ The people who run Stokzo sign in at `/#desk`, apart from any shop.
 
 Emails about tickets need `SMTP_URL` and `MAIL_FROM`. How soon each kind of ticket should be answered, the support hours shown to customers, and how long a look inside a shop lasts are under `support` in the configuration. If a lead loses their phone, run the same command again for their address.
 
+## Before you open
+
+A lead opens **The desk > Ready to open?** It ticks what the server can see, such as emails and backups, and lets a person tick the rest. [The checklist](legal/launch-checklist.md) explains each step.
+
+The company's details, and the solicitor's approval of the legal pages, go under `company` and `legal` in the configuration. When the words change, raise `legal.version` and every owner is asked again.
+
 ## Practise a restore every few months
 
 ```sh
@@ -59,6 +65,15 @@ It only writes into an empty database. Start the app against it, sign in as the 
 | Records do not check out | Stop changing things. Keep a copy of the database, find the last good seal in the daily emails, and restore beside the live one to compare |
 
 ## Watching it
+
+**The alarm:** something outside must watch, because a server that is down cannot say so. On any other computer that stays on:
+
+```sh
+SMTP_URL=... MAIL_FROM=... WATCH_EMAIL=you@example.com npm run watch -- --url https://your-address
+```
+
+It looks every minute, and tells you once after three bad answers and once when it is back. `WATCH_WEBHOOK` also tells another system. On Google Cloud, `bash google-cloud.sh watch` sets up Google's own check instead. Anybody can see how things are at `/#status`.
+
 
 `/healthz` says the program is running. `/readyz` (or `/ready`, for hosts such as Cloud Run that keep addresses ending in z) also checks the database. `/metrics` is for Prometheus and needs `METRICS_TOKEN`. Good alerts to set: `/readyz` failing for a minute, any `"level":"error"` in the logs, and no backup in 36 hours.
 

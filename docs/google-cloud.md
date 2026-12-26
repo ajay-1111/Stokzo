@@ -61,7 +61,21 @@ gcloud secrets add-iam-policy-binding stokzo-smtp-url --project $PROJECT --membe
 
 Add the GitHub variable `GCP_EMAIL_ON` with the value `true`, and run the deployment again.
 
-## 6. Before real shops use it
+## 6. The alarm
+
+When you open for real, run this in Cloud Shell:
+
+```sh
+bash google-cloud.sh watch
+```
+
+Google then looks at `/api/status` every 5 minutes and emails the Stokzo Google account if it fails twice. It has a cost: the looking keeps the app awake all day, so it stops sleeping for free. Fridge alarms and phone alerts need it awake too. Check the price on Google's calculator before you switch it on.
+
+## 7. Taking payment from shops
+
+Store the two Stripe keys the same way as the email address, as `stokzo-stripe-key` and `stokzo-stripe-hook`, and let `stokzo-run` read them. Then add the GitHub variable `GCP_BILLING_ON` with the value `true`. See [Connecting other systems](integrations.md) for the Stripe side.
+
+## 8. Before real shops use it
 
 - Make the repository private and protect `main` (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - Save a copy of `stokzo-secret-key` somewhere safe outside Google Cloud. Without it, backups cannot be read.

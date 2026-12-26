@@ -23,6 +23,11 @@ The list in the app (**Privacy**) and in the [design document](lld.html) comes f
 - **Asking for help** keeps a name, an email address, the shop, what was written and any pictures, all encrypted. They are deleted 24 months after the ticket is closed.
 - **When support looks inside a shop,** it is written in the shop's own records with the reason. Support never sees customers' details, pay, passwords, PINs or card keys.
 - **Gift cards** are not tied to a person.
+- **The customer screen** shows a first name at most. A phone number or email typed on it is encrypted, used once and removed.
+- **Digital proof of age** keeps only "old enough", for a day.
+- **Talking to Stokzo** keeps nothing. Stokzo gets words, never sound. A browser that cannot listen by itself may send the sound to its maker, and the screen says so.
+- **Cameras** stay in the shop's own recorder. Stokzo writes down who opened one, when and why.
+- **Alerts** go through the phone maker's service, sealed so that it cannot read them.
 
 ## What the app does
 
@@ -48,7 +53,8 @@ The list in the app (**Privacy**) and in the [design document](lld.html) comes f
 - Tell staff about any cameras, and add that to the notice.
 - Check who is asking before handing over data.
 - Decide whether a breach must be reported to the ICO and to the people affected.
-- Have a lawyer check the notice and the retention periods.
+- Finish the [risk assessment](legal/dpia.md) and practise the [breach plan](legal/breach-plan.md).
+- Have a lawyer check the notice, the retention periods and everything in the `legal` folder.
 
 ## Other countries
 

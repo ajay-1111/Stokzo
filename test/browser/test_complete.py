@@ -52,10 +52,10 @@ def test_the_customer_sees_the_sale_and_can_help_themselves(person):
     assert face.locator(".face-shop li").count() == 2
     fits(face, "shopping")
     for lang, words in {"pl": "Mam pytanie", "ur": "میرا ایک سوال ہے", "ta": "எனக்கு ஒரு கேள்வி"}.items():
-        face.select_option("[aria-label=Language]", lang)
+        face.select_option("header select", lang)
         face.wait_for_selector(f"text={words}")
         fits(face, f"shopping in {lang}")
-    face.select_option("select", "en")
+    face.select_option("header select", "en")
     face.click(".near")
     till.wait_for_selector(".asked:has-text('would like the offer')")
     till.click(".item:has-text('Pale ale')")
