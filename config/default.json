@@ -11,10 +11,10 @@
     "limits": {
       "login": { "max": 5, "minutes": 5 }, "loginAccount": { "max": 30, "minutes": 60 }, "loginAddress": { "max": 60, "minutes": 5 },
       "pin": { "max": 5, "minutes": 5 }, "pinDay": { "max": 20, "minutes": 1440 }, "confirm": { "max": 5, "minutes": 5 }, "code": { "max": 5, "minutes": 5 },
-      "reset": { "max": 5, "minutes": 60 }, "resetAddress": { "max": 20, "minutes": 60 }, "link": { "max": 30, "minutes": 60 }, "signup": { "max": 5, "minutes": 60 }, "privacy": { "max": 10, "minutes": 60 }, "apiKey": { "max": 1200, "minutes": 1 }, "customer": { "max": 120, "minutes": 60 }, "gift": { "max": 30, "minutes": 60 }, "receipt": { "max": 60, "minutes": 60 }, "webOrder": { "max": 10, "minutes": 60 }, "webShop": { "max": 300, "minutes": 60 }, "tab": { "max": 120, "minutes": 60 }, "helpPin": { "max": 20, "minutes": 60 }, "circle": { "max": 10, "minutes": 60 }, "invoice": { "max": 60, "minutes": 60 }
+      "reset": { "max": 5, "minutes": 60 }, "resetAddress": { "max": 20, "minutes": 60 }, "link": { "max": 30, "minutes": 60 }, "signup": { "max": 5, "minutes": 60 }, "privacy": { "max": 10, "minutes": 60 }, "apiKey": { "max": 1200, "minutes": 1 }, "customer": { "max": 120, "minutes": 60 }, "gift": { "max": 30, "minutes": 60 }, "receipt": { "max": 60, "minutes": 60 }, "webOrder": { "max": 10, "minutes": 60 }, "webShop": { "max": 300, "minutes": 60 }, "tab": { "max": 120, "minutes": 60 }, "helpPin": { "max": 20, "minutes": 60 }, "circle": { "max": 10, "minutes": 60 }, "invoice": { "max": 60, "minutes": 60 }, "contact": { "max": 8, "minutes": 60 }, "ticket": { "max": 120, "minutes": 60 }, "deskAccount": { "max": 10, "minutes": 60 }, "deskAddress": { "max": 30, "minutes": 60 }
     }
   },
-  "retention": { "payYears": 6, "salesYears": 7, "securityDays": 180, "incidentMonths": 12, "customerMonths": 24, "shopperDays": 30, "logDays": 30, "backupDays": 14 },
+  "retention": { "payYears": 6, "salesYears": 7, "securityDays": 180, "incidentMonths": 12, "customerMonths": 24, "shopperDays": 30, "ticketMonths": 24, "logDays": 30, "backupDays": 14 },
   "backup": { "madeByHost": false },
   "privacy": { "replyDays": 30, "acknowledgeDays": 30, "breachHours": 72, "regulator": "Information Commissioner's Office", "regulatorUrl": "https://ico.org.uk/make-a-complaint/" },
   "tax": { "vatRates": [0, 5, 20] },
@@ -58,6 +58,9 @@
     "labels": { "columns": 3, "rows": 7, "width": 63.5, "height": 38.1, "left": 7.2, "top": 15.1, "gapX": 2.5, "gapY": 0, "most": 420 } },
   "undo": { "hours": 24 },
   "lists": { "most": 500 },
+  "//support": "The support desk. firstReplyHours is how soon somebody should answer each urgency. hours is only words, shown to customers. visitMinutes is how long support may look inside a shop before giving a reason again.",
+  "support": { "email": "", "hours": "Every day, 9am to 6pm", "firstReplyHours": { "urgent": 1, "high": 4, "normal": 24, "low": 72 }, "autoCloseDays": 7, "chatSeconds": 4, "hereSeconds": 90, "quietSeconds": 60, "visitMinutes": 60, "photoBytes": 1500000, "mostFiles": 6, "quietShopDays": 3, "sessionHours": 10, "idleMinutes": 60,
+    "kinds": { "problem": "Something is not working", "question": "How do I…?", "request": "I would like something changed or added", "account": "My account or plan", "data": "My personal data", "complaint": "A complaint" } },
   "email": { "batch": 25, "everyMs": 5000, "attempts": 8, "retrySeconds": 20, "quietMinutes": 5 },
   "insights": { "forecastWeeks": 4, "forecastNeeds": 3, "forecastDays": 7, "forecastTestDays": 14, "quietDates": "-(12-2[4-6]|12-31|01-01)$", "deadStockDays": 45, "thinMarginPercent": 10, "scannerFaults": 5, "unknownBarcode": 3, "peopleRatio": 3, "shortDrawers": 3, "show": 8 },
   "advice": { "url": "http://127.0.0.1:8100", "host": "127.0.0.1", "port": 8100, "timeoutMs": 3000, "restSeconds": 30, "signatureSeconds": 60, "keepSeconds": 60, "poolSize": 2 },

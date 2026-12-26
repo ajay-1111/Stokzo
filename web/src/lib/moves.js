@@ -3,7 +3,7 @@ import { S, changed, toast } from './store.js';
 import { VIEWS, firstView } from '../screens/views.js';
 
 /** The screens that come in parts. */
-const PARTED = ['manage', 'customers', 'money', 'care', 'helpers'];
+const PARTED = ['manage', 'customers', 'money', 'care', 'helpers', 'support'];
 /** Which screen this is, and which part of it, such as "manage/people". It is what the address bar shows after "#/". */
 const place = () => S.view + (S.view === 'devices' && S.step ? `/${S.step}` : PARTED.includes(S.view) && S.tab ? `/${S.tab}` : '');
 /** May this person open it? */
@@ -22,7 +22,7 @@ export function startAt() { const at = location.hash.match(/^#\/([a-z]+(?:\/\w+)
 /** Write the current screen into the history. Called after every draw, so any way of changing screen counts. */
 export function noteMove() {
   const at = place(); if (at === here) return;
-  const first = here === null || history.state?.at === at; here = at; history[first ? 'replaceState' : 'pushState']({ at }, '', `#/${at}`);
+  if (!at.startsWith('support')) S.cameFrom = at; const first = here === null || history.state?.at === at; here = at; history[first ? 'replaceState' : 'pushState']({ at }, '', `#/${at}`);
 }
 /** Scroll back to where somebody was, as soon as the screen is long enough, unless they have already moved. */
 function settle(y) { let tries = 40, held = 0, stop = false; const quit = () => { stop = true; }; addEventListener('wheel', quit, { once: true }); addEventListener('touchstart', quit, { once: true }); addEventListener('keydown', quit, { once: true }); const step = () => { if (stop || !tries--) return; scrollTo(0, y); held = Math.abs(scrollY - y) > 2 ? 0 : held + 1; if (held < 8) setTimeout(step, 50); }; // Safari may scroll by itself a moment later, so hold it briefly

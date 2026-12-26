@@ -5,7 +5,7 @@ import { extname } from 'node:path';
 
 /** Where the built screens are. Made by `npm run build`. */
 const BUILT = new URL('../../web/dist/', import.meta.url);
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 /** Serves the screens from memory, already compressed. Only files found at the start can ever be sent. */
 export class StaticFiles {
   #files = new Map();

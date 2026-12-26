@@ -21,16 +21,16 @@ export class Database {
     this.#small = new pg.Pool({ ...base, max: c.sideConnections, application_name: `${name}-side` });
     for (const p of [this.#pool, this.#small]) p.on('error', e => log({ level: 'error', event: 'db_connection_lost', error: e.message }));
     // These are handed around on their own, so keep them tied to this object.
-    for (const k of ['get', 'all', 'run', 'insert', 'tx', 'side', 'as']) this[k] = this[k].bind(this);
+    for (const k of ['get', 'all', 'run', 'insert', 'tx', 'side', 'as', 'desk']) this[k] = this[k].bind(this);
   }
   /** Turn ? into $1, $2 and so on. */
   #convert(sql) { let s = this.#texts.get(sql); if (!s) { let i = 0; s = sql.replace(/\?/g, () => `$${++i}`); if (this.#texts.size > 2000) this.#texts.clear(); this.#texts.set(sql, s); } return s; }
   /** Point a connection at the current business and shop. A connection never keeps someone else's. */
-  async #bind(c, { org = '', shop = '' } = {}) {
-    const key = `${org}|${shop}`;
+  async #bind(c, { org = '', shop = '', support = '' } = {}) {
+    const key = `${org}|${shop}|${support}`;
     if (c.scopeKey === key) return;
     c.scopeKey = null;
-    await c.query({ name: 'bind', text: `SELECT set_config('app.org',$1,false), set_config('app.shop',$2,false)`, values: [String(org), String(shop)] });
+    await c.query({ name: 'bind', text: `SELECT set_config('app.org',$1,false), set_config('app.shop',$2,false), set_config('app.support',$3,false)`, values: [String(org), String(shop), support ? 'on' : ''] });
     c.scopeKey = key;
   }
   /** Use the transaction's connection if there is one, or borrow one for a single query. */
@@ -58,6 +58,8 @@ export class Database {
   async side(sql, ...v) { return (await this.#small.query(this.#convert(sql), v)).rows; }
   /** Run something for one business and shop. */
   as({ org, shop }, fn) { return this.#here.run({ org, shop }, fn); }
+  /** Run something for the support desk. It sees tickets and the desk's own tables, and no shop's records. */
+  desk(fn) { return this.#here.run({ support: true }, fn); }
   /** The business and shop being worked for right now. */
   scope() { const s = this.#here.getStore(); return { org: s?.org, shop: s?.shop }; }
   /** Everything inside succeeds together or not at all. If two people collide it is run again. */

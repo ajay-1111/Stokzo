@@ -1,5 +1,5 @@
 // The whole app: the right page for whoever is here, and the frame around every screen.
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { S, changed, memory, refresh, toast, useStore } from './lib/store.js';
 import { api, load } from './lib/api.js';
 import { follow, noteMove, startAt } from './lib/moves.js';
@@ -31,10 +31,13 @@ import { Neighbours, Online } from './screens/Online.jsx';
 import { OrderPage } from './screens/OrderPage.jsx';
 import { SelfCheckout } from './screens/SelfCheckout.jsx';
 import './actions/shop.jsx';
+import { ChatBox, Contact, Help, News, TicketPage } from './screens/Support.jsx';
 import { finishConnect } from './actions/shop.jsx';
 import { VIEWS, firstView, menu, roleName } from './screens/views.js';
 
-const SCREENS = { money: Money, care: Care, helpers: Helpers, online: Online, neighbours: Neighbours, customers: Customers, devices: Devices, manage: Manage, home: Home, dashboard: Dashboard, till: Till, stock: Stock, reports: Reports, fix: Fix, team: Team, setup: Setup, mine: Mine, log: Log, orders: Orders, rota: Rota, shops: Shops, privacy: Privacy };
+/** The support desk is fetched only by the people who use it. */
+const Desk = lazy(() => import('./screens/Desk.jsx')), DeskJoin = lazy(() => import('./screens/Desk.jsx').then(m => ({ default: m.DeskJoin })));
+const SCREENS = { support: Help, money: Money, care: Care, helpers: Helpers, online: Online, neighbours: Neighbours, customers: Customers, devices: Devices, manage: Manage, home: Home, dashboard: Dashboard, till: Till, stock: Stock, reports: Reports, fix: Fix, team: Team, setup: Setup, mine: Mine, log: Log, orders: Orders, rota: Rota, shops: Shops, privacy: Privacy };
 
 /** Says when the till is offline or sales are waiting. */
 function NetBar() {
@@ -50,7 +53,7 @@ function Rail() {
 function Shell() {
   const u = S.me.user, Screen = SCREENS[S.view]; useEffect(noteMove);
   return <><header><Logo /><strong>{S.me.shop.name}</strong><Act act="find">Find</Act><Act act="person_menu" look="me"><span>{u.name.split(' ')[0]}</span><small>{roleName(u)}</small></Act></header>
-    {S.me.shop.practice && <div className="net practice">Practice card machine. No card money is being taken.</div>}<NetBar />
+    {S.me.shop.practice && <div className="net practice">Practice card machine. No card money is being taken.</div>}<News /><NetBar />
     <div className="frame"><Rail /><main id="view" className={S.view === 'till' ? 'wide' : ''}><Screen key={S.view + S.me.shop.id} /></main></div></>;
 }
 /** Which page somebody who is not signed in should see. */
@@ -58,7 +61,8 @@ function Outside() {
   const [at, go] = useState(() => location.hash.slice(1));
   useEffect(() => { const f = () => { if (S.me) return; go(location.hash.slice(1)); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   if (at.startsWith('set=')) return <LinkPage token={at.slice(4)} done={door => { location.hash = door; go(door); }} />;
-  return at === 'privacy' ? <Notice /> : DOORS[at] ? <Door key={at} who={at} /> : <Front />;
+  if (at.startsWith('ticket=')) return <TicketPage key={at} token={at.slice(7)} />;
+  return <>{at === 'privacy' ? <Notice /> : at === 'contact' ? <Contact /> : DOORS[at] ? <Door key={at} who={at} /> : <Front />}<ChatBox /></>;
 }
 /** Keeps the dashboard live, sends waiting sales, and answers a new customer screen, while somebody is signed in. */
 function useLive() {
@@ -75,9 +79,9 @@ const shine = e => { const c = e.pointerType === 'mouse' && !calm() && e.target.
 export function App() {
   useStore(); useLive(); const lang = S.me ? S.me.user.lang ?? 'en' : memory.get('lang', 'en'); useEffect(() => { showIn(lang).then(changed); }, [lang]); useEffect(() => { load().then(() => { if (S.me) { S.view = startAt(); finishConnect(); } }).catch(e => toast(e.message)).finally(() => { S.starting = false; changed(); }); }, []);
   if (location.hash === '#display') return <Display />; if (location.hash.startsWith('#order=')) return <OrderPage slug={location.hash.slice(7)} />;
-  if (!S.ready || S.starting) return null; // the right screen first, never a flash of the wrong one
-  if (S.me && !VIEWS[S.view]?.[1](S.me.user)) S.view = firstView();
-  return <div className="app" onPointerMove={shine}>{S.me ? S.kiosk && S.me.shop.kiosk && S.me.shift ? <SelfCheckout /> : <Shell /> : <Outside />}<DialogHost />
+  const deskAt = /^#desk(-set=|\/|$)/.exec(location.hash); if (!S.ready || S.starting) return null; // the right screen first, never a flash of the wrong one
+  if (S.me && !deskAt && !VIEWS[S.view]?.[1](S.me.user)) S.view = firstView();
+  return <div className="app" onPointerMove={shine}>{deskAt ? <Suspense fallback={null}>{deskAt[1] === '-set=' ? <DeskJoin token={location.hash.slice(10)} /> : <Desk />}</Suspense> : location.hash.startsWith('#ticket=') && S.me ? <TicketPage token={location.hash.slice(8)} /> : S.me ? S.kiosk && S.me.shop.kiosk && S.me.shift ? <SelfCheckout /> : <Shell /> : <Outside />}<DialogHost />
     {S.sold && <button type="button" id="sold" key={S.sold.key} aria-live="assertive" onClick={() => { S.sold = null; changed(); }}><Bit name="sold" /><div><span>{S.sold.note}</span><b>{S.sold.head}</b></div></button>}
     <div id="toast" data-n={S.toasts} role="status" aria-live="polite">{S.toast}{S.undo && <button type="button" id="undo" onClick={() => run('undoNow')}>Undo</button>}{S.also && <button type="button" id="also" onClick={() => { const f = S.also[1]; S.toast = ''; S.undo = S.also = null; changed(); f(); }}>{S.also[0]}</button>}</div></div>;
 }

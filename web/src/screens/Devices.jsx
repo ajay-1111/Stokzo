@@ -6,19 +6,12 @@ import { canPrint, pickPrinter } from '../lib/printer.js';
 import { canWeigh, hasScale, pickScale, weigh } from '../lib/scale.js';
 import { S, changed, memory, refresh, toast } from '../lib/store.js';
 import { Act, Buttons, Panel, Progress, Top } from '../ui/controls.jsx';
+import { InstallGuide } from '../ui/Install.jsx';
+import { thisKind } from '../lib/install.js';
 import { Bit } from '../ui/Art.jsx';
 import { ScannerTest } from './Office.jsx';
 import { loaded } from './loaded.jsx';
 
-/** What kind of device this is, worked out from the browser. */
-const thisKind = () => { const u = navigator.userAgent; return /iPad|iPhone/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1) ? 'apple' : /Android/.test(u) ? 'android' : /Windows/.test(u) ? 'windows' : 'desktop'; };
-/** How to put the app on the screen, for each kind of till. */
-const INSTALL = {
-  windows: ['Open this page in Chrome or Edge.', 'Press the three dots at the top right, then "Cast, save and share", then "Install page as app". In Edge it is "Apps".', 'Stokzo now has its own icon. To open it when the till starts, right-click the icon while it is running and choose "Start app when you sign in".'],
-  android: ['Open this page in Chrome.', 'Press the three dots at the top right, then "Add to Home screen", then "Install".', 'Open Stokzo from its new icon. It fills the whole screen.'],
-  apple: ['Open this page in Safari.', 'Press the Share button, the square with an arrow pointing up.', 'Choose "Add to Home Screen". Open Stokzo from its new icon.'],
-  desktop: ['Open this page in Chrome.', 'Press the install picture at the right of the address bar. If you cannot see it, use the three dots menu.', 'Open Stokzo from its new icon.'],
-};
 /** What to do for each kind of scanner. */
 const SCAN = {
   usb: ['Push the scanner’s USB cable into the till.', 'Wait for the beep. There is nothing to install.', 'Point it at any can or bottle and press the trigger.'],
@@ -42,7 +35,7 @@ function TillStep({ list }) {
   ];
   return <><p>Your "till" is only a screen that opens Stokzo. Any fairly new computer, tablet or touch till will do. This is what we found on the one you are using now.</p>
     <ul className="safe">{checks.map(([ok, yes, no]) => <li key={yes} className={ok ? '' : 'todo-safe'}><b>{ok ? 'Ready' : 'Look'}</b><span>{ok ? yes : no}</span></li>)}</ul>
-    <h3>Put Stokzo on the screen</h3><Kinds list={list} value={list.find(k => k.how === kind)?.name} pick={k => set(k.how)} /><Steps list={INSTALL[kind]} /></>;
+    <h3>Put Stokzo on the screen</h3><Kinds list={list} value={list.find(k => k.how === kind)?.name} pick={k => set(k.how)} /><InstallGuide kind={kind} /></>;
 }
 /** Step 2: the scanner. */
 function ScannerStep({ list }) {

@@ -24,6 +24,8 @@ export const HOLDS = [
   { what: 'Name and phone number on a tab', who: 'Customers who owe the shop', why: 'To know who owes what', basis: 'Contract', keep: `Until the tab is paid and closed, then ${R.shopperDays} days` },
   { what: 'Name, phone number and order', who: 'Customers who order ahead', why: 'To get the order ready and hand it over', basis: 'Contract', keep: `${R.shopperDays} days after it is finished` },
   { what: 'Training, licences and right to work dates', who: 'Staff', why: 'Licensing and employment law', basis: 'Legal obligation', keep: 'Until the owner erases your details' },
+  { what: 'Name, email, shop and what you wrote when asking for help', who: 'Anybody who contacts support', why: 'To answer you, and to learn from what goes wrong', basis: 'Legitimate interests', keep: `${R.ticketMonths} months after the ticket is closed, then deleted` },
+  { what: 'When support looked inside a shop, and why', who: 'Shops and support staff', why: 'So a shop can always check', basis: 'Legitimate interests', keep: 'As long as the shop’s records' },
   { what: 'Card payments', who: 'Customers', why: 'To take payment', basis: 'Contract', keep: 'Only the amount and a reference. Card numbers never reach this app' },
 ];
 /** The public privacy notice for the app, or for one shop when somebody is signed in. */

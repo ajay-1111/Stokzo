@@ -4,7 +4,7 @@ import { config } from '../shared/Config.js';
 /** Make text safe to put inside HTML. */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /** The pictures an email can have, in assets/email. */
-export const PICTURES = ['low', 'list', 'payslip', 'wages', 'daily', 'security', 'shifts', 'hours', 'receipt'];
+export const PICTURES = ['low', 'list', 'payslip', 'wages', 'daily', 'security', 'shifts', 'hours', 'receipt', 'support'];
 const INK = '#1c1014', SOFT = '#6d5b60', LINE = '#f1e9eb', ROSE = '#fbf1f3', BRAND = '#9c1433', AMBER = '#a65a00';
 const FONT = `font-family:'Albert Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
 /** One paragraph. */

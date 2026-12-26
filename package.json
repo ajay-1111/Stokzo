@@ -13,6 +13,7 @@
     "migrate": "node scripts/migrate.js",
     "key": "node scripts/key.js",
     "rotate": "node scripts/rotate-key.js",
+    "support": "node scripts/support.js",
     "reset": "node scripts/reset-password.js",
     "backup": "node scripts/backup.js",
     "restore": "node scripts/restore.js",
@@ -38,6 +39,7 @@
     "tesseract.js": "^7.0.0"
   },
   "description": "The till, stock, team and reports platform for off-licences",
+  "author": "Ajay Reddy Gopu",
   "devDependencies": {
     "@vitejs/plugin-react": "^6.4.0",
     "react": "^19.3.1",

@@ -1,0 +1,33 @@
+{
+  "//": "How to put Stokzo on each kind of till, as an app. The Devices screen and the design document both read this file, so they always say the same.",
+  "why": ["It opens from its own icon, with no address bar and no tabs to close by mistake.", "It opens without internet, and keeps selling for cash until the connection is back.", "It updates by itself. There is nothing to download again and no app shop to wait for.", "Nothing about your shop is lost if the till breaks. Install it on another one and sign in."],
+  "kinds": [
+    { "id": "windows", "name": "Windows till or computer", "use": "Microsoft Edge or Google Chrome, on Windows 10 or 11",
+      "steps": ["Open Edge or Chrome and go to your Stokzo address.", "Press Install on this device in Stokzo, or the small install picture at the right of the address bar. In Edge it is also under the three dots, then Apps, then Install this site as an app.", "Press Install. Stokzo opens in its own window.", "Tick Pin to taskbar and Create desktop shortcut when it asks.", "Sign in, open Devices, and connect the scanner, printer, drawer and card machine."],
+      "start": ["Edge: go to edge://apps, press the three dots beside Stokzo, then Auto-start on device login.", "Or press Windows key and R, type shell:startup, press Enter, and copy the Stokzo shortcut into that folder."],
+      "lock": ["For a till that does nothing else: Windows Settings, Accounts, Other users, Set up a kiosk, then choose Microsoft Edge and type your Stokzo address.", "In Settings, System, Power, stop the screen and the till going to sleep during opening hours.", "In Windows Update, set active hours to your opening hours, so it never restarts while you are selling."] },
+    { "id": "android", "name": "Android till, tablet or phone", "use": "Google Chrome. On a Sunmi or iMin till without Google, use the browser that came with it",
+      "steps": ["Open Chrome and go to your Stokzo address.", "Press Install on this device in Stokzo. Or press the three dots, then Add to Home screen, then Install.", "Press Install. The Stokzo icon appears with your other apps.", "Open Stokzo from the icon and sign in.", "Open Devices and connect the printer and scanner. Say yes when Android asks about USB or Bluetooth."],
+      "start": ["Keep Stokzo open when you close the shop, so it is there in the morning.", "Many shop tills have a setting for an app that opens when they start. On Sunmi look in Settings for Auto start."],
+      "lock": ["Settings, Security, App pinning: turn it on. Open Stokzo, press the square button, press the Stokzo icon, then Pin. Staff cannot leave it without the PIN.", "Settings, Display: set the screen to stay on, or for as long as it allows, while charging.", "For many tills, a device manager such as Android Enterprise can put Stokzo on all of them and lock them to it."] },
+    { "id": "apple", "name": "iPad or iPhone", "use": "Safari",
+      "steps": ["Open Safari and go to your Stokzo address.", "Press the Share button, the square with an arrow pointing up.", "Scroll down and press Add to Home Screen, then Add.", "Open Stokzo from the new icon and sign in. It asks you to sign in once more, because the app is separate from Safari.", "Use a network receipt printer with the print helper. An iPad cannot reach a USB or Bluetooth printer from a web app."],
+      "start": ["Settings, Display and Brightness, Auto-Lock: Never, on a till that is always plugged in."],
+      "lock": ["Settings, Accessibility, Guided Access: turn it on and set a passcode.", "Open Stokzo and press the top button three times, then Start. The iPad stays in Stokzo until somebody types the passcode."] },
+    { "id": "mac", "name": "Mac", "use": "Google Chrome, Microsoft Edge or Safari",
+      "steps": ["Chrome or Edge: go to your Stokzo address and press the install picture at the right of the address bar.", "Safari: go to your Stokzo address, then press File, then Add to Dock.", "Open Stokzo from the Dock or from Applications, and sign in."],
+      "start": ["System Settings, General, Login Items: press the plus and choose Stokzo."],
+      "lock": ["System Settings, Lock Screen: stop the display turning off while it is plugged in."] },
+    { "id": "linux", "name": "Chromebook or Linux till", "use": "Google Chrome or Chromium",
+      "steps": ["Open Chrome and go to your Stokzo address.", "Press the install picture at the right of the address bar, then Install.", "Open Stokzo from the list of apps and sign in."],
+      "start": ["Chromebook: right-click the Stokzo icon and choose Pin to shelf. It opens again by itself after a restart if Settings, Startup, Always restore is on.", "Linux: add Stokzo to Startup Applications."],
+      "lock": ["Linux, for a till that does nothing else: start the browser with chromium --kiosk and your Stokzo address.", "A Chromebook that is managed by a business can be set to Kiosk mode with your Stokzo address."] }
+  ],
+  "trouble": [
+    ["There is no Install button", "The address must start with https://, or be the computer the server runs on. A private window cannot install apps. If it is already installed, open it from its icon."],
+    ["It still shows an old version", "Close Stokzo completely and open it again while the till has internet. It fetches the new version by itself."],
+    ["It opens but says No connection", "The till can still sell for cash. Check the Wi-Fi or cable. Waiting sales send themselves."],
+    ["Somebody removed it", "Install it again and sign in. First check that no sales were waiting to send, because those live on the till until they are sent."],
+    ["I have a new till", "Install Stokzo on it and sign in. On the old one, open the menu behind your name and sign out."]
+  ]
+}
