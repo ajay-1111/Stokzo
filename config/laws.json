@@ -1,0 +1,126 @@
+{
+ "//": "Changes in the law that matter to a small UK shop. `from` is when it starts. `nations` is where. Check the source before relying on it: this is a reminder, not legal advice.",
+ "checked": "2026-12-26",
+ "laws": [
+  {
+   "id": "vape-offers",
+   "from": "2026-10-29",
+   "nations": [
+    "england",
+    "wales",
+    "scotland",
+    "northern_ireland"
+   ],
+   "title": "No free or heavily discounted tobacco or vapes",
+   "what": "You may not give away tobacco, cigarette papers, vapes or nicotine products, or sell them at a big discount to promote them.",
+   "do": [
+    "Take down any vape or tobacco deals.",
+    "Stokzo refuses offers on them."
+   ],
+   "source": "https://www.local.gov.uk/parliament/briefings-and-responses/tobacco-and-vapes-act-faqs"
+  },
+  {
+   "id": "tobacco-2009",
+   "from": "2027-01-01",
+   "nations": [
+    "england",
+    "wales",
+    "scotland",
+    "northern_ireland"
+   ],
+   "title": "Tobacco: nobody born in 2009 or later, ever",
+   "what": "It becomes an offence to sell tobacco, herbal smoking products or cigarette papers to anyone born on or after 1 January 2009, whatever their age.",
+   "do": [
+    "Tell every member of staff, and write it in their training record.",
+    "Put cigarette papers in a tobacco category in Stokzo.",
+    "Stokzo checks the date of birth for you."
+   ],
+   "source": "https://www.local.gov.uk/parliament/briefings-and-responses/tobacco-and-vapes-act-faqs"
+  },
+  {
+   "id": "tobacco-notice",
+   "from": "2027-01-01",
+   "nations": [
+    "england",
+    "wales"
+   ],
+   "title": "A new tobacco notice at the till",
+   "what": "Shops that sell tobacco must show a new age notice where it is sold. In Wales it must be in Welsh and English.",
+   "do": [
+    "Get the new notice, at least A3 in size, and put it up.",
+    "Take the old one down."
+   ],
+   "source": "https://www.local.gov.uk/parliament/briefings-and-responses/tobacco-and-vapes-act-faqs"
+  },
+  {
+   "id": "wage-2027",
+   "from": "2027-04-01",
+   "nations": [
+    "england",
+    "wales",
+    "scotland",
+    "northern_ireland"
+   ],
+   "title": "Minimum wage goes up",
+   "what": "£13.21 an hour from age 21, £11.27 for 18 to 20, and £8.31 for under 18s and apprentices.",
+   "do": [
+    "See what it costs in Money, Try it first.",
+    "Change pay in Team before the date. Stokzo warns if anybody is under."
+   ],
+   "source": "https://www.gov.uk/government/news/lpc-recommendations-take-the-national-living-wage-to-1321"
+  },
+  {
+   "id": "mtd-2027",
+   "from": "2027-04-06",
+   "nations": [
+    "england",
+    "wales",
+    "scotland",
+    "northern_ireland"
+   ],
+   "title": "Digital tax records for more sole traders",
+   "what": "Sole traders with more than £30,000 of income from trade and property join Making Tax Digital for Income Tax. The limit falls to £20,000 in April 2028.",
+   "do": [
+    "Ask your accountant whether you are included.",
+    "Send them the figures from Money, Accountant."
+   ],
+   "source": "https://www.gov.uk/guidance/get-ready-for-mtd-an-agent-toolkit/understanding-making-tax-digital-for-income-tax"
+  },
+  {
+   "id": "vape-ads",
+   "from": "2027-06-01",
+   "planned": true,
+   "nations": [
+    "england",
+    "wales",
+    "scotland",
+    "northern_ireland"
+   ],
+   "title": "Vape advertising ends (planned)",
+   "what": "The government plans to end advertising and sponsorship of vapes and nicotine products from this date.",
+   "do": [
+    "Plan to take down vape posters and window displays.",
+    "Check the final date nearer the time."
+   ],
+   "source": "https://www.irwinmitchell.com/news-and-insights/expert-comment/post/102nfij/tobacco-and-vapes-act-2026-licensing-consultation-delayed-but-businesses-should"
+  },
+  {
+   "id": "deposit-2027",
+   "from": "2027-10-01",
+   "nations": [
+    "england",
+    "wales",
+    "scotland",
+    "northern_ireland"
+   ],
+   "title": "Bottle and can deposits",
+   "what": "Customers pay a deposit on most single-use plastic bottles and cans. Every shop must charge it, even one that does not have to take containers back. Wales has its own version.",
+   "do": [
+    "Mark each drink as plastic or metal in Stock.",
+    "Find out whether you must take containers back, or can be excused.",
+    "Stokzo adds the deposit by itself from this date."
+   ],
+   "source": "https://www.acs.org.uk/advice/deposit-return-scheme-guide-retailers"
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "name": "justeat",
+ "title": "Just Eat",
+ "about": "Orders you accept on the Just Eat tablet arrive on the till. Just Eat must connect your shop first: ask integrations@justeattakeaway.com.",
+ "fields": [
+  {
+   "name": "secret",
+   "label": "Key you gave Just Eat to send with each order",
+   "type": "password",
+   "secret": true,
+   "pattern": "^.{16,}$",
+   "hint": "Make up a key of at least 16 characters"
+  }
+ ],
+ "sign": {
+  "header": "authorization",
+  "equals": true
+ },
+ "new": [
+  "*"
+ ],
+ "gone": [],
+ "id": "id",
+ "reply": {
+  "OrderId": "{order}"
+ },
+ "accepted": true,
+ "order": {
+  "root": [
+   ""
+  ],
+  "ref": [
+   "third_party_order_reference",
+   "id"
+  ],
+  "name": [
+   "customer.first_name",
+   "delivery.first_name"
+  ],
+  "phone": [
+   "delivery.phone_number"
+  ],
+  "note": [
+   "order_notes",
+   "kitchen_notes"
+  ],
+  "items": [
+   "items"
+  ],
+  "total": [
+   "payment.final"
+  ]
+ },
+ "item": {
+  "code": [
+   "plu"
+  ],
+  "name": [
+   "name"
+  ],
+  "qty": [
+   "quantity"
+  ],
+  "price": [
+   "price"
+  ]
+ },
+ "answers": {}
+}

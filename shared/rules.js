@@ -97,3 +97,14 @@ export function spendPoints(totals, points, worth) {
   const sum = totals.reduce((t, x) => t + x, 0), pence = Math.max(0, Math.min(points * worth, sum)); let seen = 0, given = 0;
   return { pence, points: Math.ceil(pence / worth), offs: totals.map(x => { seen += x; const upTo = sum ? Math.round((pence * seen) / sum) : 0, off = upTo - given; given = upTo; return off; }) };
 }
+/** How many deposits one item carries today: none before the start date, or for a kind of container that has none. */
+export const depositFor = (rule, p, today) => (today >= rule.from && rule.containers.includes(p.container) ? p.containers ?? 1 : 0);
+/**
+ * The lower price that should bring in the most before the date. A cheaper price sells faster: `elasticity` 2.5 means 10% off sells about 25% to 30% more.
+ * Returns { price, cut, sells, takes, without }, or null when it should all sell at the full price anyway.
+ */
+export function rescuePrice({ price, floor, qty, days, perDay }, { cuts, elasticity, roundTo }) {
+  const at = x => Math.min(qty, Math.max(perDay, 0.2) * days * (price / x) ** elasticity), without = Math.round(at(price) * price); if (at(price) >= qty) return null;
+  const all = cuts.map(c => Math.max(roundTo, Math.round((price * (100 - c)) / 100 / roundTo) * roundTo)).filter(x => x < price && x >= floor).map(x => ({ price: x, cut: Math.round((1 - x / price) * 100), sells: Math.round(at(x)), takes: Math.round(at(x) * x), without }));
+  const best = all.sort((a, b) => b.takes - a.takes || b.price - a.price)[0]; return best && best.takes > without ? best : null;
+}

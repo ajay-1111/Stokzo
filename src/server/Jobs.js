@@ -7,6 +7,8 @@ import { dailySummary } from '../modules/reports.js';
 import { flushOutbox, queueEmail, addressOf } from '../modules/notify.js';
 import { sendNotices } from '../modules/notices.js';
 import { sealOf } from '../modules/records.js';
+import { careReminders } from '../modules/care.js';
+import { sendYesterday } from '../modules/accounts.js';
 
 /** Work that happens by itself: sending emails and events, morning emails, and deleting what is past its date. Safe to run on several servers. */
 export class Jobs {
@@ -40,7 +42,7 @@ export class Jobs {
   async #morning(id) {
     const db = this.#db, shop = await db.get('SELECT * FROM shops WHERE id=?', id), cfg = await settings(db, id), at = local(shop.timezone);
     if (at.hour < cfg.stock.alertHour || await db.get('SELECT 1 FROM outbox WHERE dedupe_key=?', `${id}:morning:${at.date}`)) return;
-    await morningList(db, shop);
+    await morningList(db, shop); await careReminders(db, shop); await sendYesterday({ db, shop }).catch(e => this.#log({ level: 'warn', event: 'accounts_failed', shop: id, reason: String(e.message) }));
     if (cfg.daily.summary) {
       const head = await db.get('SELECT seq,mac FROM audit_heads'), d = await dailySummary(db, shop, head?.mac && sealOf(head));
       for (const o of await db.all(`SELECT id,email_enc FROM people WHERE role='owner' AND active=1 AND email_enc IS NOT NULL`)) await queueEmail(db, id, addressOf(db, o), `Yesterday at ${shop.name}`, d.body, `daily:${at.date}:${o.id}`, d.view);
@@ -52,7 +54,7 @@ export class Jobs {
   async #tidy() {
     const db = this.#db, today = new Date().toISOString().slice(0, 10), last = await db.get(`SELECT value FROM system_state WHERE key='last_tidy'`);
     if (last?.value === today) return;
-    const r = config.retention, gone = (await db.get('SELECT retention(?::jsonb) AS r', JSON.stringify({ pay_years: r.payYears, sales_years: r.salesYears, security_days: r.securityDays, incident_months: r.incidentMonths }))).r; gone.customers = (await db.get('SELECT forget_customers(?) AS n', r.customerMonths)).n;
+    const r = config.retention, gone = (await db.get('SELECT retention(?::jsonb) AS r', JSON.stringify({ pay_years: r.payYears, sales_years: r.salesYears, security_days: r.securityDays, incident_months: r.incidentMonths }))).r; gone.customers = (await db.get('SELECT forget_customers(?) AS n', r.customerMonths)).n; gone.shoppers = (await db.get('SELECT forget_shoppers(?) AS n', r.shopperDays)).n;
     await db.run(`INSERT INTO system_state (key,value) VALUES ('last_tidy',?) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, at=now()`, today);
     this.#log({ event: 'tidied', gone });
   }

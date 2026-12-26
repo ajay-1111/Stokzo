@@ -1,4 +1,5 @@
 // Signing in and staying safe: passwords, PINs, two-step sign-in, sessions, invitations and resets.
+import { wasHelpPin } from './help.js';
 import { randomBytes, createHash } from 'node:crypto';
 import { fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
@@ -115,7 +116,7 @@ async function secondStep(db, u, code) {
 /** Another person takes over the till with their PIN. They act as an employee until they use a password. */
 export async function switchPerson({ db, shop, user, sid, device }, b) {
   const u = await db.get('SELECT * FROM people WHERE id=? AND active=1', id(b.userId)) ?? fail('missing', 'Not found', 404);
-  if (!await Guard.pin(db, u, b.pin)) { await securityEvent(db, { org: u.org_id, shop: shop.id, user: u.id, event: 'pin_failed', device }); fail('wrong', 'That PIN is not right', 403); }
+  if (!await Guard.pin(db, u, b.pin) && !await wasHelpPin(db, shop, u, b.pin)) { await securityEvent(db, { org: u.org_id, shop: shop.id, user: u.id, event: 'pin_failed', device }); fail('wrong', 'That PIN is not right', 403); }
   await db.run('DELETE FROM sessions WHERE token_hash=?', sha(sid));
   const t = await startSession(db, u, 'pin', { shop: shop.id, device });
   await audit(db, shop.id, u.id, 'signed_in', 'pin', { after: user.id }); return t;

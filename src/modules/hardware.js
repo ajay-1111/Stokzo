@@ -22,7 +22,7 @@ const clean = s => String(s).replace(/[\x00-\x1f\x7f]/g, ' ');
 const cut = p => (p.cut ? `${GS}V\x01` : '');
 
 /** How each way of paying is written on a receipt. */
-export const PAID = { cash: 'Cash', card: 'Card', card_unlinked: 'Card', gift: 'Gift card' };
+export const PAID = { cash: 'Cash', card: 'Card', card_unlinked: 'Card', gift: 'Gift card', tab: 'On a tab', app: 'Paid in the delivery app' };
 /** A barcode that any scanner can read back, for letters and numbers. */
 const barcode = code => { const body = `{B${code.replace(/[^A-Z0-9]/g, '')}`; return `${GS}h\x50${GS}w\x02${GS}k\x49${String.fromCharCode(body.length)}${body}`; };
 /** A receipt or refund slip, ready for the printer. */

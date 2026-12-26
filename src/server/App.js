@@ -15,6 +15,9 @@ import { permsOf } from '../modules/people.js';
 import { devices } from '../modules/devices.js';
 import { useAdvice } from '../modules/advice.js';
 import { notice } from '../modules/privacy.js';
+import { appGone, appOrder, dropOrder, forPage, orderPage, orderState, placeOrder } from '../modules/weborders.js';
+import { APPS } from '../integrations/delivery.js';
+import { integration } from '../modules/settings.js';
 
 /** Problems worth remembering in the security log. */
 const SUSPICIOUS = new Set(['not_allowed', 'approval', 'locked', 'too_young', 'origin']);
@@ -84,18 +87,38 @@ export class App {
     const { origin, 'sec-fetch-site': site } = req.headers;
     if ((origin && origin !== this.#o.origin && !(!this.#o.secure && origin === `http://${req.headers.host}`)) || (site && !['same-origin', 'none'].includes(site))) fail('origin', 'This request came from another website', 403);
   }
-  /** Read a JSON object, up to a size limit. */
-  async #body(req) {
-    if (req.method !== 'POST') return {};
+  /** Read everything that was sent, up to a size limit. */
+  async #raw(req) {
     if (!req.headers['content-type']?.startsWith('application/json')) fail('invalid', 'Send JSON', 415);
     let size = 0; const parts = [];
-    for await (const p of req) { size += p.length; if (size > config.server.bodyLimit) fail('too_big', 'Too much data', 413); parts.push(p); }
-    try { const v = JSON.parse(Buffer.concat(parts).toString() || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* answered below */ }
+    for await (const p of req) { size += p.length; if (size > config.server.bodyLimit) fail('too_big', 'Too much data', 413); parts.push(p); } return Buffer.concat(parts).toString();
+  }
+  /** Read a JSON object. */
+  async #body(req) {
+    if (req.method !== 'POST') return {};
+    const words = await this.#raw(req); return this.#object(words);
+  }
+  /** Turn text into an object. */
+  #object(words) {
+    try { const v = JSON.parse(words || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* answered below */ }
     fail('invalid', 'That request could not be read');
   }
 
   /** Addresses for other machines: they need their own token, and look like a missing page without it. */
   #machine(req, token) { const want = Buffer.from(sha(token)), got = Buffer.from(sha(req.headers.authorization?.replace(/^Bearer /, '') ?? '')); if (!token || !timingSafeEqual(want, got)) fail('missing', 'Page not found', 404); }
+  /** A message from a delivery app. The address holds a key for one shop, and the message must also be signed by the app. */
+  async #appMessage(req, res, trace, app, key) {
+    trace.path = `/api/hooks/${app}`; const db = this.#db, k = Object.hasOwn(APPS, app) && await db.get('SELECT * FROM key_shop(?)', sha(key)); if (!k || !k.scopes.split(' ').includes('orders:write')) fail('missing', 'Not found', 404); const body = await this.#raw(req); trace.shop = k.shop_id;
+    const out = await db.as({ org: k.org_id, shop: k.shop_id }, async () => {
+      const i = await integration(db, k.shop_id, app), shop = await db.get('SELECT * FROM shops WHERE id=?', k.shop_id), o = { ...i.options, http: this.#o.http }; if (i.provider === 'none' || !i.plugin.real(req.headers, body, o)) fail('signed_out', 'That message is not signed correctly', 401);
+      const m = await i.plugin.read(this.#object(body), o); if (m.kind === 'gone') { await appGone({ db }, app, m.remote); return { ok: true }; } return m.kind === 'new' ? i.plugin.reply(await appOrder({ db, shop }, app, m.order)) : { ok: true };
+    }); this.live.changed(k.shop_id); return this.#json(res, out);
+  }
+  /** The page where a shop's customers order ahead. Nobody signs in. */
+  async #orderPage(req, res, trace, slug, rest, b) {
+    const out = await forPage(this.#db, slug, trace.ip, async c => { trace.shop = c.shop.id; const key = rest?.match(/^\/orders\/([0-9a-f-]{36})(\/cancel)?$/); if (!rest && req.method === 'GET') return orderPage(c); if (rest === '/orders' && req.method === 'POST') return placeOrder(c, b, trace.ip); if (key && !key[2] && req.method === 'GET') return orderState(c, key[1]); if (key?.[2] && req.method === 'POST') return dropOrder(c, key[1]); return fail('missing', 'Not found', 404); });
+    if (req.method === 'POST') this.live.changed(trace.shop); return this.#json(res, out);
+  }
   /** Decide what a request is for. */
   async #handle(req, res, trace) {
     const url = new URL(req.url, 'http://x'), path = trace.path = url.pathname, { log, appUrl } = this.#o;
@@ -108,6 +131,7 @@ export class App {
     if (!path.startsWith('/api/')) { if (req.method === 'POST' || !this.#static.send(req, res, path)) fail('missing', 'Page not found', 404); return; }
     res.setHeader('Cache-Control', 'no-store');
     if (path.startsWith('/api/v1/')) return this.#json(res, await this.#partners.handle(req, path, url.searchParams, () => this.#body(req), trace, shop => this.live.changed(shop)));
+    const hook = req.method === 'POST' && path.match(/^\/api\/hooks\/([a-z]{3,20})\/([\w-]{20,100})$/); if (hook) return this.#appMessage(req, res, trace, hook[1], hook[2]);
     this.#sameSite(req);
     const b = await this.#body(req), from = { ip: trace.ip, device: trace.device }, open = { db: this.#db, appUrl, log };
     if (req.method === 'POST') switch (path) {
@@ -116,6 +140,7 @@ export class App {
       case '/api/use-link': return this.#json(res, await useLink(open, b, from));
       case '/api/signup': return this.#json(res, await signUp(open, b, from));
     }
+    const page = path.match(/^\/api\/shop\/([a-z0-9-]{1,40})(\/.*)?$/); if (page) return this.#orderPage(req, res, trace, page[1], page[2], b);
     if (path === '/api/public') return this.#json(res, { signup: config.app.signup, privacy: await notice(), passwordMin: config.security.passwordMin });
     if (path === '/api/devices') return this.#json(res, devices());
     if (path === '/api/print-jobs') return this.#json(res, await this.#partners.print(req, b));

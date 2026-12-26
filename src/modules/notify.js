@@ -16,11 +16,21 @@ export async function queueEvent({ db, shop }, event, data) {
   if (s.provider === 'none' || !s.values[event]) return;
   await db.run(`INSERT INTO outbox (shop_id,channel,recipient,subject,body,created_at) VALUES (?,'event','',?,?,?)`, shop.id, event, db.vault.lock(JSON.stringify(data), LABEL), now());
 }
+/** Put something in the queue for a plug-in. It is tried again if the other side is down. */
+const queueFor = channel => ({ db, shop }, data, dedupe = null, subject = channel) => db.run('INSERT INTO outbox (shop_id,channel,recipient,subject,body,dedupe_key,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT (dedupe_key) DO NOTHING', shop.id, channel, '', subject, db.vault.lock(JSON.stringify(data), LABEL), dedupe && `${shop.id}:${channel}:${dedupe}`, now());
+/** Text somebody who can help, tell shelf labels a price, or answer a delivery app. */
+export const queueAlert = queueFor('alert'), queueShelf = queueFor('shelf'), queueAnswer = queueFor('order');
+/** Deliver one queued entry that is not an email. */
+async function deliverOne(db, m, data, http) {
+  if (m.channel === 'event') { const i = await integration(db, m.shop_id, 'events'); return events.get(i.provider).send({ id: String(m.id), event: m.subject, data }, i.options); }
+  if (m.channel === 'order') { const i = await integration(db, m.shop_id, data.app); return i.plugin.answer(data.remote, data.status, data.why ?? '', { ...i.options, http }); }
+  const i = await integration(db, m.shop_id, m.channel === 'alert' ? 'alerts' : 'shelf'); return m.channel === 'alert' ? i.plugin.alert(data, { ...i.options, http }) : i.plugin.show(data, i.options);
+}
 /** An email address stored with a person. */
 export const addressOf = (db, u) => (u.email_enc ? db.vault.unlock(u.email_enc, 'email') : null);
 
 /** Send everything that is waiting. Several servers can do this together: each entry is taken once, and tried again later if it fails. */
-export async function flushOutbox(db, { send, appUrl, log = () => {} }) {
+export async function flushOutbox(db, { send, appUrl, http, log = () => {} }) {
   const c = config.email, open = v => v && db.vault.unlock(v, LABEL);
   const rows = await db.all('SELECT * FROM outbox_take(?,?)', c.batch, c.attempts);
   if (!rows.length) return 0;
@@ -29,7 +39,7 @@ export async function flushOutbox(db, { send, appUrl, log = () => {} }) {
     try {
       let result = 'sent';
       if (m.channel === 'email') result = await send(message({ recipient: open(m.recipient), subject: m.subject, body: open(m.body), view: open(m.view) }, { appUrl }));
-      else await db.as({ org: orgs.get(m.shop_id), shop: m.shop_id }, async () => { const i = await integration(db, m.shop_id, 'events'); await events.get(i.provider).send({ id: String(m.id), event: m.subject, data: JSON.parse(open(m.body)) }, i.options); });
+      else await db.as({ org: orgs.get(m.shop_id), shop: m.shop_id }, () => deliverOne(db, m, JSON.parse(open(m.body)), http));
       await db.all('SELECT outbox_done(?,?,NULL,?,?)', m.id, result, c.attempts, c.retrySeconds);
     } catch (e) {
       log({ level: 'warn', event: 'send_failed', channel: m.channel, id: m.id, attempt: m.attempts, error: String(e.message).slice(0, 200) });

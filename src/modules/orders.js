@@ -125,7 +125,7 @@ export async function saveDeal(ctx, b) {
   return db.tx(async () => {
     const ps = await db.all('SELECT p.id,p.name,p.floor_price,c.rule FROM products p JOIN categories c ON c.id=p.category_id WHERE p.id=ANY(?)', b.productIds.map(id));
     if (ps.length !== new Set(b.productIds).size) fail('invalid', 'Product not found');
-    if (ps.some(p => multibuyBanned(shop, p))) fail('multibuy', 'Alcohol cannot be sold cheaper in quantity here', 409);
+    if (ps.some(p => multibuyBanned(shop, p))) fail('multibuy', ps.some(p => p.rule === 'alcohol' && multibuyBanned(shop, p)) ? 'Alcohol cannot be sold cheaper in quantity here' : 'Tobacco and vapes may not be put on offer', 409);
     const low = ps.find(p => p.rule === 'alcohol' && price < p.floor_price * qty); if (low) fail('below_floor', `That is below the lowest legal price for ${low.name} (${gbp(low.floor_price)} each)`, 409);
     const v = [name, qty, price, ps.map(p => p.id), starts, ends, b.active === false ? 0 : 1];
     const old = b.id ? await db.get('SELECT * FROM deals WHERE id=? FOR UPDATE', id(b.id)) ?? fail('missing', 'Offer not found', 404) : null;

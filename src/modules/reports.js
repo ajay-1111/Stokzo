@@ -9,6 +9,11 @@ import { config } from '../shared/Config.js';
 import { orderList, expiringSoon } from './stock.js';
 import { expectedCash } from './sales.js';
 import { adviceOn, askAdvice } from './advice.js';
+import { bills, cashAhead, losses, overheads } from './money.js';
+import { checks, laws, staffRecords } from './care.js';
+import { askedList } from './asks.js';
+import { helpCalls } from './help.js';
+import { waitingOrders } from './weborders.js';
 
 // Sales before VAT, minus the cost of goods. Manual sales have no cost until they are matched.
 const COST = 'COALESCE(l.cost,f.cost)';
@@ -31,14 +36,15 @@ export async function report({ db, shop }, q) {
   const group = oneOf(q.group ?? 'day', 'Group', [...Object.keys(GROUPS), 'payment']);
   const totals = await db.get(`SELECT ${SUMS}, COUNT(DISTINCT CASE WHEN s.kind='sale' THEN s.id END) AS transactions ${FROM} WHERE s.local_date BETWEEN ? AND ?`, q.from, q.to);
   const rows = group === 'payment'
-    ? await db.all(`SELECT CASE p.method WHEN 'cash' THEN 'Cash' WHEN 'card' THEN 'Card' WHEN 'gift' THEN 'Gift card' ELSE 'Card (separate machine)' END AS label, SUM(p.amount) AS sales, COUNT(*) AS count FROM payments p JOIN sales s ON s.id=p.sale_id
+    ? await db.all(`SELECT CASE p.method WHEN 'cash' THEN 'Cash' WHEN 'card' THEN 'Card' WHEN 'gift' THEN 'Gift card' WHEN 'tab' THEN 'On a tab' WHEN 'app' THEN 'Paid in a delivery app' ELSE 'Card (separate machine)' END AS label, SUM(p.amount) AS sales, COUNT(*) AS count FROM payments p JOIN sales s ON s.id=p.sale_id
         WHERE s.local_date BETWEEN ? AND ? GROUP BY p.method ORDER BY 2 DESC`, q.from, q.to)
     : await db.all(`SELECT ${GROUPS[group]} AS label, SUM(l.qty) AS items, ${SUMS} ${FROM} WHERE s.local_date BETWEEN ? AND ? GROUP BY 1
         ORDER BY ${['category', 'product', 'staff'].includes(group) ? '3 DESC, 1' : '1'} LIMIT 1000`, q.from, q.to);
   const wages = (await db.get(`SELECT COALESCE(SUM(gross),0) t FROM payslips WHERE status='issued' AND pay_date BETWEEN ? AND ?`, q.from, q.to)).t;
   const waste = (await db.get(`SELECT COALESCE(SUM(CASE p.sold_by WHEN 'weight' THEN round(-m.qty*p.cost/1000.0) ELSE -m.qty*p.cost END),0)::bigint t FROM stock_movements m JOIN products p ON p.id=m.product_id WHERE m.reason IN ('breakage','expired','theft','own_use')
     AND (m.at AT TIME ZONE ?)::date BETWEEN ? AND ?`, shop.timezone, q.from, q.to)).t;
-  return { from: q.from, to: q.to, group, totals: { ...totals, wages, waste }, rows };
+  const bills = await overheads(db, q.from, q.to);
+  return { from: q.from, to: q.to, group, totals: { ...totals, wages, waste, bills, left: totals.profit - wages - waste - bills }, rows };
 }
 
 /** A report as a spreadsheet file. */
@@ -63,7 +69,12 @@ export async function dashboard({ db, shop }) {
   add((await db.get(`SELECT COUNT(*) n FROM time_entries WHERE ended_at IS NOT NULL AND approved_by IS NULL`)).n, 'shifts of hours to approve', 'team');
   add((await db.get(`SELECT COUNT(*) n FROM print_jobs WHERE status IN ('failed','expired') AND expires_at>?`, fromNow({ days: -1 }))).n, 'receipts or drawer openings that failed today', 'setup');
   add((await expiringSoon({ db, shop })).length, `batches expiring within ${config.stock.expiryDays} days`, 'stock');
+  // Problems with people first, then the law, then money.
+  const care = await checks({ db, shop, user: { role: 'staff' } }), files = await staffRecords({ db, shop }), law = (await laws({ db, shop })).list.filter(l => !l.done && l.from <= addDays(today, config.laws.tellDays)), due = await bills({ db, shop }), ahead = await cashAhead({ db, shop }), lost = await losses({ db, shop }, { from: last, to: addDays(today, -1) });
+  add((await waitingOrders({ db })).n, 'orders waiting for an answer', 'online'); add(care.bad, 'daily checks that needed action today', 'care'); add(files.list.filter(r => r.state !== 'fine').length, 'staff records that have run out or soon will', 'care/staff'); add(law.length, 'changes in the law to deal with', 'care/laws'); add(due.late, 'bills past their date', 'money/bills');
+  add((await db.get(`SELECT COUNT(*) n FROM products WHERE active=1 AND marked_price IS NOT NULL AND price>marked_price`)).n, 'products dearer than the price printed on the pack', 'manage'); add((await db.get(`SELECT COUNT(*) n FROM supplier_claims WHERE status='open'`)).n, 'supplier refunds not asked for yet', 'helpers/deliveries'); add((await askedList({ db, shop })).list.filter(a => a.worth).length, 'things customers keep asking for', 'helpers/asks'); if (ahead.short) attention.unshift({ count: 1, text: `day soon when money may run out: ${niceDay(ahead.short)}`, view: 'money/ahead' });
   return {
+    help: (await helpCalls(db)).map(h => ({ name: h.name, at: h.at })), lost: { total: lost.total, perDay: lost.perDay, before: lost.before, top: lost.list[0] ?? null }, checks: { done: care.done, all: care.items.length },
     today, sales: t.sales, vat: t.vat, profit: t.profit, unmatched: t.unmatched, transactions: t.transactions, lastWeek: before,
     hours: await db.all('SELECT local_hour AS hour, SUM(total) AS sales FROM sales WHERE local_date=? GROUP BY 1 ORDER BY 1', today),
     top: await db.all(`SELECT COALESCE(p.name,l.name) AS name, SUM(l.qty) AS qty, SUM(l.line_total) AS sales ${FROM} WHERE s.local_date=? GROUP BY 1 HAVING SUM(l.qty)>0 ORDER BY 3 DESC LIMIT 6`, today),
