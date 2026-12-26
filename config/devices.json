@@ -4,7 +4,8 @@
     { "name": "Windows till or PC", "how": "windows", "like": ["HP Engage", "Elo", "Posiflex", "Toshiba", "Aures", "any Windows 10 or 11 computer"] },
     { "name": "Android till or tablet", "how": "android", "like": ["Sunmi", "iMin", "Samsung Galaxy Tab", "Lenovo Tab"] },
     { "name": "iPad or iPhone", "how": "apple", "like": ["iPad", "iPhone"] },
-    { "name": "Mac, Chromebook or Linux", "how": "desktop", "like": ["Mac", "Chromebook", "Ubuntu"] }
+    { "name": "Mac", "how": "mac", "like": ["Mac"] },
+    { "name": "Chromebook or Linux", "how": "linux", "like": ["Chromebook", "Ubuntu"] }
   ],
   "scanners": [
     { "name": "USB cable scanner", "how": "usb", "like": ["Zebra", "Honeywell", "Datalogic", "Newland", "Opticon"] },

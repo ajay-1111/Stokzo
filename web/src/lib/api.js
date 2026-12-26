@@ -13,7 +13,8 @@ export async function api(path, body) {
   setOnline(true);
   const j = await r.json().catch(() => { if (r.ok) throw Object.assign(new Error('The answer was cut off. Try again'), { offline: true }); return null; }); // half an answer is no answer
   if (!r.ok) {
-    if (r.status === 401 && path !== '/login' && S.me) { S.me = null; changed(); }
+    if (r.status >= 500) S.fault = `${path.split('?')[0]}: ${j?.error ?? r.status}`; // sent along when somebody asks for help
+    if (r.status === 401 && path !== '/login' && !path.startsWith('/desk/') && S.me) { S.me = null; changed(); }
     throw Object.assign(new Error(j?.error ?? 'Something went wrong'), { code: j?.code, status: r.status });
   }
   if (body) undoable.offer(j?.undo ?? null);

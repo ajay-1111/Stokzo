@@ -15,6 +15,16 @@
 
 **Keep `SECRET_KEY` somewhere apart from the backups.** Without it, a backup cannot be opened.
 
+## The support desk
+
+The people who run Stokzo sign in at `/#desk`, apart from any shop.
+
+1. **Add the first lead** on the server: `npm run support -- --name "Your Name" --email you@example.com`. It prints a link that works once.
+2. **Turn on two-step sign-in** when it asks. Nothing works before that.
+3. **Add everybody else** under **The desk**. Agents answer tickets and help shops. Leads can also change accounts, pause a business, message every shop and add people.
+
+Emails about tickets need `SMTP_URL` and `MAIL_FROM`. How soon each kind of ticket should be answered, the support hours shown to customers, and how long a look inside a shop lasts are under `support` in the configuration. If a lead loses their phone, run the same command again for their address.
+
 ## Practise a restore every few months
 
 ```sh
@@ -35,7 +45,7 @@ It only writes into an empty database. Start the app against it, sign in as the 
 
 | What you see | What to do |
 | --- | --- |
-| Somebody quotes a reference number | Search the log for it. The full reason is on that line |
+| Somebody quotes a reference number | It is on their ticket too. Search the log for it. The full reason is on that line |
 | "Very busy" | Look at `stokzo_db_connections` on `/metrics`. Raise `database.poolSize` or `WORKERS`, within what PostgreSQL allows |
 | Emails are not arriving | Search the log for `send_failed`. Waiting emails are sent again by themselves |
 | "Advice is not available right now" | The till and stock are not affected. Search the log for `advice_unavailable`, check the advice service answers on `/readyz`, and that both have the same `ADVICE_KEY` |

@@ -8,6 +8,7 @@ import { StaticFiles } from './StaticFiles.js';
 import { Live } from './Live.js';
 import { Metrics } from './Metrics.js';
 import { Partners } from './Partners.js';
+import { Desk } from './Desk.js';
 import { routes, NEEDS, RANK, STREAM } from './routes.js';
 import { signIn, startSession, askReset, useLink, deviceName } from '../modules/account.js';
 import { signUp } from '../modules/business.js';
@@ -15,6 +16,7 @@ import { permsOf } from '../modules/people.js';
 import { devices } from '../modules/devices.js';
 import { useAdvice } from '../modules/advice.js';
 import { notice } from '../modules/privacy.js';
+import { contact, helpFor, ticketLink } from '../modules/tickets.js';
 import { appGone, appOrder, dropOrder, forPage, orderPage, orderState, placeOrder } from '../modules/weborders.js';
 import { APPS } from '../integrations/delivery.js';
 import { integration } from '../modules/settings.js';
@@ -29,13 +31,13 @@ const HEADERS = {
 
 /** The web server. Every request passes through the same checks, in the same order, before any feature sees it. */
 export class App {
-  #db; #o; #static = new StaticFiles(); #rates = new Map(); #exact = new Map(); #patterns = []; #partners; #cookieName;
+  #db; #o; #static = new StaticFiles(); #rates = new Map(); #exact = new Map(); #patterns = []; #partners; #desk; #cookieName;
   /** options: { db, appUrl, log, mailOn, http, cardTiming, metricsToken }. The last few exist so tests can stand in for the outside world. */
   constructor({ db, appUrl = `http://localhost:${config.server.port}`, log = () => {}, mailOn = false, http: outbound, cardTiming, metricsToken = '', jobsToken = '', runJobs = null, advice = {} }) {
     this.#db = db; this.#o = { appUrl, log, mailOn, http: outbound, cardTiming, metricsToken, jobsToken, runJobs, secure: appUrl.startsWith('https:'), origin: new URL(appUrl).origin };
     useAdvice({ ...advice, log });
     this.#cookieName = this.#o.secure ? '__Host-sid' : 'sid';
-    this.live = new Live(db); this.metrics = new Metrics(); this.#partners = new Partners(db);
+    this.live = new Live(db); this.metrics = new Metrics(); this.#partners = new Partners(db); this.#desk = new Desk({ db, options: this.#o, send: (res, v) => this.#json(res, v) });
     for (const r of routes({ live: this.live, cookies: { set: (res, t) => this.#setCookie(res, t), clear: res => this.#setCookie(res, '', 0) } })) if (typeof r[1] === 'string') this.#exact.set(`${r[0]} ${r[1]}`, r); else this.#patterns.push(r);
     this.server = http.createServer({ maxHeaderSize: 16384 }, (req, res) => this.#receive(req, res));
     Object.assign(this.server, { requestTimeout: config.server.requestTimeoutMs, headersTimeout: config.server.headersTimeoutMs, keepAliveTimeout: 65000, maxRequestsPerSocket: 1000 });
@@ -68,14 +70,14 @@ export class App {
     if (res.headersSent) return res.end();
     if (e.status === 429) res.setHeader('Retry-After', '60');
     if (e.status === 413) res.setHeader('Connection', 'close');
-    this.#json(res, { error: known ? e.message : `Something went wrong. Quote ${trace.id} to your support person.`, code: known ? e.code : 'server' }, known ? e.status : 500);
+    this.#json(res, { error: known ? e.message : `Something went wrong. Ask for help and quote ${trace.id}.`, code: known ? e.code : 'server' }, known ? e.status : 500);
   }
   /** Send JSON. */
   #json(res, v, status = 200) { const b = Buffer.from(JSON.stringify(v ?? null)); res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': b.length }); res.end(b); }
   /** Set the one cookie. Scripts cannot read it, and other sites cannot use it. */
-  #setCookie(res, value, age = config.security.session.hours * 3600) { res.setHeader('Set-Cookie', `${this.#cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${this.#o.secure ? '; Secure' : ''}`); }
+  #setCookie(res, value, age = config.security.session.hours * 3600, name = this.#cookieName) { res.setHeader('Set-Cookie', `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${this.#o.secure ? '; Secure' : ''}`); }
   /** Read the cookie. */
-  #cookie(req) { return req.headers.cookie?.split(/;\s*/).find(c => c.startsWith(`${this.#cookieName}=`))?.slice(this.#cookieName.length + 1).match(/^[\w-]{40,50}$/)?.[0]; }
+  #cookie(req, name = this.#cookieName) { return req.headers.cookie?.split(/;\s*/).find(c => c.startsWith(`${name}=`))?.slice(name.length + 1).match(/^[\w-]{40,50}$/)?.[0]; }
   /** Stop one address from flooding the server. */
   #meter(ip) {
     const minute = Math.floor(Date.now() / 6e4); if (this.#rates.minute !== minute) { this.#rates.clear(); this.#rates.minute = minute; }
@@ -134,14 +136,18 @@ export class App {
     const hook = req.method === 'POST' && path.match(/^\/api\/hooks\/([a-z]{3,20})\/([\w-]{20,100})$/); if (hook) return this.#appMessage(req, res, trace, hook[1], hook[2]);
     this.#sameSite(req);
     const b = await this.#body(req), from = { ip: trace.ip, device: trace.device }, open = { db: this.#db, appUrl, log };
+    if (path.startsWith('/api/desk/')) { const name = this.#o.secure ? '__Host-desk' : 'desk'; return this.#desk.handle(req, res, trace, url, b, { sid: this.#cookie(req, name), setCookie: (v, age) => this.#setCookie(res, v, age, name) }); }
     if (req.method === 'POST') switch (path) {
       case '/api/login': { const r = await signIn(this.#db, b, from); if (r.needsCode) return this.#json(res, r); trace.user = r.user.id; this.#setCookie(res, await this.#db.as({ org: r.user.org_id, shop: r.user.shop_id }, () => startSession(this.#db, r.user, 'password', from))); return this.#json(res, { ok: true }); }
       case '/api/reset': return this.#json(res, await askReset(open, b, from));
       case '/api/use-link': return this.#json(res, await useLink(open, b, from));
+      case '/api/contact': return this.#json(res, await contact(open, b, from));
+      case '/api/ticket': return this.#json(res, await ticketLink(open, b, from));
       case '/api/signup': return this.#json(res, await signUp(open, b, from));
     }
     const page = path.match(/^\/api\/shop\/([a-z0-9-]{1,40})(\/.*)?$/); if (page) return this.#orderPage(req, res, trace, page[1], page[2], b);
     if (path === '/api/public') return this.#json(res, { signup: config.app.signup, privacy: await notice(), passwordMin: config.security.passwordMin });
+    if (path === '/api/help') return this.#json(res, await helpFor(this.#db));
     if (path === '/api/devices') return this.#json(res, devices());
     if (path === '/api/print-jobs') return this.#json(res, await this.#partners.print(req, b));
     return this.#signedIn(req, res, url, b, trace);

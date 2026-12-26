@@ -5,6 +5,7 @@ import { A } from '../lib/actions.js';
 import { api, refreshProducts, reloadMe } from '../lib/api.js';
 import { S, amountOf, byId, changed, countOf, memory, refresh, toast, today, typedCount } from '../lib/store.js';
 import { addLine, basketChanged, canChange, ruleOf } from '../lib/basket.js';
+import { shrink } from '../lib/photo.js';
 import { gbp, need, pence, shiftDate, when } from '../lib/format.js';
 import { keep, now } from './customers.jsx';
 import { ask, Pick } from '../ui/Dialog.jsx';
@@ -17,11 +18,6 @@ const act = async (path, body, words) => { const r = await api(path, body); toas
 /** Open a file the server makes. */
 const openFile = url => { const a = document.createElement('a'); a.href = url; a.download = ''; a.click(); };
 
-/** Make a photo small enough to send, and clear enough to read. */
-async function shrink(file) {
-  const pic = await createImageBitmap(file).catch(() => { throw new Error('That file is not a photo'); }), c = document.createElement('canvas'); let size = Math.min(1, 2200 / Math.max(pic.width, pic.height));
-  for (let q = .85; ; q -= .12) { c.width = Math.round(pic.width * size); c.height = Math.round(pic.height * size); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(pic, 0, 0, c.width, c.height); const url = c.toDataURL('image/jpeg', q); if (url.length * .75 < S.me.rules.photoBytes * .85) return url; if (q < .5) size *= .8; }
-}
 /** One line of an invoice, to check against what is in the box. */
 function InvoiceLine({ l, i }) {
   const [pick, change] = useState(!l.productId), [got, set] = useState(String(typedCount(l, l.billed))), short = Number(got) < Number(typedCount(l, l.billed)); return <fieldset className="invoice"><legend>{l.said}{l.guessed && <span className="tag"> Check this</span>}{l.unsure && <span className="tag"> Check the numbers</span>}</legend>
@@ -85,7 +81,7 @@ Object.assign(A, {
   /** Stop a lower price. */
   cutEnd: async d => { await act('/rescue/end', { id: Number(d.id) }, 'Back to the full price'); await reloadMe(); },
   /** Read an invoice from a photo, a file or pasted text. */
-  invoice: async () => { const r = await ask({ title: 'Check an invoice', pic: 'scanner', ok: 'Read it', body: <><label className="field"><span>Photo of the invoice, or a spreadsheet file</span><input type="file" name="file" accept="image/*,.csv,.txt,text/plain,text/csv" /></label><p className="muted">Lay it flat, in good light, and fill the picture. Do one page at a time.</p><Area label="Or paste the text here" name="text" rows={4} /></>, save: async f => { const file = f.file?.size ? f.file : null; if (!file && !f.text.trim()) throw new Error('Choose a photo, or paste the text'); return api('/deliveries/check', file ? /\.(csv|txt)$/i.test(file.name) ? { text: await file.text() } : { photo: await shrink(file) } : { text: f.text }); } }); if (r) await checkInvoice(r); },
+  invoice: async () => { const r = await ask({ title: 'Check an invoice', pic: 'scanner', ok: 'Read it', body: <><label className="field"><span>Photo of the invoice, or a spreadsheet file</span><input type="file" name="file" accept="image/*,.csv,.txt,text/plain,text/csv" /></label><p className="muted">Lay it flat, in good light, and fill the picture. Do one page at a time.</p><Area label="Or paste the text here" name="text" rows={4} /></>, save: async f => { const file = f.file?.size ? f.file : null; if (!file && !f.text.trim()) throw new Error('Choose a photo, or paste the text'); return api('/deliveries/check', file ? /\.(csv|txt)$/i.test(file.name) ? { text: await file.text() } : { photo: await shrink(file, S.me.rules.photoBytes) } : { text: f.text }); } }); if (r) await checkInvoice(r); },
   /** See a claim, send it, or say what happened. */
   claim: async d => { const c = row(d), r = await ask({ title: `${gbp(c.amount)} from ${c.supplier ?? 'your supplier'}`, pic: 'van', ok: null, cancel: 'Close', body: <><Area label="The message" name="letter" value={c.letter} rows={9} readOnly /><div className="stack">{c.status === 'open' && c.canEmail && <Pick value="email" look="go">Email it to them</Pick>}<Pick value="copy">Copy the message</Pick>{c.status !== 'credited' && <Pick value="credited">They refunded it</Pick>}{c.status !== 'refused' && <Pick value="refused">They said no</Pick>}</div>{!c.canEmail && <p className="muted">Add the supplier’s email in Edit everything to send it from here.</p>}</> }); if (!r) return; if (r === 'copy') { await navigator.clipboard.writeText(c.letter); if (c.status === 'open') await api('/claims', { id: c.id, status: 'sent' }); toast('Copied'); return refresh(); } await act('/claims', r === 'email' ? { id: c.id, status: 'sent', email: true } : { id: c.id, status: r }, r === 'email' ? 'On its way' : 'Saved'); },
   /** Type the day's newspapers. */

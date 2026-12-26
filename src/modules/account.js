@@ -152,7 +152,7 @@ export async function twoStep({ db, shop, user, sid }, b) {
 
 /* ---- Invitations, resets and changes ---- */
 /** Email somebody a link to choose their password. The link works once and then stops. */
-async function sendLink({ db, appUrl }, u, kind, { shop, subject, lead, button, note }) {
+export async function sendLink({ db, appUrl }, u, kind, { shop, subject, lead, button, note }) {
   const t = token(), ends = kind === 'invite' ? { days: S.inviteDays } : { minutes: S.resetMinutes };
   await db.run('UPDATE user_tokens SET used_at=now() WHERE user_id=? AND used_at IS NULL', u.id);
   await db.run('INSERT INTO user_tokens (token_hash,user_id,org_id,kind,expires_at) VALUES (?,?,?,?,?)', sha(t), u.id, db.scope().org, kind, fromNow(ends));

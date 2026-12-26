@@ -27,6 +27,7 @@ import * as papers from '../modules/papers.js';
 import * as asks from '../modules/asks.js';
 import * as circles from '../modules/circles.js';
 import * as web from '../modules/weborders.js';
+import * as tickets from '../modules/tickets.js';
 import * as help from '../modules/help.js';
 import { inspectionPack } from '../modules/inspection.js';
 import * as undoing from '../modules/undo.js';
@@ -56,10 +57,10 @@ export const STREAM = Symbol('stream');
 async function me(c) {
   const { db, shop } = c, cfg = await setup.settings(db, shop.id), pay = cfg.payments, payments = KINDS.payments.registry;
   return {
-    user: { id: c.person.id, name: c.person.name, role: c.person.role, lang: c.person.lang, auth: c.auth, manualLimit: c.person.manual_limit, perms: people.permsOf(c.person), reports: c.level === 3 || (c.auth === 'password' && !!c.person.can_reports), twoStep: !!c.person.totp_on, needsTwoStep: config.security.ownersNeedTwoStep && c.person.role === 'owner' && !c.person.totp_on },
+    user: { id: c.person.id, name: c.person.name, role: c.person.role, lang: c.person.lang, auth: c.auth, manualLimit: c.person.manual_limit, perms: people.permsOf(c.person), reports: c.level === 3 || (c.auth === 'password' && !!c.person.can_reports), hasEmail: !!c.person.email_enc, twoStep: !!c.person.totp_on, needsTwoStep: config.security.ownersNeedTwoStep && c.person.role === 'owner' && !c.person.totp_on },
     shop: { id: shop.id, name: shop.name, timezone: shop.timezone, nation: shop.nation, alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, linkedCard: payments.get(pay.provider).linked, practice: payments.get(pay.provider).linked && !pay.live, printer: cfg.printer.mode !== 'none', printsHere: cfg.printer.mode === 'till', askReceipt: cfg.receipt.print === 'ask', lookup: cfg.catalogue.provider !== 'none', loyalty: cfg.loyalty.on ? cfg.loyalty : null, gifts: cfg.gifts.on, services: cfg.services.on, emailReceipts: cfg.receipt.email, tabs: cfg.tabs.on, takesBack: cfg.deposit.returns && local(shop.timezone).date >= config.deposit.from, web: cfg.web.on || Object.keys(APPS).some(k => cfg[k].provider !== 'none'), kiosk: cfg.kiosk.on },
     rules: { deposit: config.deposit, tabMost: config.tabs.ceiling, photoBytes: config.invoice.photoBytes, age: config.age.rules, looksOver: config.age.looksOver, reasons: config.till.reasons, vatRates: config.tax.vatRates, maxQty: config.till.maxQty, passwordMin: config.security.passwordMin, replyDays: config.privacy.replyDays, breachHours: config.privacy.breachHours, leaveDays: config.pay.defaultLeaveDays, payBeforeTax: config.pay.beforeTax, labels: config.printing.labels, listMost: config.lists.most, noPoints: config.loyalty.never, gifts: config.gifts, services: config.services, scaleLabels: config.till.scaleLabels, maxGrams: config.till.maxGrams, manualLimit: config.till.manualLimit, scopes: setup.SCOPES, nations: setup.NATIONS },
-    cuts: await rescue.liveReductions(db, local(shop.timezone).date), deals: await stock.liveDeals(db, shop, local(shop.timezone).date), shops: await business.myShops({ db, user: c.person }),
+    news: await tickets.newsNow(db), cuts: await rescue.liveReductions(db, local(shop.timezone).date), deals: await stock.liveDeals(db, shop, local(shop.timezone).date), shops: await business.myShops({ db, user: c.person }),
     categories: await db.all('SELECT id,name,vat_rate,rule,shop_id IS NOT NULL AS own FROM categories ORDER BY id'), suppliers: await db.all('SELECT id,name,lead_days FROM suppliers ORDER BY name'),
     team: await db.all('SELECT id,name,role FROM people WHERE active=1 ORDER BY name'),
     shift: await db.get('SELECT id,opened_at,float_pence FROM shifts WHERE user_id=? AND closed_at IS NULL', c.person.id) ?? null,
@@ -138,5 +139,6 @@ export const routes = ({ live, cookies }) => [
   ['GET', '/api/papers', 'staff', papers.papers], ['POST', '/api/papers', 'staff', papers.savePapers, true], ['GET', '/api/asks', 'manager', asks.askedList], ['POST', '/api/asks', 'staff', asks.askedFor], ['POST', '/api/asks/done', 'manager', asks.askDone],
   ['GET', '/api/groups', 'manager', circles.circles], ['POST', '/api/groups', 'owner', circles.makeCircle], ['POST', '/api/groups/join', 'owner', circles.joinCircle], ['POST', '/api/groups/leave', 'owner', circles.leaveCircle], ['POST', '/api/groups/post', 'manager', circles.postCircle], ['POST', '/api/groups/reply', 'manager', circles.replyCircle], ['POST', '/api/groups/answer', 'manager', circles.answerCircle, true], ['POST', '/api/groups/close', 'manager', circles.closePost],
   ['GET', '/api/web-orders', 'staff', web.webOrders], ['GET', '/api/web-orders/waiting', 'staff', web.waitingOrders], ['POST', '/api/web-orders/change', 'staff', web.changeOrder, true],
+  ['GET', '/api/support', 'staff', tickets.shopHelp], ['POST', '/api/support', 'staff', tickets.askHelp], ['GET', '/api/support/ticket', 'staff', tickets.shopTicket], ['GET', '/api/support/file', 'staff', tickets.shopFile], ['POST', '/api/support/say', 'staff', tickets.shopSays], ['POST', '/api/support/change', 'staff', tickets.shopChanges],
   ['POST', '/api/language', 'staff', help.setLanguage], ['POST', '/api/help-pin', 'staff+', help.setHelpPin], ['POST', '/api/look', 'staff', help.quietCheck], ['POST', '/api/own-pin', 'staff', async (c, b) => { if (!await Guard.pin(c.db, c.person, b.pin) && !await help.wasHelpPin(c.db, c.shop, c.person, b.pin)) fail('wrong', 'That PIN is not right', 403); return { ok: true }; }],
 ];

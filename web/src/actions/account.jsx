@@ -6,6 +6,8 @@ import { A } from '../lib/actions.js';
 import { api, load, refreshProducts, reloadMe } from '../lib/api.js';
 import { S, byId, changed, daysAgo, memory, refresh, toast, today } from '../lib/store.js';
 import { leaving } from '../lib/moves.js';
+import { installed, thisKind } from '../lib/install.js';
+import { InstallGuide } from '../ui/Install.jsx';
 import { calm, setLook } from '../lib/look.js';
 import { gbp, plain, when } from '../lib/format.js';
 import { add, canChange } from '../lib/basket.js';
@@ -43,9 +45,11 @@ Object.assign(A, {
   /** The menu behind your name. */
   person_menu: async () => {
     const dark = document.documentElement.dataset.theme === 'dark', still = document.documentElement.dataset.motion === 'off';
-    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: <><div className="stack"><Pick value="switch">Switch person</Pick>{S.me.shops.length > 1 && <Pick value="shopPick">Switch shop</Pick>}<Pick value="customer">Customer screen</Pick><Pick value="language">Language</Pick><Pick value="night">{dark ? 'Light mode' : 'Dark mode'}</Pick><Pick value="motion">{still ? 'Turn on motion' : 'Turn off motion'}</Pick><Pick value="logout">Sign out</Pick></div><Colours /></> });
+    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: <><div className="stack"><Pick value="switch">Switch person</Pick>{S.me.shops.length > 1 && <Pick value="shopPick">Switch shop</Pick>}<Pick value="customer">Customer screen</Pick>{!installed() && <Pick value="installApp">Install as an app</Pick>}<Pick value="language">Language</Pick><Pick value="night">{dark ? 'Light mode' : 'Dark mode'}</Pick><Pick value="motion">{still ? 'Turn on motion' : 'Turn off motion'}</Pick><Pick value="logout">Sign out</Pick></div><Colours /></> });
     if (v === 'night') setLook('theme', !dark); else if (v === 'motion') setLook('motion', still); else if (v) await A[v]({});
   },
+  /** Show how to put it on this device. */
+  installApp: () => ask({ title: 'Install as an app', pic: 'phone', wide: true, ok: null, cancel: 'Close', body: <InstallGuide kind={thisKind()} /> }),
   /** Choose the words this person sees. */
   language: async () => { const v = await ask({ title: 'Language', pic: 'people', ok: null, cancel: 'Close', body: <><div className="stack">{Object.entries(LANGUAGES).map(([k, n]) => <Pick key={k} value={k}><span lang={k}>{n}</span></Pick>)}</div><p className="muted">This changes the words on the till and in daily jobs, for you only. Anything not translated yet stays in English.</p></> }); if (!v) return; await api('/language', { lang: v }); memory.set('lang', v); await reloadMe(); },
   /** Find a product or a screen. */

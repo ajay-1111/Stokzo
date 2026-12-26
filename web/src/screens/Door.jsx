@@ -64,7 +64,7 @@ export function Front() {
       <Way to="team" art={counterArt()} title="Employee" line="Only what you need for your shift." points={['Till, deliveries and stock counts', 'Clock in, clock out and check your hours', 'Download your payslips']} go="Employee sign-in" /></section>
     <section className="calm"><h2>When something goes wrong, keep selling</h2><dl>{TROUBLE.map(([k, t, d]) => <div key={k}><Art svg={trouble(k)} /><dt>{t}</dt><dd>{d}</dd></div>)}</dl></section>
     <section className="lead last"><div><h2>Open up with Stokzo</h2><p>Choose how you are signing in.</p><Buttons><a className="btn" href="#owner">I own the shop</a><a className="btn clear" href="#team">I work here</a></Buttons></div><Art svg={teamArt()} /></section>
-    <footer><span>{NAME}</span><a href="#privacy">Privacy notice</a></footer></div>;
+    <footer><span>{NAME}</span><a href="#contact">Contact us</a><a href="#privacy">Privacy notice</a><small>Designed, built and supported by Ajay Reddy Gopu</small></footer></div>;
 }
 /** The time, on the employees' door. It also sets the hands of the clock in the picture. */
 function Clock() {
@@ -86,7 +86,7 @@ export function Door({ who }) {
   };
   return <Sides who={who} home="#" pic={<Art svg={who === 'team' ? counterArt() : ownerArt()} />} line={d.line}><form id="login" ref={form} onSubmit={enter}><h1>{d.title}</h1><Field label="Email" name="email" type="email" autoComplete="username" required /><Field label="Password" name="password" type="password" autoComplete="current-password" required />
     {code && <label className="field"><span>Code from your authenticator app, or a recovery code</span><input name="code" ref={codeBox} autoComplete="one-time-code" required /></label>}<div className="err" role="alert">{error}</div><button className="go" disabled={busy}>Sign in</button>
-    <div className="ways"><button type="button" className="plain" id="forgot" onClick={() => A.forgot({ email: form.current.elements.email.value })}>Forgotten your password?</button><a href={`#${d.other}`}>{d.swap}</a>{who === 'team' && <label className="lang"><select aria-label="Language" value={memory.get('lang', 'en')} onChange={e => { memory.set('lang', e.target.value); changed(); }}>{Object.entries(LANGUAGES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}<a href="#privacy">Privacy</a></div></form></Sides>;
+    <div className="ways"><button type="button" className="plain" id="forgot" onClick={() => A.forgot({ email: form.current.elements.email.value })}>Forgotten your password?</button><a href={`#${d.other}`}>{d.swap}</a>{who === 'team' && <label className="lang"><select aria-label="Language" value={memory.get('lang', 'en')} onChange={e => { memory.set('lang', e.target.value); changed(); }}>{Object.entries(LANGUAGES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}<a href="#contact">Contact us</a><a href="#privacy">Privacy</a></div></form></Sides>;
 }
 /** The page behind a link in an email: choose a password, and a PIN when joining. */
 export function LinkPage({ token, done }) {
