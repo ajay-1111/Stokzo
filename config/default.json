@@ -58,7 +58,7 @@
   "invoice": { "photoBytes": 1500000, "language": "eng", "seconds": 90, "priceSlack": 2 },
   "web": { "never": ["tobacco", "nicotine", "gambling"], "mostLines": 40, "mostEach": 24, "minutes": 20, "days": 2 },
   "//customerScreen": "never lists the age rules whose products are never promoted on the customer's screen. codeMinutes is how long a pairing number lasts.",
-  "customerScreen": { "never": ["tobacco", "nicotine", "gambling"], "codeMinutes": 10, "mostBytes": 60000, "refreshMs": 1000 },
+  "customerScreen": { "never": ["tobacco", "nicotine", "gambling"], "codeMinutes": 10, "joinedDays": 365, "mostBytes": 60000, "refreshMs": 1000 },
   "//digitalId": "Where a certified digital proof of age may be used instead of a card, and from when. By law it must be checked by a registered service, never by eye.",
   "digitalId": { "minutes": 5, "rules": { "alcohol": { "england": "2026-09-15", "wales": "2026-09-15" } } },
   "sensors": { "quietMinutes": 60, "lowest": -60, "highest": 60, "graphDays": 7 },

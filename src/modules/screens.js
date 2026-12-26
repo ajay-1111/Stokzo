@@ -26,8 +26,8 @@ export const screens = ({ db }) => db.all('SELECT id,at,seen_at AS "seenAt",toke
 /** Disconnect one. It goes blank, and needs a new number. */
 export async function endScreen({ db, shop, user }, b) { await db.run('UPDATE till_screens SET ended_at=now(),token_hash=NULL,code_hash=NULL,show_enc=NULL,said_enc=NULL WHERE id=? AND ended_at IS NULL', id(b.id)); await audit(db, shop.id, user.id, 'screen_ended', id(b.id)); return { ok: true }; }
 
-/** A tablet joins with the number from the till. It gets a secret of its own, and can do nothing but show the basket. */
-export async function joinScreen(db, b, ip) { await limit(db, 'screenCode', ip); const secret = token(), r = await db.get('SELECT screen_join(?,?) AS id', sha(`screen:${String(b.code ?? '').replace(/\D/g, '')}`), sha(secret)); if (!r?.id) fail('wrong', 'That number is not right, or is too old. Get a new one from the till.', 403); return { secret }; }
+/** A tablet joins with the number from the till. Returns a secret for its cookie, which can do nothing but show the basket. */
+export async function joinScreen(db, b, ip) { await limit(db, 'screenCode', ip); const secret = token(), r = await db.get('SELECT screen_join(?,?) AS id', sha(`screen:${String(b.code ?? '').replace(/\D/g, '')}`), sha(secret)); if (!r?.id) fail('wrong', 'That number is not right, or is too old. Get a new one from the till.', 403); return secret; }
 /** The kinds of thing a customer can tap, and how each is checked. */
 const SAY = {
   /** Something looks wrong with a line. */
@@ -38,8 +38,8 @@ const SAY = {
 /** Check one tap from the customer. */
 const tapped = v => { const kind = oneOf(v?.say, 'Answer', Object.keys(SAY)); return { say: kind, ...SAY[kind](v) }; };
 /** The tablet asks what to show, and says what was tapped. */
-export async function watchScreen(db, b) {
-  const s = await db.get('SELECT * FROM screen_shop(?)', sha(String(b.secret ?? ''))) ?? fail('ended', 'This screen has been disconnected', 401);
+export async function watchScreen(db, secret, b) {
+  const s = await db.get('SELECT * FROM screen_shop(?)', sha(String(secret ?? ''))) ?? fail('ended', 'This screen has been disconnected', 401);
   return db.as({ org: s.org_id, shop: s.shop_id }, async () => {
     if (b.said) { const v = tapped(b.said); await db.tx(async () => { const r = await db.get('SELECT said_enc FROM till_screens WHERE id=? FOR UPDATE', s.id); await db.run('UPDATE till_screens SET said_enc=?,said_at=now() WHERE id=?', lock(db, [...open(db, r.said_enc) ?? [], v].slice(-10)), s.id); }); }
     const r = await db.get('SELECT turn,show_enc,seen_at FROM till_screens WHERE id=?', s.id); if (!r.seen_at || Date.now() - Date.parse(r.seen_at) > 30_000) await db.run('UPDATE till_screens SET seen_at=now() WHERE id=?', s.id);

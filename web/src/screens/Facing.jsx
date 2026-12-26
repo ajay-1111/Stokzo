@@ -15,20 +15,20 @@ const KEY = 'facing';
 export const Qr = ({ text, label }) => { const q = qrPath(text); return <svg className="qr" viewBox={`0 0 ${q.size} ${q.size}`} role="img" aria-label={label} shapeRendering="crispEdges"><rect width={q.size} height={q.size} fill="#fff" /><path d={q.path} fill="#000" /></svg>; };
 /** Join a tablet to a till with the number it shows. */
 function Join({ joined }) {
-  const [bad, say] = useState(''), [busy, wait] = useState(false), join = async code => { wait(true); say(''); try { const r = await api('/screen/join', { code }); memory.set(KEY, r.secret); joined(r.secret); } catch (e) { say(e.message); } finally { wait(false); } };
+  const [bad, say] = useState(''), [busy, wait] = useState(false), join = async code => { wait(true); say(''); try { await api('/screen/join', { code }); memory.set(KEY, true); joined(true); } catch (e) { say(e.message); } finally { wait(false); } };
   useEffect(() => { const code = location.hash.match(/^#display=(\d{8})$/)?.[1]; history.replaceState(null, '', '#display'); if (code) join(code); }, []);
   return <main className="face-hi"><Scene name="setup" /><h1>Join this screen to a till</h1><p>On the till, press the name at the top, then Customer screen, then A tablet or another computer. Type the number it shows.</p><form onSubmit={e => { e.preventDefault(); join(new FormData(e.target).get('code')); }}><label className="field"><span>Number from the till</span><input name="code" inputMode="numeric" autoComplete="off" required /></label><button className="go" disabled={busy}>Join</button></form>{bad && <p className="bad" role="alert">{bad}</p>}<p className="muted">On a second monitor beside the till there is nothing to type. Start a sale and this page changes by itself.</p></main>;
 }
 /** What the till is showing: straight from the till on the same computer, or through the server on a tablet. */
 function useTill() {
-  const [secret, set] = useState(() => memory.get(KEY)), [show, see] = useState(null), [lost, lose] = useState(false), link = useRef({ say() {} }), turn = useRef(0);
+  const [tablet, set] = useState(() => memory.get(KEY, false)), [show, see] = useState(null), [lost, lose] = useState(false), link = useRef({ say() {} }), turn = useRef(0);
   useEffect(() => {
-    if (!secret) { const h = hearTill(see); link.current = h; return h.stop; }
+    if (!tablet) { const h = hearTill(see); link.current = h; return h.stop; }
     let on = true, timer, tries = 0; turn.current = 0;
-    const look = async said => { try { const r = await api('/screen', { secret, turn: turn.current, said }); if (!on) return; tries = 0; lose(false); turn.current = r.turn; if (r.show !== undefined) see(r.show); } catch (e) { if (!on) return; if (e.status === 401) { memory.drop(KEY); set(null); see(null); return; } lose(++tries > 3); if (said) throw e; } }; const again = async () => { await look().catch(() => {}); if (on) timer = setTimeout(again, 1000); };
+    const look = async said => { try { const r = await api('/screen', { turn: turn.current, said }); if (!on) return; tries = 0; lose(false); turn.current = r.turn; if (r.show !== undefined) see(r.show); } catch (e) { if (!on) return; if (e.status === 401) { memory.drop(KEY); set(false); see(null); return; } lose(++tries > 3); if (said) throw e; } }; const again = async () => { await look().catch(() => {}); if (on) timer = setTimeout(again, 1000); };
     again(); link.current = { say: v => look(v).catch(() => {}) }; return () => { on = false; clearTimeout(timer); };
-  }, [secret]);
-  return { secret, set, show, lost, say: v => link.current.say(v) };
+  }, [tablet]);
+  return { tablet, set, show, lost, say: v => link.current.say(v) };
 }
 /** Keep a tablet awake while it is in use. */
 function useAwake() { useEffect(() => { let lock; const ask = () => { if (!document.hidden) navigator.wakeLock?.request('screen').then(l => { lock = l; }, () => {}); }; ask(); document.addEventListener('visibilitychange', ask); return () => { document.removeEventListener('visibilitychange', ask); lock?.release?.(); }; }, []); }
@@ -70,7 +70,7 @@ export function Facing() {
   useStore(); useAwake(); const t = useTill(), v = t.show, [waited, wait] = useState(false), [big, grow] = useState(memory.get('facingBig', false)), [lang, talk] = useState('en'), list = useRef(null); useEffect(() => { const x = setTimeout(() => wait(true), 1500); return () => clearTimeout(x); }, []); useEffect(() => { document.title = 'Customer screen'; }, []);
   const choose = l => { talk(l); showIn(l).then(changed); }, n = v?.lines?.length ?? 0, over = v?.stage === 'done' || v?.stage === 'idle'; useEffect(() => { list.current?.querySelector('.newest')?.scrollIntoView({ block: 'nearest' }); }, [n, v?.total]); useEffect(() => { if (v?.stage === 'idle' && lang !== 'en') choose('en'); }, [v?.stage]); // the next customer starts in English
   const hear = () => { speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(`${many(v.items, 'item')}. ${v.saved ? `You save ${gbp(v.saved)}. ` : ''}The total is ${gbp(v.total)}.`), { lang: 'en-GB' })); };
-  if (!t.secret && !v && waited) return <div className="face"><header><Logo /></header><Join joined={t.set} /></div>;
+  if (!t.tablet && !v && waited) return <div className="face"><header><Logo /></header><Join joined={t.set} /></div>;
   return <div className={'face' + (big ? ' larger' : '')}><header><Logo /><strong translate="no">{v?.shop}</strong><div className="notes">{n > 0 && 'speechSynthesis' in window && <button type="button" onClick={hear}>Hear the total</button>}<button type="button" aria-pressed={big} onClick={() => { grow(!big); memory.set('facingBig', !big); }}>Bigger words</button><select aria-label="Language" value={lang} onChange={e => choose(e.target.value)}>{Object.entries(LANGUAGES).map(([k, name]) => <option key={k} value={k} lang={k}>{name}</option>)}</select></div></header>{t.lost && <p className="net" role="status">The till cannot be reached. Please look at the till.</p>}
     {!v || (over && v.stage === 'idle') ? <Welcome v={v} /> : over ? <Thanks v={v} /> : <main className="face-shop"><section aria-label="What you are buying"><ul ref={list} tabIndex={0}>{v.lines.map((l, i) => <Row key={`${l.name}${i}`} l={l} ask={() => t.say({ say: 'wrong', line: i })} />)}</ul></section><section aria-label="What you pay"><Sums v={v} /><div className="lead face-total"><span>{v.total < 0 ? 'We pay you' : 'To pay'}</span><b aria-live="polite">{gbp(Math.abs(v.total))}</b>{v.saved + (v.points?.off ?? 0) > 0 && <small>You save {gbp(v.saved + (v.points?.off ?? 0))}</small>}</div>{v.stage === 'shopping' ? <SelfHelp v={v} say={t.say} /> : <Paying v={v} />}</section></main>}</div>;
 }

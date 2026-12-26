@@ -37,12 +37,12 @@ const HEADERS = {
 
 /** The web server. Every request passes through the same checks, in the same order, before any feature sees it. */
 export class App {
-  #db; #o; #static = new StaticFiles(); #rates = new Map(); #exact = new Map(); #patterns = []; #partners; #desk; #cookieName;
+  #db; #o; #static = new StaticFiles(); #rates = new Map(); #exact = new Map(); #patterns = []; #partners; #desk; #cookieName; #screenCookie;
   /** options: { db, appUrl, log, mailOn, http, cardTiming, metricsToken }. The last few exist so tests can stand in for the outside world. */
   constructor({ db, appUrl = `http://localhost:${config.server.port}`, log = () => {}, mailOn = false, http: outbound, cardTiming, metricsToken = '', jobsToken = '', runJobs = null, advice = {} }) {
     this.#db = db; this.#o = { appUrl, log, mailOn, http: outbound, cardTiming, metricsToken, jobsToken, runJobs, secure: appUrl.startsWith('https:'), origin: new URL(appUrl).origin };
     useAdvice({ ...advice, log });
-    this.#cookieName = this.#o.secure ? '__Host-sid' : 'sid';
+    this.#cookieName = this.#o.secure ? '__Host-sid' : 'sid'; this.#screenCookie = this.#o.secure ? '__Host-screen' : 'screen';
     this.live = new Live(db); this.metrics = new Metrics(); this.#partners = new Partners(db); this.#desk = new Desk({ db, options: this.#o, send: (res, v) => this.#json(res, v) });
     for (const r of routes({ live: this.live, cookies: { set: (res, t) => this.#setCookie(res, t), clear: res => this.#setCookie(res, '', 0) } })) if (typeof r[1] === 'string') this.#exact.set(`${r[0]} ${r[1]}`, r); else this.#patterns.push(r);
     this.server = http.createServer({ maxHeaderSize: 16384 }, (req, res) => this.#receive(req, res));
@@ -156,8 +156,8 @@ export class App {
       case '/api/use-link': return this.#json(res, await useLink(open, b, from));
       case '/api/contact': return this.#json(res, await contact(open, b, from));
       case '/api/ticket': return this.#json(res, await ticketLink(open, b, from));
-      case '/api/screen/join': return this.#json(res, await joinScreen(this.#db, b, trace.ip));
-      case '/api/screen': return this.#json(res, await watchScreen(this.#db, b));
+      case '/api/screen/join': this.#setCookie(res, await joinScreen(this.#db, b, trace.ip), config.customerScreen.joinedDays * 86400, this.#screenCookie); return this.#json(res, { ok: true });
+      case '/api/screen': return this.#json(res, await watchScreen(this.#db, this.#cookie(req, this.#screenCookie), b));
       case '/api/signup': return this.#json(res, await signUp(open, b, from));
     }
     const page = path.match(/^\/api\/shop\/([a-z0-9-]{1,40})(\/.*)?$/); if (page) return this.#orderPage(req, res, trace, page[1], page[2], b);
