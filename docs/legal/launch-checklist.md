@@ -1,6 +1,6 @@
 # Before the first paying shop
 
-This is what the company behind Stokzo must do. The support desk shows the same list at **Launch**, ticks what it can check by itself, and remembers the rest.
+This is what the company behind Stokzo must do. The support desk shows the same list at **The desk, Ready to open?**, ticks what it can check by itself, and remembers the rest.
 
 > The documents here and in `legal/` are careful drafts. They are not legal advice. A solicitor must read them before anybody is asked to accept them.
 

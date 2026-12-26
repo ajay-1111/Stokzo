@@ -77,7 +77,7 @@ function ScaleStep({ list }) {
     <p className="muted">By law, a scale used to sell must be approved for trade and checked. Your local Trading Standards office can tell you what is needed.</p></>;
 }
 /** Step 6: prove it all works with one real sale. */
-const TryStep = () => <><p>Do this once before you open. It takes two minutes.</p><Steps list={['Open the Till and scan something cheap.', 'Press Cash and take the money. The receipt should print and the drawer should open.', 'Scan it again and press Card. Pay with your own card.', 'Open Recent sales and refund both, so your takings are right.']} /><Buttons><Act act="go" view="till" look="go">Open the till</Act><Act act="go" view="setup">All settings</Act></Buttons></>;
+const TryStep = () => <><p>Do this once before you open. It takes two minutes.</p><Steps list={['Open the Till and scan something cheap.', 'Press Cash and take the money. The receipt should print and the drawer should open.', 'Scan it again and press Card. Pay with your own card.', 'Open Recent sales and refund both, so your takings are right.']} /><Buttons><Act act="go" view="till" look="go">Open the till</Act><Act act="customer">Customer screen</Act><Act act="go" view="care/fridges">Fridge sensors</Act><Act act="go" view="care/cameras">Cameras</Act><Act act="go" view="setup">All settings</Act></Buttons></>;
 
 /** The guide. The steps that are done are worked out from what is really connected, not from boxes somebody ticked. */
 export const Devices = loaded(async () => { const [list, c] = await Promise.all([api('/devices'), api('/settings')]); return { ...c, list }; }, ({ list, ...c }) => {

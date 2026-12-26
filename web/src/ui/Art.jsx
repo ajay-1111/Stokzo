@@ -17,6 +17,7 @@ export const Goods = ({ p }) => (p ? <Art svg={goodsArt(p.category, p.name, p.id
 export const inSvg = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 /** Thin line icons for the menu. */
 const ICON = {
+  plan: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>', mic: '<path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>',
   support: '<path d="M5 13v-1a7 7 0 0 1 14 0v1M5 13h2.500v5H6a1 1 0 0 1-1-1zM19 13h-2.500v5H18a1 1 0 0 0 1-1zM18 18c0 2-2 3-5 3"/>',
   online: '<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2M9 13l2 2 4-4"/>', care: '<path d="M10 4a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0zM12 9v7M17 6h3M17 10h2"/>', helpers: '<path d="M4 7h10v13H4zM7 7V4h10v13h-3M7 11h4M7 15h4"/>', money: '<circle cx="12" cy="12" r="9"/><path d="M15 9a3 3 0 0 0-5 2v5h5M8 13h5"/>', neighbours: '<path d="M2 20v-8l5-4 5 4v8zM12 20v-9l5-4 5 4v9M6 20v-4h2v4M16 20v-4h2v4"/>',
   customers: '<path d="M4 8h16v12H4zM2 8h20M12 8v12M12 8c-5 0-6-5-3-5 2 0 3 3 3 5zM12 8c5 0 6-5 3-5-2 0-3 3-3 5z"/>',

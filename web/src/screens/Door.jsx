@@ -1,4 +1,4 @@
-// What people see before they sign in: the home page, the two doors, the page behind an emailed link, the privacy notice and the customer's screen.
+// What people see before they sign in: the home page, the two doors, the page behind an emailed link, and the privacy notice.
 import { useEffect, useRef, useState } from 'react';
 import LANGUAGES from '../../../shared/languages/names.json';
 import { ownerArt, counterArt, teamArt, streetArt, moment, trouble } from '../art.js';
@@ -7,7 +7,6 @@ import { A, run } from '../lib/actions.js';
 import { S, changed, memory, toast } from '../lib/store.js';
 import { calm } from '../lib/look.js';
 import { NAME, gbp } from '../lib/format.js';
-import { hearTill } from '../lib/basket.js';
 import { sync } from '../actions/till.jsx';
 import { Art, Bit, Scene } from '../ui/Art.jsx';
 import { Buttons, Field, Roll } from '../ui/controls.jsx';
@@ -64,7 +63,7 @@ export function Front() {
       <Way to="team" art={counterArt()} title="Employee" line="Only what you need for your shift." points={['Till, deliveries and stock counts', 'Clock in, clock out and check your hours', 'Download your payslips']} go="Employee sign-in" /></section>
     <section className="calm"><h2>When something goes wrong, keep selling</h2><dl>{TROUBLE.map(([k, t, d]) => <div key={k}><Art svg={trouble(k)} /><dt>{t}</dt><dd>{d}</dd></div>)}</dl></section>
     <section className="lead last"><div><h2>Open up with Stokzo</h2><p>Choose how you are signing in.</p><Buttons><a className="btn" href="#owner">I own the shop</a><a className="btn clear" href="#team">I work here</a></Buttons></div><Art svg={teamArt()} /></section>
-    <footer><span>{NAME}</span><a href="#contact">Contact us</a><a href="#privacy">Privacy notice</a><small>Designed, built and supported by Ajay Reddy Gopu</small></footer></div>;
+    <footer><span>{NAME}</span><a href="#contact">Contact us</a><a href="#privacy">Privacy notice</a><a href="#legal">Legal</a><a href="#status">Is it running?</a><small>Designed, built and supported by Ajay Reddy Gopu</small></footer></div>;
 }
 /** The time, on the employees' door. It also sets the hands of the clock in the picture. */
 function Clock() {
@@ -98,9 +97,4 @@ export function LinkPage({ token, done }) {
 export function Notice() {
   const [n, set] = useState(null); useEffect(() => { api('/public').then(p => set(p.privacy)).catch(e => toast(e.message)); }, []);
   return <div className="front"><header><Logo href="#" /><a className="btn" href="#">Back</a></header>{n && <main className="paper"><h1>Privacy notice</h1><p>{n.app} is the till and staff system your shop uses. Your shop decides what it is used for. This is what it holds.</p><Holds holds={n.holds} /><h2>Your rights</h2><p>You can ask for a copy of your data, or ask for it to be corrected, deleted, or no longer used in a certain way. You can also complain. Ask the shop, or sign in and open My work. You should have an answer within {n.replyDays} days.</p><h2>Cookies</h2><p>{n.cookies}</p><h2>Contact</h2><p>{n.contact ? `Write to ${n.contact}. ` : 'Speak to the shop owner. '}If you are not happy with the answer, you can complain to the <a href={n.regulatorUrl} target="_blank" rel="noopener">{n.regulator}</a>.</p></main>}</div>;
-}
-/** The screen that faces the customer, kept up to date by the till beside it. */
-export function Display() {
-  const [v, set] = useState(null); useEffect(() => hearTill(set), []);
-  return <div className="display"><header><Logo /><strong>{v?.shop}</strong></header>{v?.lines?.length ? <main><ul className="lines">{v.lines.map((l, i) => <li key={i}><div>{l.name}{l.deal && <small>{l.deal}</small>}</div><span>{l.qty}</span><div className="num">{gbp(l.total)}</div></li>)}</ul><div className="lead"><p>Total</p><h1>{gbp(v.total)}</h1></div></main> : <main className="hi"><Scene name="stock" /><h1>{v?.change ? `${gbp(v.change)} change` : v?.thanks ? 'Thank you' : 'Welcome'}</h1><p>{v?.thanks ? 'See you soon.' : `Think ${v?.looksOver ?? 25}: we may ask for ID.`}</p></main>}</div>;
 }

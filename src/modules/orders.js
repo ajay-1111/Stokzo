@@ -13,7 +13,7 @@ import { queueEmail, queueEvent, queueBuy } from './notify.js';
 /* ---- Orders to suppliers ---- */
 /** Recent orders with their lines. */
 export async function orders({ db }) {
-  const rows = await db.all('SELECT o.id,o.status,o.created_at,o.sent_at,o.note,s.name AS supplier,s.email IS NOT NULL AS "canEmail",u.name AS by FROM purchase_orders o LEFT JOIN suppliers s ON s.id=o.supplier_id JOIN users u ON u.id=o.created_by ORDER BY o.id DESC LIMIT ' + config.lists.most);
+  const rows = await db.all('SELECT o.id,o.status,o.created_at,o.sent_at,o.note,s.name AS supplier,s.email IS NOT NULL AS "canEmail",EXISTS (SELECT 1 FROM supplier_links k WHERE k.supplier_id=o.supplier_id AND k.orders_url IS NOT NULL) AS "canSystem",u.name AS by FROM purchase_orders o LEFT JOIN suppliers s ON s.id=o.supplier_id JOIN users u ON u.id=o.created_by ORDER BY o.id DESC LIMIT ' + config.lists.most);
   const lines = await db.all('SELECT l.order_id,l.product_id AS "productId",p.name,p.sold_by AS "soldBy",l.qty,l.received,l.cost FROM order_lines l JOIN products p ON p.id=l.product_id WHERE l.order_id=ANY(?) ORDER BY p.name', rows.map(o => o.id));
   return rows.map(o => { const mine = lines.filter(l => l.order_id === o.id); return { ...o, lines: mine, total: mine.reduce((t, l) => t + costOf(l.cost, l.qty, l.soldBy), 0) }; });
 }

@@ -4,6 +4,7 @@ import { find as findIn } from '../../../shared/search.js';
 import { S, byId, cat, changed, memory, toast, today } from './store.js';
 import { A } from './actions.js';
 import { api } from './api.js';
+import { keepRound, tellCustomer } from './facing.js';
 
 /** How this till's scanner behaves, learned by the scanner test. */
 export const SC = memory.get('scanner', { prefix: '', end: 'Enter', gap: 80 });
@@ -28,16 +29,8 @@ export const saleLines = () => (priceBasket(), S.basket).filter(l => !l.extra).m
 /** Everything a sale sends besides money: goods, gift cards and services, and the customer with any points. */
 export const saleBody = () => { const extras = S.basket.filter(l => l.extra).map(l => (l.extra === 'returns' ? { kind: 'returns', count: l.count } : { kind: l.extra, service: l.service, code: l.code, tabId: l.tabId, amount: Math.abs(l.price) })), p = pointsNow(); return { lines: saleLines(), ...(S.order ? { orderId: S.order.id } : {}), ...(extras.length ? { extras } : {}), ...(S.customer ? { customerId: S.customer.id, ...(p.points ? { points: p.points } : {}) } : {}) }; };
 
-const channel = 'BroadcastChannel' in window ? new BroadcastChannel('stokzo-display') : null;
-/** Show the basket on the customer's screen, if one is open. */
-export const tellCustomer = more => channel?.postMessage({ shop: S.me?.shop.name, looksOver: S.me?.rules.looksOver, total: total(), lines: S.basket.map(l => ({ name: l.name, qty: l.grams ? amountText(l.grams, 'weight') : l.extra ? '' : l.qty, total: l.total, deal: l.deal })), ...more });
-/** Answer a customer screen that has just opened. */
-export const onCustomerOpen = fn => { const f = e => { if (e.data === 'hello') fn(); }; channel?.addEventListener('message', f); return () => channel?.removeEventListener('message', f); };
-/** Hear what the till beside this customer screen is doing. */
-export const hearTill = fn => { const f = e => { if (e.data !== 'hello') fn(e.data); }; channel?.addEventListener('message', f); channel?.postMessage('hello'); return () => channel?.removeEventListener('message', f); };
-
 /** Something in the basket changed, so any earlier check or approval no longer counts. */
-export function basketChanged() { S.saleId = null; S.approver = null; priceBasket(); memory.set('basket', S.basket); changed(); tellCustomer(); }
+export function basketChanged() { S.saleId = null; S.approver = null; S.asked = null; if (!S.basket.length) S.receipt = null; keepRound(); priceBasket(); memory.set('basket', S.basket); changed(); tellCustomer(); }
 /** The basket is locked while a card payment is running. */
 export function canChange() { if (S.attempt || S.busy) { toast('Finish the card payment first'); return false; } return true; }
 /** Put a product in the basket. */

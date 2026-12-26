@@ -4,6 +4,7 @@ import { S, daysAgo, rank, today } from '../lib/store.js';
 import { day, when } from '../lib/format.js';
 import { Act, Buttons, Field, Panel, Progress, Row, Table } from '../ui/controls.jsx';
 import { loaded, parted } from './loaded.jsx';
+import { Claim, Fridges, Moments } from './Safe.jsx';
 
 const PART = { open: 'Opening', day: 'During the day', close: 'Closing' };
 /** Today's checks. */
@@ -20,4 +21,4 @@ const Laws = loaded(async () => ({ d: await api('/laws') }), ({ d }) => <Panel t
 /** Everything an inspector asks for. */
 const Pack = loaded(async () => ({ d: { from: daysAgo(90), to: today() } }), ({ d }) => <Panel pic="shield" title="Inspection pack"><p>One PDF for Trading Standards, licensing or food safety: age checks, refused sales, incidents, staff training, daily checks and recalls. It comes from records that cannot be edited afterwards.</p><form className="bar" action="/api/inspection.pdf"><Row><Field label="From" name="from" type="date" value={d.from} required /><Field label="To" name="to" type="date" value={d.to} required /></Row><button className="go">Get the pack</button></form></Panel>);
 /** The screen. */
-export const Care = parted({ title: 'Checks and laws', pic: 'care', line: () => `Keep the shop safe, legal and ready for an inspector.${rank(S.me.user) > 1 ? '' : ' Do today’s checks here.'}`, parts: [['today', 'Today', Checks], ['recalls', 'Recalls', Recalls], ['staff', 'Staff file', File, 3], ['laws', 'Law watch', Laws, 2], ['pack', 'Inspection pack', Pack, 3]] });
+export const Care = parted({ title: 'Checks and laws', pic: 'care', line: () => `Keep the shop safe, legal and ready for an inspector.${rank(S.me.user) > 1 ? '' : ' Do today’s checks here.'}`, parts: [['today', 'Today', Checks], ['fridges', 'Fridges', Fridges], ['recalls', 'Recalls', Recalls], ['staff', 'Staff file', File, 3], ['laws', 'Law watch', Laws, 2], ['pack', 'Inspection pack', Pack, 3], ['cameras', 'Cameras', Moments, 2], ['claim', 'Insurance', Claim, 3]] });

@@ -4,6 +4,7 @@ import { S, amountOf, refresh, today } from '../lib/store.js';
 import { day, gbp, many, shiftDate, when } from '../lib/format.js';
 import { Act, Buttons, Field, NamedBy, Panel, Table } from '../ui/controls.jsx';
 import { loaded, parted } from './loaded.jsx';
+import { Gaps, Trip } from './Buying.jsx';
 
 /** An hour as a time. */
 const oclock = h => `${h}:00`;
@@ -25,4 +26,4 @@ const Papers = loaded(async () => { S.papersDay ??= today(); return { d: await a
 /** What customers ask for. */
 const Asks = loaded(async () => ({ d: await api('/asks') }), ({ d }) => <Panel title="Do you sell…?"><p>On the till, press "Asked for" when somebody wants something you do not have. After {d.worth} people ask in {d.days} days, it is worth trying.</p><Act act="asked">Add one now</Act><Table heads={['They asked for', '#Times', 'Last asked', '']} rows={d.list.map(a => [<><b>{a.name}</b>{a.worth && <span className="tag"> Worth trying</span>}</>, a.times, day(a.last), <Buttons><Act act="stockIt" name={a.name} look={a.worth ? 'go' : ''}>Add product</Act><Act act="askDone" name={a.name} look="plain">Remove</Act></Buttons>])} none="Nobody has asked for anything yet." pic="people" /></Panel>);
 /** The screen. */
-export const Helpers = parted({ title: 'Stock helpers', pic: 'helpers', line: 'Small jobs that stop money leaking away.', parts: [['counts', 'Quick counts', Counts, 2], ['rescue', 'Near its date', Rescue, 2], ['deliveries', 'Check a delivery', Deliveries, 2], ['papers', 'Newspapers', Papers], ['asks', 'Asked for', Asks, 2]] });
+export const Helpers = parted({ title: 'Stock helpers', pic: 'helpers', line: 'Small jobs that stop money leaking away.', parts: [['counts', 'Quick counts', Counts, 2], ['trip', 'Cheapest trip', Trip, 2], ['shelf', 'Shelf photo', Gaps], ['rescue', 'Near its date', Rescue, 2], ['deliveries', 'Check a delivery', Deliveries, 2], ['papers', 'Newspapers', Papers], ['asks', 'Asked for', Asks, 2]] });

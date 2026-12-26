@@ -11,7 +11,7 @@ const PAGES = new Map(readdirSync(AT).filter(f => f.endsWith('.md')).map(f => { 
 /** True once a solicitor has approved the words and the company's details are filled in. */
 export const legalReady = () => !!(config.legal.approvedBy && config.legal.approvedOn && config.company.name && config.company.address && config.company.email);
 /** Put a setting in place of {{its.name}}. A missing company detail is shown as a gap, never left out quietly. */
-const filled = s => s.replace(/\{\{([\w.]+)\}\}/g, (_, path) => { const v = path.split('.').reduce((o, k) => o?.[k], config); return v === '' || v == null ? `[${path.split('.').pop()}]` : String(v); });
+const filled = s => s.replace(/\{\{([\w.]+)\}\}/g, (_, path) => { const v = path.split('.').reduce((o, k) => o?.[k], config); return v === '' || v == null ? `[${path.replaceAll('.', ' ')}]` : String(v); });
 /** The list of pages. The privacy notice has its own page, made from what is really kept. */
 export const legalList = () => ({ version: config.legal.version, draft: !legalReady(), approvedOn: config.legal.approvedOn || null, company: config.company, pages: ORDER.map(key => (key === 'privacy' ? { key, title: 'Privacy notice', about: 'What personal data is kept, why, and for how long.' } : { key, title: PAGES.get(key).title, about: PAGES.get(key).about })) });
 /** One page, in full. */

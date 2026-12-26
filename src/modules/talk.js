@@ -57,7 +57,7 @@ const PLANS = {
   /** A draft order for each supplier. */
   order: (c, w) => ({ title: 'Make a draft order', lines: w.items.map(i => `${amountText(i.qty, i.product.soldBy)} ${i.product.name}${i.product.supplier ? ` from ${i.product.supplier}` : ''}`), steps: [...Map.groupBy(w.items, i => i.product.supplierId ?? null)].map(([supplierId, l]) => ({ path: '/orders', body: { supplierId, note: 'By voice', lines: l.map(i => ({ productId: i.product.id, qty: i.qty })) } })), done: 'Order made. Send it from Orders' }),
   /** Something to sell. The till puts it in the basket itself. */
-  sell: (c, w) => ({ title: 'Put in the basket', lines: w.items.map(i => `${i.qty} ${i.product.name}`), basket: w.items.map(i => ({ id: i.product.id, qty: i.qty })), steps: [], needs: '/api/sales', done: 'In the basket' }),
+  sell: (c, w) => ({ title: 'Put in the basket', lines: w.items.map(i => `${amountText(i.qty, i.product.soldBy)} ${i.product.name}`), basket: w.items.map(i => ({ id: i.product.id, qty: i.qty })), steps: [], needs: '/api/sales', done: 'In the basket' }),
   /** A temperature. */
   check: (c, w) => ({ title: w.check.name, lines: [`${w.value}°C`, ...((w.check.low != null && w.value < w.check.low) || (w.check.high != null && w.value > w.check.high) ? [`That is outside ${w.check.low} to ${w.check.high}. Write what you did about it.`] : [])], note: (w.check.low != null && w.value < w.check.low) || (w.check.high != null && w.value > w.check.high), steps: [{ path: '/checks/do', body: { id: w.check.id, value: w.value } }], done: 'Checked' }),
   /** Something the shop does not have. */
