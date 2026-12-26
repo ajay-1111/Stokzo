@@ -1,4 +1,4 @@
-// What people see before they sign in: the home page, the two doors, the page behind an emailed link, the privacy notice and the customer's screen.
+// What people see before they sign in: the home page, the two doors, the page behind an emailed link, and the privacy notice.
 import { useEffect, useRef, useState } from 'react';
 import LANGUAGES from '../../../shared/languages/names.json';
 import { ownerArt, counterArt, teamArt, streetArt, moment, trouble } from '../art.js';
@@ -7,7 +7,6 @@ import { A, run } from '../lib/actions.js';
 import { S, changed, memory, toast } from '../lib/store.js';
 import { calm } from '../lib/look.js';
 import { NAME, gbp } from '../lib/format.js';
-import { hearTill } from '../lib/basket.js';
 import { sync } from '../actions/till.jsx';
 import { Art, Bit, Scene } from '../ui/Art.jsx';
 import { Buttons, Field, Roll } from '../ui/controls.jsx';
@@ -21,7 +20,7 @@ export const DOORS = { owner: { title: 'Owner sign-in', line: 'Your shop, from a
 /** The goods in the shop on the home page. */
 const DEMO = [['Merlot 75cl', 'Merlot', 899, 9], ['Pale ale 500ml', 'Pale ale', 250, 12], ['Bag of ice 2kg', 'Ice', 250, 3], ['Salted crisps 150g', 'Crisps', 225, 4]].map(([name, small, price, full]) => ({ name, short: small, price, stock: full, full }));
 const DAY = [['delivery', 'Morning', 'Book in the delivery', 'Scan the boxes and every shelf count goes up.'], ['scan', 'Afternoon', 'Sell, however it scans', 'Cash, card or gift card, with points and age checks built in.'], ['stock', 'Evening', 'Know what is running out', 'The order list is ready before the shelf is empty.'], ['close', 'Close', 'Count up and go home', 'Expected cash against counted cash, then a summary by email.']];
-const MORE = [['basket', 'Orders before they arrive', 'Your own order page, and orders from Uber Eats, Deliveroo and Just Eat, all on one till.'], ['scanner', 'Check a delivery with a photo', 'It reads the invoice, finds what is short or dearer, and writes the message to get it back.'], ['chart', 'See where the money went', 'Losses by cause, bills ahead, and a warning before the bank runs out.'], ['shield', 'Ready for an inspector', 'Daily checks, age checks, recalls and training, in one file you can hand over.'], ['till', 'Self-checkout when it is busy', 'Turn any tablet into a second till. Staff step in only for age checks.'], ['people', 'In the words your team reads', 'The till in English, Hindi, Punjabi, Gujarati, Urdu, Tamil and Polish.']];
+const MORE = [['basket', 'Orders before they arrive', 'Your own order page, and orders from Uber Eats, Deliveroo and Just Eat, all on one till.'], ['scanner', 'Check a delivery with a photo', 'It reads the invoice, finds what is short or dearer, and writes the message to get it back.'], ['chart', 'See where the money went', 'Losses by cause, bills ahead, and a warning before the bank runs out.'], ['shield', 'Ready for an inspector', 'Daily checks, age checks, recalls and training, in one file you can hand over.'], ['till', 'Self-checkout when it is busy', 'Turn any tablet into a second till. Staff step in only for age checks.'], ['phone', 'A screen for your customer', 'They see each item, what they save and how to pay, and type their own number for points.'], ['van', 'The cheapest trip', 'What is low, where it costs least, and one list for each stop.'], ['empty', 'Told before the fridge fails', 'Alerts on your phone for a warm fridge, a large refund or a new order.'], ['people', 'Just say it', '"Add 24 cola." Stokzo shows what it will do, and waits for your yes.'], ['people', 'In the words your team reads', 'The till in English, Hindi, Punjabi, Gujarati, Urdu, Tamil and Polish.']];
 const TROUBLE = [['scan', 'It will not scan', 'Pick a category, type the price, tap a reason. Match it to a product later.'], ['offline', 'The internet drops', 'Sales stay safely on the till and send themselves when it is back.'], ['drawer', 'The drawer will not open', 'The till says so straight away, while the customer is still there.']];
 
 /** A shop that visitors can sell from. */
@@ -64,7 +63,7 @@ export function Front() {
       <Way to="team" art={counterArt()} title="Employee" line="Only what you need for your shift." points={['Till, deliveries and stock counts', 'Clock in, clock out and check your hours', 'Download your payslips']} go="Employee sign-in" /></section>
     <section className="calm"><h2>When something goes wrong, keep selling</h2><dl>{TROUBLE.map(([k, t, d]) => <div key={k}><Art svg={trouble(k)} /><dt>{t}</dt><dd>{d}</dd></div>)}</dl></section>
     <section className="lead last"><div><h2>Open up with Stokzo</h2><p>Choose how you are signing in.</p><Buttons><a className="btn" href="#owner">I own the shop</a><a className="btn clear" href="#team">I work here</a></Buttons></div><Art svg={teamArt()} /></section>
-    <footer><span>{NAME}</span><a href="#contact">Contact us</a><a href="#privacy">Privacy notice</a><small>Designed, built and supported by Ajay Reddy Gopu</small></footer></div>;
+    <footer><span>{NAME}</span><a href="#contact">Contact us</a><a href="#privacy">Privacy notice</a><a href="#legal">Legal</a><a href="#status">Is it running?</a><small>Designed, built and supported by Ajay Reddy Gopu</small></footer></div>;
 }
 /** The time, on the employees' door. It also sets the hands of the clock in the picture. */
 function Clock() {
@@ -98,9 +97,4 @@ export function LinkPage({ token, done }) {
 export function Notice() {
   const [n, set] = useState(null); useEffect(() => { api('/public').then(p => set(p.privacy)).catch(e => toast(e.message)); }, []);
   return <div className="front"><header><Logo href="#" /><a className="btn" href="#">Back</a></header>{n && <main className="paper"><h1>Privacy notice</h1><p>{n.app} is the till and staff system your shop uses. Your shop decides what it is used for. This is what it holds.</p><Holds holds={n.holds} /><h2>Your rights</h2><p>You can ask for a copy of your data, or ask for it to be corrected, deleted, or no longer used in a certain way. You can also complain. Ask the shop, or sign in and open My work. You should have an answer within {n.replyDays} days.</p><h2>Cookies</h2><p>{n.cookies}</p><h2>Contact</h2><p>{n.contact ? `Write to ${n.contact}. ` : 'Speak to the shop owner. '}If you are not happy with the answer, you can complain to the <a href={n.regulatorUrl} target="_blank" rel="noopener">{n.regulator}</a>.</p></main>}</div>;
-}
-/** The screen that faces the customer, kept up to date by the till beside it. */
-export function Display() {
-  const [v, set] = useState(null); useEffect(() => hearTill(set), []);
-  return <div className="display"><header><Logo /><strong>{v?.shop}</strong></header>{v?.lines?.length ? <main><ul className="lines">{v.lines.map((l, i) => <li key={i}><div>{l.name}{l.deal && <small>{l.deal}</small>}</div><span>{l.qty}</span><div className="num">{gbp(l.total)}</div></li>)}</ul><div className="lead"><p>Total</p><h1>{gbp(v.total)}</h1></div></main> : <main className="hi"><Scene name="stock" /><h1>{v?.change ? `${gbp(v.change)} change` : v?.thanks ? 'Thank you' : 'Welcome'}</h1><p>{v?.thanks ? 'See you soon.' : `Think ${v?.looksOver ?? 25}: we may ask for ID.`}</p></main>}</div>;
 }

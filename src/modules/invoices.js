@@ -48,7 +48,7 @@ export async function bookInvoice(ctx, b) {
       const p = await db.get('SELECT id,name,cost FROM products WHERE id=?', id(l.productId)) ?? fail('invalid', 'Choose a product for every line, or take the line out'), billed = int(l.billed, 'Charged for'), came = int(l.got, 'Arrived'), cost = int(l.cost, 'Cost each');
       if (came < billed) wrong.push({ name: p.name, why: 'missing', qty: billed - came, each: cost, amount: (billed - came) * cost }); if (flag(l.claimPrice) && cost > p.cost && came) wrong.push({ name: p.name, why: 'price', qty: came, each: cost - p.cost, amount: came * (cost - p.cost) }); if (came) got.push({ productId: p.id, qty: came, cost, expiresOn: l.expiresOn });
     }
-    const done = got.length ? await receive(ctx, { reference: ref, lines: got }) : { warnings: [] }, amount = wrong.reduce((t, w) => t + w.amount, 0), supplier = b.supplierId ? await db.get('SELECT id FROM suppliers WHERE id=?', id(b.supplierId)) ?? fail('invalid', 'Supplier not found') : null; let claimId = null;
+    const done = got.length ? await receive(ctx, { supplierId: b.supplierId, reference: ref, lines: got }) : { warnings: [] }, amount = wrong.reduce((t, w) => t + w.amount, 0), supplier = b.supplierId ? await db.get('SELECT id FROM suppliers WHERE id=?', id(b.supplierId)) ?? fail('invalid', 'Supplier not found') : null; let claimId = null;
     if (amount) { claimId = await db.insert('INSERT INTO supplier_claims (shop_id,supplier_id,reference,lines,amount,user_id) VALUES (?,?,?,?::jsonb,?,?)', shop.id, supplier?.id ?? null, ref, JSON.stringify(wrong), amount, user.id); await audit(db, shop.id, user.id, 'claim_made', claimId, { amount }); }
     return { ...done, claimId, claim: amount };
   });

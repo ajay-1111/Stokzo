@@ -8,6 +8,7 @@ import { limit } from '../shared/Guard.js';
 import { sha, token } from '../shared/tokens.js';
 import { invite } from './account.js';
 import { NATIONS } from './settings.js';
+import { legalReady, rememberAccept } from './legal.js';
 
 /** Create a business with its first shop and owner. Returns their ids and the print helper's token. */
 export async function createBusiness(db, { org, shop, name, email, nation = config.app.nation, timezone = config.app.timezone }) {
@@ -20,12 +21,12 @@ export async function signUp({ db, appUrl }, b, { ip }) {
   if (!config.app.signup) fail('closed', 'New sign-ups are not open yet', 403);
   await limit(db, 'signup', ip);
   const v = { shop: text(b.shop, 'Shop name', { max: 80 }), name: text(b.name, 'Your name', { max: 80 }), email: emailAddress(b.email), nation: oneOf(b.nation ?? config.app.nation, 'Nation', NATIONS) };
-  if (b.agree !== true) fail('agree', 'Read and accept the privacy notice first');
+  if (b.agree !== true) fail('agree', 'Read and accept the terms and the privacy notice first');
   try {
     await db.tx(async () => {
       const m = await createBusiness(db, v);
       await db.run(`SELECT set_config('app.org',?,true), set_config('app.shop',?,true)`, String(m.orgId), String(m.shopId));
-      await audit(db, m.shopId, m.ownerId, 'business_created', m.orgId);
+      await audit(db, m.shopId, m.ownerId, 'business_created', m.orgId); if (legalReady()) await rememberAccept(db, m.orgId, m.shopId, m.ownerId);
       return m;
     }).then(m => db.as({ org: m.orgId, shop: m.shopId }, () => invite({ db, appUrl, shop: { name: v.shop } }, { id: m.ownerId, name: v.name, mail: v.email })));
   } catch (e) { if (e.code !== '23505') throw e; }

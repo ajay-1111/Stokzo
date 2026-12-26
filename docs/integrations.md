@@ -90,8 +90,39 @@ Make a key under **Set up > Make a key**, tick what it may do, and send it as `A
 | `POST /api/v1/stock/deliveries` | `stock:write` | `{ "reference", "lines": [{ "code", "qty", "cost", "expiresOn" }] }` |
 | `POST /api/v1/orders` | `orders:write` | `{ "reference", "name", "phone", "total", "lines": [{ "code", "name", "qty", "price" }] }`. An order already paid for elsewhere. It waits on the till like any other |
 | `POST /api/v1/stock/counts` | `stock:write` | `{ "lines": [{ "code", "qty" }] }` |
+| `POST /api/v1/temperatures` | `temperatures:write` | `{ "readings": [{ "sensor", "value", "at" }] }`, in °C. Up to 200 at a time |
 
 Use `code` (a barcode) or `productId`. When a product's `soldBy` is `weight`, its price is for a kilogram and every quantity is in grams. `total` never includes gift cards sold, lottery or other services. A bad line refuses the whole request.
+
+## Fridge sensors
+
+Many sensors can only open a web address. Give them this one, with a key that has only `temperatures:write`:
+
+```
+https://your-address/api/hooks/temperature/KEY?sensor=beer-1&temp=4.5
+```
+
+`POST` with `{ "sensor", "value", "at" }` works too. `sensor` is the name typed in **Checks > Fridges**. Without `at`, the time it arrives is used.
+
+## Wholesalers
+
+For a wholesaler who has agreed to it, an owner types two addresses and a key in **Stock helpers > Cheapest trip > Connect**.
+
+- **Prices:** Stokzo sends `GET` once a day with `Authorization: Bearer KEY`. Answer with CSV or JSON: `[{ "code", "name", "pack", "price" }]`. `price` is pounds for one pack, without VAT.
+- **Orders:** Stokzo sends `POST` with `{ "account", "id", "shop", "note", "lines": [{ "code", "name", "qty", "pack" }] }` and the same `Idempotency-Key` each time it tries. Answer with any 2xx status. Never treat the same key as a second order.
+
+## Digital proof of age
+
+The law asks for a service on the government's register. Stokzo talks to it, or to a small program your installer puts in front of it, in this format:
+
+- `POST /checks` with `{ "id", "age": 18 }`. Answer `{ "id", "link" }`. The link is shown as a QR code, so keep it under 200 letters.
+- `GET /checks/{id}`. Answer `{ "status": "waiting" }`, or `{ "status": "done", "old_enough": true, "age": 18 }`.
+
+Both carry `Authorization: Bearer KEY`. Send nothing else about the person. Only a clear yes for the age that was asked counts.
+
+## Monthly payment from shops
+
+Off until you switch it on. In Stripe, make a webhook to `https://your-address/api/plan-events` for `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` and `customer.subscription.deleted`. Switch on the customer portal. Then set `STRIPE_KEY` and `STRIPE_WEBHOOK_SECRET` in the server's environment, choose your prices under `plans` in the configuration, and set `plans.provider` to `stripe`. Try it with Stripe's test keys first.
 
 ## Your own plug-in
 

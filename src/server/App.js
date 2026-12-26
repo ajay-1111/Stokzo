@@ -4,6 +4,7 @@ import { AppError, fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
 import { sha } from '../shared/tokens.js';
 import { securityEvent } from '../shared/AuditTrail.js';
+import { limit } from '../shared/Guard.js';
 import { StaticFiles } from './StaticFiles.js';
 import { Live } from './Live.js';
 import { Metrics } from './Metrics.js';
@@ -20,23 +21,28 @@ import { contact, helpFor, ticketLink } from '../modules/tickets.js';
 import { appGone, appOrder, dropOrder, forPage, orderPage, orderState, placeOrder } from '../modules/weborders.js';
 import { APPS } from '../integrations/delivery.js';
 import { integration } from '../modules/settings.js';
+import { joinScreen, watchScreen } from '../modules/screens.js';
+import { reading } from '../modules/sensors.js';
+import { planEvent } from '../modules/plans.js';
+import { legalList, legalPage } from '../modules/legal.js';
+import { status } from '../modules/launch.js';
 
 /** Problems worth remembering in the security log. */
 const SUSPICIOUS = new Set(['not_allowed', 'approval', 'locked', 'too_young', 'origin']);
 /** Sent with every answer. */
 const HEADERS = {
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Permitted-Cross-Domain-Policies': 'none', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(self), serial=(self), interest-cohort=()',
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Permitted-Cross-Domain-Policies': 'none', 'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(), payment=(), usb=(self), serial=(self), interest-cohort=()',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
 /** The web server. Every request passes through the same checks, in the same order, before any feature sees it. */
 export class App {
-  #db; #o; #static = new StaticFiles(); #rates = new Map(); #exact = new Map(); #patterns = []; #partners; #desk; #cookieName;
+  #db; #o; #static = new StaticFiles(); #rates = new Map(); #exact = new Map(); #patterns = []; #partners; #desk; #cookieName; #screenCookie;
   /** options: { db, appUrl, log, mailOn, http, cardTiming, metricsToken }. The last few exist so tests can stand in for the outside world. */
   constructor({ db, appUrl = `http://localhost:${config.server.port}`, log = () => {}, mailOn = false, http: outbound, cardTiming, metricsToken = '', jobsToken = '', runJobs = null, advice = {} }) {
     this.#db = db; this.#o = { appUrl, log, mailOn, http: outbound, cardTiming, metricsToken, jobsToken, runJobs, secure: appUrl.startsWith('https:'), origin: new URL(appUrl).origin };
     useAdvice({ ...advice, log });
-    this.#cookieName = this.#o.secure ? '__Host-sid' : 'sid';
+    this.#cookieName = this.#o.secure ? '__Host-sid' : 'sid'; this.#screenCookie = this.#o.secure ? '__Host-screen' : 'screen';
     this.live = new Live(db); this.metrics = new Metrics(); this.#partners = new Partners(db); this.#desk = new Desk({ db, options: this.#o, send: (res, v) => this.#json(res, v) });
     for (const r of routes({ live: this.live, cookies: { set: (res, t) => this.#setCookie(res, t), clear: res => this.#setCookie(res, '', 0) } })) if (typeof r[1] === 'string') this.#exact.set(`${r[0]} ${r[1]}`, r); else this.#patterns.push(r);
     this.server = http.createServer({ maxHeaderSize: 16384 }, (req, res) => this.#receive(req, res));
@@ -108,6 +114,11 @@ export class App {
 
   /** Addresses for other machines: they need their own token, and look like a missing page without it. */
   #machine(req, token) { const want = Buffer.from(sha(token)), got = Buffer.from(sha(req.headers.authorization?.replace(/^Bearer /, '') ?? '')); if (!token || !timingSafeEqual(want, got)) fail('missing', 'Page not found', 404); }
+  /** A temperature from a sensor. Many can only open an address, so the key is in the address and can do nothing else. */
+  async #sensor(req, res, trace, key, q) {
+    trace.path = '/api/hooks/temperature'; const db = this.#db, k = await db.get('SELECT * FROM key_shop(?)', sha(key)); if (!k || !k.scopes.split(' ').includes('temperatures:write')) fail('missing', 'Not found', 404); await limit(db, 'apiKey', k.id); trace.shop = k.shop_id;
+    const b = req.method === 'POST' && req.headers['content-type']?.startsWith('application/json') ? this.#object(await this.#raw(req)) : {}, r = await db.as({ org: k.org_id, shop: k.shop_id }, async () => reading({ db, shop: await db.get('SELECT * FROM shops WHERE id=?', k.shop_id) }, { sensor: b.sensor ?? q.get('sensor'), value: b.value ?? b.temperature ?? q.get('value') ?? q.get('temp'), at: b.at ?? null })); this.live.changed(k.shop_id); return this.#json(res, r);
+  }
   /** A message from a delivery app. The address holds a key for one shop, and the message must also be signed by the app. */
   async #appMessage(req, res, trace, app, key) {
     trace.path = `/api/hooks/${app}`; const db = this.#db, k = Object.hasOwn(APPS, app) && await db.get('SELECT * FROM key_shop(?)', sha(key)); if (!k || !k.scopes.split(' ').includes('orders:write')) fail('missing', 'Not found', 404); const body = await this.#raw(req); trace.shop = k.shop_id;
@@ -133,7 +144,9 @@ export class App {
     if (!path.startsWith('/api/')) { if (req.method === 'POST' || !this.#static.send(req, res, path)) fail('missing', 'Page not found', 404); return; }
     res.setHeader('Cache-Control', 'no-store');
     if (path.startsWith('/api/v1/')) return this.#json(res, await this.#partners.handle(req, path, url.searchParams, () => this.#body(req), trace, shop => this.live.changed(shop)));
+    const sensor = path.match(/^\/api\/hooks\/temperature\/([\w-]{20,100})$/); if (sensor) return this.#sensor(req, res, trace, sensor[1], url.searchParams);
     const hook = req.method === 'POST' && path.match(/^\/api\/hooks\/([a-z]{3,20})\/([\w-]{20,100})$/); if (hook) return this.#appMessage(req, res, trace, hook[1], hook[2]);
+    if (path === '/api/plan-events' && req.method === 'POST') { const raw = await this.#raw(req); return this.#json(res, await planEvent(this.#db, raw, req.headers['stripe-signature'], this.#o.http)); }
     this.#sameSite(req);
     const b = await this.#body(req), from = { ip: trace.ip, device: trace.device }, open = { db: this.#db, appUrl, log };
     if (path.startsWith('/api/desk/')) { const name = this.#o.secure ? '__Host-desk' : 'desk'; return this.#desk.handle(req, res, trace, url, b, { sid: this.#cookie(req, name), setCookie: (v, age) => this.#setCookie(res, v, age, name) }); }
@@ -143,10 +156,14 @@ export class App {
       case '/api/use-link': return this.#json(res, await useLink(open, b, from));
       case '/api/contact': return this.#json(res, await contact(open, b, from));
       case '/api/ticket': return this.#json(res, await ticketLink(open, b, from));
+      case '/api/screen/join': this.#setCookie(res, await joinScreen(this.#db, b, trace.ip), config.customerScreen.joinedDays * 86400, this.#screenCookie); return this.#json(res, { ok: true });
+      case '/api/screen': return this.#json(res, await watchScreen(this.#db, this.#cookie(req, this.#screenCookie), b));
       case '/api/signup': return this.#json(res, await signUp(open, b, from));
     }
     const page = path.match(/^\/api\/shop\/([a-z0-9-]{1,40})(\/.*)?$/); if (page) return this.#orderPage(req, res, trace, page[1], page[2], b);
     if (path === '/api/public') return this.#json(res, { signup: config.app.signup, privacy: await notice(), passwordMin: config.security.passwordMin });
+    if (path === '/api/status') { const s = await status(this.#db, /stokzo-watch|GoogleStackdriverMonitoring/.test(req.headers['user-agent'] ?? '')); return this.#json(res, s, s.ok ? 200 : 503); }
+    if (path === '/api/legal') return this.#json(res, url.searchParams.get('page') ? legalPage(url.searchParams.get('page')) : legalList());
     if (path === '/api/help') return this.#json(res, await helpFor(this.#db));
     if (path === '/api/devices') return this.#json(res, devices());
     if (path === '/api/print-jobs') return this.#json(res, await this.#partners.print(req, b));

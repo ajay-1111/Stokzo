@@ -1,4 +1,5 @@
 // Help and tickets, from the customer's side: the contact page, live chat, a shop's own tickets, and every email along the way.
+import { tellDeskPhones } from './push.js';
 import { config } from '../shared/Config.js';
 import { fail } from '../shared/errors.js';
 import { now, fromNow } from '../shared/Clock.js';
@@ -32,6 +33,7 @@ const tell = (db, appUrl, t, to, { title, lead, items = [], button = 'Open my ti
 export const tellCustomer = (db, appUrl, t, m) => tell(db, appUrl, t, open(db, t.email_enc), { link: `${appUrl}/#ticket=${open(db, t.token_enc)}`, note: 'Reply on that page, so everything stays together. This link is only for you.', ...m });
 /** Email the person looking after it, or everybody on the desk who wants these emails when nobody is yet. */
 export async function tellDesk(db, appUrl, t, m, only = t.assigned_to) {
+  await tellDeskPhones(db, { title: `${refOf(t)}: ${m.title}`, body: m.lead ?? '', view: `desk/tickets/${t.id}` });
   for (const p of await db.all(`SELECT * FROM support_people WHERE active=1 AND mails=1 AND totp_on=1 AND (?::int IS NULL OR id=?)`, only, only)) await tell(db, appUrl, t, addressOf(db, p), { button: 'Open the ticket', link: `${appUrl}/#desk/tickets/${t.id}`, note: 'Sent because you are on the support desk.', ...m });
 }
 

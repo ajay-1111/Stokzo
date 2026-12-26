@@ -3,6 +3,7 @@ import { S, can, rank } from '../lib/store.js';
 /** Each screen: its name, and who may open it. */
 export const VIEWS = {
   customers: ['Customers', u => rank(u) > 1], online: ['Online orders', () => !!S.me.shop.web && can('sell')], care: ['Checks', () => true], helpers: ['Stock helpers', () => can('deliver') || rank(S.me.user) > 1], money: ['Money', u => rank(u) > 2], neighbours: ['Neighbours', u => rank(u) > 1],
+  plan: ['Plan and terms', u => rank(u) > 2],
   manage: ['Edit everything', u => rank(u) > 1], devices: ['Devices', u => rank(u) > 2],
   orders: ['Orders', u => rank(u) > 1], rota: ['Rota', () => true], shops: ['Shops', u => rank(u) > 2], privacy: ['Privacy', u => rank(u) > 2],
   home: ['Home', u => rank(u) < 3], dashboard: ['Today', u => u.reports], till: ['Till', () => can('sell')], stock: ['Stock', () => true], reports: ['Reports', u => u.reports],
@@ -10,7 +11,7 @@ export const VIEWS = {
 };
 /** Owners and employees share the shop floor. The rest of the menu depends on the role. */
 const MENU = {
-  owner: [['', ['dashboard']], ['Shop floor', ['till', 'online', 'stock', 'helpers', 'orders', 'care']], ['Owner', ['money', 'manage', 'customers', 'reports', 'team', 'rota', 'fix', 'log', 'shops', 'neighbours', 'privacy', 'devices', 'setup']], ['Me', ['mine', 'support']]],
+  owner: [['', ['dashboard']], ['Shop floor', ['till', 'online', 'stock', 'helpers', 'orders', 'care']], ['Owner', ['money', 'manage', 'customers', 'reports', 'team', 'rota', 'fix', 'log', 'shops', 'neighbours', 'privacy', 'plan', 'devices', 'setup']], ['Me', ['mine', 'support']]],
   team: [['', ['home']], ['Shop floor', ['till', 'online', 'stock', 'helpers', 'care']], ['Me', ['rota', 'mine', 'support']], ['Manager', ['dashboard', 'orders', 'manage', 'customers', 'reports', 'fix', 'log', 'neighbours']]],
 };
 /** The menu for this person's role. */

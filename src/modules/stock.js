@@ -10,6 +10,8 @@ import { amountText, barcodeForms, normaliseScan, weighTotal } from '../../share
 import { queueEmail, queueEvent, queueShelf as shelfQueue, addressOf } from './notify.js';
 import { settings, integration } from './settings.js';
 import { recalled } from './care.js';
+import { tellPhones } from './push.js';
+import { learnPrice } from './trips.js';
 
 /** Tell electronic shelf labels a price, if the shop has them. */
 export const queueShelf = async (ctx, p) => { if ((await settings(ctx.db, ctx.shop.id)).shelf.provider !== 'none') await shelfQueue(ctx, p); };
@@ -126,7 +128,8 @@ export async function receive(ctx, b) {
       const qty = int(l.qty, 'Quantity', { min: 1, max: most(p.sold_by, 99999) });
       moves.push({ productId: p.id, qty }); counted += p.sold_by === 'weight' ? 1 : qty;
       if (l.expiresOn) { date(l.expiresOn, 'Expiry date'); rows.push({ table: 'batches', id: await db.insert('INSERT INTO batches (shop_id,product_id,expires_on,qty) VALUES (?,?,?,?)', shop.id, p.id, l.expiresOn, qty), name: p.name, changes: { cleared: [1, 0] } }); }
-      if (l.cost != null && int(l.cost, 'Cost') !== p.cost) {
+      if (l.cost != null) await learnPrice(db, shop, id(b.supplierId) || p.supplier_id, p, int(l.cost, 'Cost'));
+      if (l.cost != null && l.cost !== p.cost) {
         await db.run('UPDATE products SET cost=? WHERE id=?', l.cost, p.id);
         await audit(db, shop.id, user.id, 'cost_change', p.id, { from: p.cost, to: l.cost }); rows.push({ table: 'products', id: p.id, name: p.name, changes: { cost: [p.cost, l.cost] } });
         if (l.cost > p.cost && p.cost > 0) {
@@ -172,13 +175,14 @@ export const orderList = async ({ db, shop }) => {
 const alertPeople = db => db.all('SELECT id,name,email_enc FROM people WHERE active=1 AND stock_alerts=1 AND email_enc IS NOT NULL');
 
 /** Key items alert straight away, once a day at most. Everything else waits for the morning list. */
-export async function alertIfLow({ db, shop }, ids) {
+export async function alertIfLow(ctx, ids) {
+  const { db, shop } = ctx;
   const keys = await db.all(DEMAND + ' AND p.key_item=1 AND p.id=ANY(?)', since(), ids);
   if (!keys.length) return;
   const cover = (await settings(db, shop.id)).stock.coverDays, day = local(shop.timezone).date;
-  for (const p of keys.map(k => withDemand(k, cover)).filter(k => k.low)) for (const u of await alertPeople(db)) await queueEmail(db, shop.id, addressOf(db, u), `Running out: ${p.name}`,
+  for (const p of keys.map(k => withDemand(k, cover)).filter(k => k.low)) { await tellPhones(ctx, 'low', { title: `${p.name} is running out`, body: `${amountText(p.stock, p.sold_by)} left${p.suggest ? `. Order ${amountText(p.suggest, p.sold_by)}` : ''}`, view: 'stock' }, `low:${p.id}:${day}`); for (const u of await alertPeople(db)) await queueEmail(db, shop.id, addressOf(db, u), `Running out: ${p.name}`,
     `${amountText(p.stock, p.sold_by)} left at ${shop.name}.\n${p.suggest ? `Suggested order: ${amountText(p.suggest, p.sold_by)}${p.supplier ? ` from ${p.supplier}` : ''}.` : ''}`, `low:${p.id}:${day}:${u.id}`,
-    { pic: 'low', shop: shop.name, title: `${p.name} is running out`, lead: `There ${p.stock === 1 ? 'is' : 'are'} ${amountText(p.stock, p.sold_by)} left at ${shop.name}.`, stats: [['Left', amountText(p.stock, p.sold_by)], ...(p.suggest ? [['Order', amountText(p.suggest, p.sold_by)]] : []), ...(p.supplier ? [['Supplier', p.supplier]] : [])], button: 'Open stock' });
+    { pic: 'low', shop: shop.name, title: `${p.name} is running out`, lead: `There ${p.stock === 1 ? 'is' : 'are'} ${amountText(p.stock, p.sold_by)} left at ${shop.name}.`, stats: [['Left', amountText(p.stock, p.sold_by)], ...(p.suggest ? [['Order', amountText(p.suggest, p.sold_by)]] : []), ...(p.supplier ? [['Supplier', p.supplier]] : [])], button: 'Open stock' }); }
 }
 /** The morning email: what to order and what is about to expire. */
 export async function morningList(db, shop) {

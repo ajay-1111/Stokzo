@@ -6,8 +6,10 @@ import { api, online, refreshProducts } from '../lib/api.js';
 import { hasScale, weigh } from '../lib/scale.js';
 import { S, amountOf, byId, cat, changed, countOf, memory, toast, today, undoable } from '../lib/store.js';
 import { gbp, pence, pounds, uuid, when } from '../lib/format.js';
-import { add, addLine, basketChanged, canChange, depositNow, pointsNow, ruleOf, saleBody, scan, tellCustomer, total } from '../lib/basket.js';
+import { add, addLine, basketChanged, canChange, depositNow, pointsNow, ruleOf, saleBody, scan, total } from '../lib/basket.js';
+import { restCustomer, tellCustomer } from '../lib/facing.js';
 import { deliver } from '../lib/printer.js';
+import { Qr } from '../screens/Facing.jsx';
 import { ask, Pick } from '../ui/Dialog.jsx';
 import { Approver, Buttons, Check, Choices, Field, Money, NameBox, PAGE, Pager, PinBox, Row, Select, Table } from '../ui/controls.jsx';
 
@@ -44,13 +46,19 @@ async function ageCheck() {
   if (S.age?.method === 'id' && !rules.every(x => oldEnough(R[x], S.age.dob, today()))) S.age = null;
   if (!rules.length || S.age) return true; if (S.kiosk) { toast('A member of staff needs to check your age'); return false; }
   if (rules.some(x => R[x].hours) && !withinHours(S.me.shop.alcoholFrom, S.me.shop.alcoholTo, new Date().toLocaleTimeString('en-GB', { timeZone: S.me.shop.timezone, hour: '2-digit', minute: '2-digit' }))) { toast(`Alcohol can only be sold from ${S.me.shop.alcoholFrom} to ${S.me.shop.alcoholTo}`); return false; }
-  const born = rules.map(x => R[x]).find(x => x.neverBornFrom && today() >= x.neverFrom)?.neverBornFrom;
+  tellCustomer({ stage: 'age' }); const born = rules.map(x => R[x]).find(x => x.neverBornFrom && today() >= x.neverFrom)?.neverBornFrom;
   const r = await ask({ title: 'The till needs an age check', ok: 'Check date of birth', cancel: 'Back',
-    body: <><p>{born && `Something here cannot be sold to anyone born on or after ${new Date(born).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. `}If they look under {over}, ask for ID.</p><div className="stack"><Pick value="looks25">Clearly {over} or over</Pick><Pick value="refuse" look="stop">No ID, refuse sale</Pick></div><Field label="Date of birth on their ID" name="dob" type="date" required /><p className="muted">The date is checked, then forgotten.</p></>,
+    body: <><p>{born && `Something here cannot be sold to anyone born on or after ${new Date(born).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. `}If they look under {over}, ask for ID.</p><div className="stack"><Pick value="looks25">Clearly {over} or over</Pick>{S.online && rules.every(x => S.me.shop.digital.includes(x)) && <Pick value="digital">They have a digital ID</Pick>}<Pick value="refuse" look="stop">No ID, refuse sale</Pick></div><Field label="Date of birth on their ID" name="dob" type="date" required /><p className="muted">The date is checked, then forgotten.</p></>,
     save: async d => { if (!rules.every(x => oldEnough(R[x], d.dob, today()))) throw new Error('Not old enough. Refuse the sale.'); return { method: 'id', dob: d.dob }; } });
-  if (!r) return false;
+  if (!r) return false; if (r === 'digital') { if (!(S.age = await digitalCheck(rules))) return false; return true; }
   if (r === 'refuse') { await refuse(); return false; }
   S.age = r === 'looks25' ? { method: 'looks25' } : r; return true;
+}
+/** The customer proves their age with their phone. The registered service decides, never the person serving. */
+async function digitalCheck(rules) {
+  const c = await api('/id-check', { rules }); tellCustomer({ stage: 'id', link: c.link }); let over = false; const watch = (async () => { for (let i = 0; i < c.minutes * 30 && !over; i++) { await new Promise(r => setTimeout(r, 2000)); if (over) return; const r = await api(`/id-check?id=${c.id}`).catch(() => null); if (r && r.status !== 'waiting') { document.querySelector(`[data-digital=${r.status === 'passed' ? 'yes' : 'no'}]`)?.click(); return; } } })();
+  const r = await ask({ title: 'Digital proof of age', pic: 'id', ok: null, body: <><p>Ask the customer to scan this with their digital ID app. It is on their own screen too. You will hear back by itself.</p><Qr text={c.link} label="Code to prove an age" /><p className="muted">Do not accept a picture on their phone. By law only this check counts.</p><span hidden><Pick value="yes" data-digital="yes">Passed</Pick><Pick value="no" data-digital="no">Not passed</Pick></span></> }); over = true; await watch;
+  if (r === 'yes') { toast('Old enough'); return { method: 'digital', check: c.id }; } if (r === 'no') toast('That did not prove their age. Ask for a card or passport.'); return null;
 }
 /** Ask a manager to approve with their PIN. */
 const askApprover = why => ask({ title: 'Manager approval', ok: 'Approve', body: <><p>{why}</p><Approver label="Who is approving?" /></>, save: async d => ({ userId: Number(d.userId), pin: d.pin }) });
@@ -85,12 +93,12 @@ async function pay(how) {
     const left = due - payments.reduce((t, p) => t + p.amount, 0);
     if (left > 0) { const c = await takeCard(left); if (!c) return; payments.push(c); }
     await finish({ id: S.saleId, ...saleBody(), age: S.age, payments }, payments);
-  } catch (e) { toast(e.message); } finally { S.busy = false; changed(); }
+  } catch (e) { toast(e.message); } finally { S.busy = false; changed(); if (S.basket.length) restCustomer(); }
 }
 /** The box for cash given, with the likely notes and the change. */
 function CashGiven({ due }) {
   const [text, setText] = useState(pounds(due)), box = useRef(null); useEffect(() => box.current.select(), []);
-  let g = null; try { g = pence(text); } catch { /* still typing */ }
+  let g = null; try { g = pence(text); } catch { /* still typing */ } useEffect(() => { tellCustomer({ stage: 'cash', due, ...(g != null && g !== due ? { given: g } : {}) }); }, [g]);
   return <><div className="big">{gbp(due)}</div><label className="field"><span>Cash given (£)</span><input ref={box} name="given" value={text} onChange={e => setText(e.target.value)} inputMode="decimal" autoComplete="off" required /></label>
     <Buttons>{[...new Set([due, Math.ceil(due / 500) * 500, Math.ceil(due / 1000) * 1000, Math.ceil(due / 2000) * 2000, 5000])].filter(n => n >= due).slice(0, 5).map(n => <button type="button" key={n} data-note={n} onClick={() => setText(pounds(n))}>{gbp(n)}</button>)}</Buttons>
     <p id="change" aria-live="polite">{g == null ? 'Type an amount like 20.00' : g > due ? `Change to give: ${gbp(g - due)}` : g < due ? `${gbp(due - g)} left to pay by card` : 'No change to give'}</p><p className="muted">Paying part in cash? Type the cash they gave. The rest goes on a card.</p></>;
@@ -113,7 +121,7 @@ const takeCash = due => ask({ title: 'Cash', ok: 'Take cash', body: <CashGiven d
 /** Take a card payment, and never guess when the result is unclear. */
 async function takeCard(amount) {
   if (S.kiosk && !S.attempt && !(S.online && S.me.shop.linkedCard)) { toast('The card machine is not ready. Please ask a member of staff.'); return null; } // a customer can never say that a payment went through
-  const separate = async why => (await ask({ title: 'Separate card machine', ok: 'Machine says approved', cancel: 'Not approved', body: <><p>{why}Enter this amount on the card machine:</p><div className="big">{gbp(amount)}</div></> })) && { method: 'card_unlinked', amount };
+  tellCustomer({ stage: 'card', due: amount }); const separate = async why => (await ask({ title: 'Separate card machine', ok: 'Machine says approved', cancel: 'Not approved', body: <><p>{why}Enter this amount on the card machine:</p><div className="big">{gbp(amount)}</div></> })) && { method: 'card_unlinked', amount };
   if (!S.me.shop.linkedCard) return separate('');
   if (!S.online && !S.attempt) return separate('The linked card machine needs a connection. ');
   S.attempt ??= { id: uuid(), amount };
@@ -121,7 +129,7 @@ async function takeCard(amount) {
   let status, message, wants;
   try { ({ status, message, ask: wants } = await api('/card', S.attempt)); } catch (e) { if (!e.offline) { S.attempt = null; throw e; } status = 'unknown'; }
   while (!['approved', 'declined'].includes(status)) {
-    if (wants === 'signature') { // a few foreign cards still need a signed slip
+    tellCustomer({ stage: 'wait' }); if (wants === 'signature') { // a few foreign cards still need a signed slip
       const ok = await ask({ title: 'Check the signature', pic: 'card', ok: 'It matches', cancel: null, body: <><p>The card machine has printed a slip. Ask the customer to sign it, then compare it with the back of their card.</p><Pick value="no" look="stop">It does not match</Pick>{S.kiosk && <PinBox label="Only for staff. Your PIN" />}</>, save: async f => { if (S.kiosk) await api('/own-pin', { pin: f.pin }); return 'yes'; } });
       try { ({ status, message, ask: wants } = await api(`/card/${S.attempt.id}/signature`, { accepted: ok !== 'no' })); } catch (e) { wants = null; toast(e.message); }
       continue;
@@ -130,7 +138,7 @@ async function takeCard(amount) {
     // Cancelling is confirmed by the card company, so the customer can never be charged for it later.
     try { ({ status, message, ask: wants } = r === 'no' ? await api(`/card/${S.attempt.id}/cancel`, {}) : await api('/card/' + S.attempt.id)); if (message) toast(message); } catch (e) { toast(e.message); }
   }
-  if (status === 'declined') { S.attempt = null; toast(message ?? 'Card not approved. Try another card or take cash.'); return null; }
+  if (status === 'declined') { S.attempt = null; tellCustomer({ stage: 'declined' }); toast(message ?? 'Card not approved. Try another card or take cash.'); return null; }
   return { method: 'card', amount, attemptId: S.attempt.id };
 }
 let soldTimer;
@@ -150,12 +158,12 @@ async function finish(sale, payments) {
       createdAt: new Date().toISOString(), soldBy: S.me.user.id });
     if (!memory.set('queue', S.queue)) await ask({ title: 'Write this sale down', body: <p>This device could not save it. Total: {gbp(total())}</p>, ok: 'I have written it down', cancel: null });
   }
-  for (const l of S.basket) { const p = byId(l.productId); if (p) p.stock -= l.grams ?? l.qty; }
+  const savedNow = S.basket.reduce((t, l) => t + (l.extra || l.grams || l.reductionId ? 0 : (byId(l.productId)?.price ?? l.price) * l.qty - l.total), 0) + pointsNow().pence, receipt = S.receipt; S.receipt = S.asked = null; for (const l of S.basket) { const p = byId(l.productId); if (p) p.stock -= l.grams ?? l.qty; }
   S.basket = []; S.customer = S.order = null; S.usePoints = false; S.age = S.attempt = S.saleId = S.approver = null; memory.set('basket', S.basket); changed();
   const cash = payments.some(p => p.method === 'cash'), how = offline ? ` Saved on this till.${cash ? ' Open the drawer with its key.' : ''}` : done && !done.printer && cash ? ' Open the drawer by hand.' : '';
-  tellCustomer({ thanks: true, change });
+  tellCustomer({ stage: 'done', change, savedNow, pointsNow: done?.points ?? null, receipt: receipt?.how === 'email' && done ? 'email' : null }); setTimeout(() => { if (!S.basket.length) tellCustomer(); }, 9000); if (receipt?.how === 'email' && done) api(`/sales/${sale.id}/email`, { email: receipt.email }).catch(e => toast(e.message));
   if (out) sold(gbp(out), `Give this to the customer.${how}`); else if (change) sold(gbp(change), `Sold. Give this change.${how}`); else sold('Sold', how.trim() || (cash ? 'Exact cash' : payments.some(p => p.method === 'gift') ? 'Paid with a gift card' : payments.some(p => p.method === 'tab') ? 'On their tab' : payments.some(p => p.method === 'app') ? 'Paid in the app' : 'Paid by card'));
-  if (done) { undoable.offer(() => oneSale(sale.id, true), S.me.shop.emailReceipts && !member?.receipts ? ['Email it', () => emailIt(sale.id, member?.email)] : null); toast(`Sale of ${gbp(done.paid)} saved${member && done.points != null ? `. ${member.name} has ${done.points} points` : ''}`); }
+  if (done) { undoable.offer(() => oneSale(sale.id, true), S.me.shop.emailReceipts && !member?.receipts && receipt?.how !== 'email' ? ['Email it', () => emailIt(sale.id, member?.email)] : null); toast(`Sale of ${gbp(done.paid)} saved${member && done.points != null ? `. ${member.name} has ${done.points} points` : ''}`); }
   watchPrint(done?.printJob, cash);
 }
 /** If the printer did not do its job, say so while the customer is still there. */

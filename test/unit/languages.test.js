@@ -11,7 +11,7 @@ test('every language in the menu has its words, and every list has the same ones
 });
 test('each translated phrase is one the screens really use', () => {
   const src = readdirSync(new URL('../../web/src/', import.meta.url), { recursive: true }).filter(f => /\.jsx?$/.test(f)).map(f => readFileSync(new URL(`../../web/src/${f}`, import.meta.url), 'utf8')).join('\n') + readFileSync(new URL('../../config/default.json', import.meta.url), 'utf8');
-  const lost = Object.keys(lists.hi).filter(k => !src.includes(k.split('#')[0].trim() || k.split('#')[1].trim())); assert.deepEqual(lost, []);
+  const lost = Object.keys(lists.hi).filter(k => !src.includes(k.split('#')[0].replace(/£$/, '').trim() || k.split('#')[1].replace(/£$/, '').trim())); assert.deepEqual(lost, []);
 });
 test('words, numbers, spaces and pound signs', () => {
   const say = translator({ Cash: 'Gotówka', 'If they look under #, ask for ID.': 'Jeśli wygląda na mniej niż # lat, poproś o dowód.', 'Cash given': 'Otrzymana gotówka' });

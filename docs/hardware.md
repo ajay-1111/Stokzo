@@ -106,7 +106,11 @@ There are two ways to use one:
 - **Shelf labels** print on ordinary A4 label sheets from any office printer.
 - **Electronic shelf labels** show a new price by themselves. In **Set up > Shelf labels**, type the address and key from your label supplier. Any system that takes a web request works.
 - **Self-checkout:** any tablet or till, a scanner, and a linked card machine. Allow it in **Set up > Self-checkout**, then press *Self-checkout* on the till. Staff type a PIN to start it, to check an age, and to close it. Lock the device to the app as well: Guided Access on an iPad, screen pinning on Android.
-- **Customer screen:** plug in a second monitor, open the menu behind your name, choose *Customer screen*, and drag it across.
+- **Customer screen:** shows the customer each item, what they save, and how to pay. There are two ways:
+  1. **A second monitor.** Plug it into the till. Open the menu behind your name, choose *Customer screen*, then *A second monitor*, and drag the new window across. Press F11 to fill the screen.
+  2. **Any tablet.** Choose *A tablet or another computer*. Point the tablet's camera at the code, or type the number. It follows that till from then on. Keep it plugged in, and lock it to the page the same way as self-checkout.
+
+  The owner chooses what it shows under *What it shows*. A touch screen is best, because customers can then type their own number for points.
 - **Weighing scale:** only for shops that sell loose things. There are three ways:
   1. **Any scale.** Read the weight and type it into the till.
   2. **A scale with a USB or serial cable.** In **Devices > Scale**, pick its kind and the cable. The till then reads the weight by itself. It needs Chrome or Edge on a computer. The kinds it knows are Mettler Toledo 8217, NCI (many Avery Berkel and Weigh-Tronix scales), and scales that send the weight all the time.
@@ -114,6 +118,18 @@ There are two ways to use one:
 
   These were built from the makers' published instructions and have not been tried with a real scale yet. By law, a scale used for selling must be approved for trade. Your local Trading Standards office can help.
 - **Lottery and PayPoint terminals** stay as they are. Stokzo does not connect to them. Staff also type the amount into the till, so the drawer adds up.
+
+## 7. Fridge sensors and cameras
+
+- **Fridge sensor:** a small thermometer with Wi-Fi. Buy one whose app can "call a web address" or "send a webhook". In **Checks > Fridges**, add the fridge and give the sensor a name. Then press *Get its address* and paste it into the sensor's app, with its own field for the temperature. Stokzo tells you if the fridge stays too warm for 30 minutes, or if the sensor goes quiet.
+- **Cameras:** Stokzo does not record or keep video. In **Checks > Cameras**, list your cameras. If your recorder has a web page that can start at a time, ask your installer for its address and put `{camera}` and `{start}` where they go. Otherwise Stokzo shows the exact time to type into the recorder.
+- **A sign:** the law asks for a clear sign if you have cameras. There are words for one in **Plan and terms > Notices for your shop**.
+
+None of these has been tried with a real sensor or recorder yet.
+
+## 8. Alerts on your phone
+
+Open **My work > Alerts** on the phone itself, tick what you want, and allow notifications. On an iPhone or iPad, first put Stokzo on the Home Screen and open it from there.
 
 ## The first day, in order
 

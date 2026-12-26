@@ -11,6 +11,7 @@ import { KINDS } from '../integrations/index.js';
 import { queuePrint, testPage, kickBytes } from './hardware.js';
 import { printerProblem } from './printer-check.js';
 import { setPage } from './weborders.js';
+import { checkCameras } from './cameras.js';
 
 /** What each shop starts with. */
 export const DEFAULTS = {
@@ -25,7 +26,7 @@ export const DEFAULTS = {
   notices: { shifts: true, hours: true, leave: true },
   privacy: { contact: '', extra: '' },
   tabs: { on: false, most: config.tabs.most }, deposit: { returns: false, fee: 0 }, cash: { balance: null, asOf: null, vatMonth: 0 }, laws: { done: [] }, codes: { auto: false },
-  web: { on: false, minutes: config.web.minutes, least: 0, about: '' }, kiosk: { on: false },
+  web: { on: false, minutes: config.web.minutes, least: 0, about: '' }, kiosk: { on: false }, cameras: { address: '', list: [] }, screen: { offers: true, points: true, receipts: true, charity: false, words: '' },
   ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { provider: v.start, values: {}, live: false, label: '' }])),
 };
 /** All of a shop's settings, with anything unset at its default. */
@@ -89,6 +90,10 @@ const CHECK = {
   web: b => ({ on: flag(b.on), minutes: int(b.minutes, 'Minutes to get an order ready', { min: 1, max: 1440 }), least: int(b.least ?? 0, 'Smallest order'), about: text(b.about, 'Words for customers', { max: 300, optional: true }) ?? '' }),
   /** Whether a till may be used by customers themselves. */
   kiosk: b => ({ on: flag(b.on) }),
+  /** The shop's own cameras, and how to open them at a moment. */
+  cameras: checkCameras,
+  /** What the customer's screen offers. Rounding up for charity needs the charity service switched on. */
+  screen: b => ({ offers: flag(b.offers), points: flag(b.points), receipts: flag(b.receipts), charity: flag(b.charity), words: text(b.words, 'Welcome words', { max: 80, optional: true }) ?? '' }),
 };
 
 /** Everything the Set up screen shows. Secrets are only ever shown as "saved". */
@@ -148,7 +153,7 @@ export async function testIntegration({ db, shop, user }, b) {
 }
 
 /** What a key for another system may do. */
-export const SCOPES = { 'products:read': 'Read products and stock', 'stock:write': 'Book in and count stock', 'sales:read': 'Read sales, without names', 'orders:write': 'Send in customer orders, such as from a delivery app' };
+export const SCOPES = { 'products:read': 'Read products and stock', 'stock:write': 'Book in and count stock', 'sales:read': 'Read sales, without names', 'orders:write': 'Send in customer orders, such as from a delivery app', 'temperatures:write': 'Send in fridge temperatures' };
 /** Make a key for another system. It is shown once. */
 export async function newKey({ db, shop, org, user }, b) {
   await Guard.password(db, user, b.password);

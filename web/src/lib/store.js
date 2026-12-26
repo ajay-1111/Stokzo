@@ -12,7 +12,7 @@ export const memory = {
   drop(k) { try { localStorage.removeItem(k); } catch { /* nothing to forget */ } },
 };
 /** The state itself. */
-export const S = { ready: false, starting: true, me: null, products: [], view: 'till', online: true, find: '', tap: 0, data: null, dialog: null, toast: '', toasts: 0, sold: null, tick: 0, week: null, report: null, basket: memory.get('basket', []), parked: memory.get('parked', []), queue: memory.get('queue', []), age: null, attempt: null, saleId: null, approver: null, busy: false, undo: null, also: null, customer: null, usePoints: false, last: null, edits: {}, pages: {}, order: null, waiting: 0, kiosk: memory.get('kiosk', false) };
+export const S = { ready: false, starting: true, me: null, products: [], view: 'till', online: true, find: '', tap: 0, data: null, dialog: null, toast: '', toasts: 0, sold: null, tick: 0, week: null, report: null, basket: memory.get('basket', []), parked: memory.get('parked', []), queue: memory.get('queue', []), age: null, attempt: null, saleId: null, approver: null, busy: false, undo: null, also: null, customer: null, usePoints: false, last: null, edits: {}, pages: {}, order: null, waiting: 0, asked: null, receipt: null, kiosk: memory.get('kiosk', false) };
 let version = 0; const watchers = new Set();
 /** Something in S changed, so draw what depends on it. */
 export function changed() { version++; watchers.forEach(f => f()); }

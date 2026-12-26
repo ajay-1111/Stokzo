@@ -169,6 +169,29 @@ APP_URL=$URL
 END
 }
 
+# Google looks at the app every 5 minutes, and emails the Stokzo account when it is down. This keeps the app awake, which costs money.
+watch() {
+  step "Alarm"
+  read -r -p "This keeps the app awake all day, which uses credit or money. Go on? (yes/no) " ok </dev/tty; [ "$ok" = yes ] || stop "Nothing was changed."
+  local host check channel policy
+  host=$(gcloud run services describe stokzo --region "$REGION" --format='value(status.url)' | sed 's#^https://##')
+  check=$(gcloud monitoring uptime list-configs --filter='displayName=stokzo' --format='value(name)')
+  if [ -z "$check" ]; then
+    gcloud monitoring uptime create stokzo --resource-type=uptime-url --resource-labels="host=$host,project_id=$PROJECT" --protocol=https --path=/api/status --period=5 --timeout=10 >/dev/null
+    check=$(gcloud monitoring uptime list-configs --filter='displayName=stokzo' --format='value(name)')
+  fi
+  channel=$(gcloud beta monitoring channels list --filter='displayName=stokzo' --format='value(name)')
+  [ -n "$channel" ] || channel=$(gcloud beta monitoring channels create --display-name=stokzo --type=email --channel-labels="email_address=$OWNER" --format='value(name)')
+  if [ -z "$(gcloud alpha monitoring policies list --filter='displayName="Stokzo is down"' --format='value(name)')" ]; then
+    policy=$(mktemp)
+    cat >"$policy" <<END
+{"displayName":"Stokzo is down","combiner":"OR","notificationChannels":["$channel"],"conditions":[{"displayName":"No good answer","conditionThreshold":{"filter":"metric.type=\\"monitoring.googleapis.com/uptime_check/check_passed\\" AND resource.type=\\"uptime_url\\" AND metric.labels.check_id=\\"${check##*/}\\"","aggregations":[{"alignmentPeriod":"600s","perSeriesAligner":"ALIGN_NEXT_OLDER","crossSeriesReducer":"REDUCE_COUNT_FALSE","groupByFields":["resource.label.host"]}],"comparison":"COMPARISON_GT","thresholdValue":1,"duration":"300s"}}]}
+END
+    gcloud alpha monitoring policies create --policy-from-file="$policy" >/dev/null; rm -f "$policy"
+  fi
+  step "DONE. Google watches https://$host/api/status and emails $OWNER."
+}
+
 # Everything, in order. It is inside a function so that a half-downloaded file does nothing.
-main() { who; project; budget; database; secrets; accounts; github; service; report; }
-main
+main() { who; if [ "${1:-}" = watch ]; then export CLOUDSDK_CORE_PROJECT=$PROJECT CLOUDSDK_CORE_DISABLE_PROMPTS=1; watch; return; fi; project; budget; database; secrets; accounts; github; service; report; }
+main "$@"

@@ -7,6 +7,7 @@ import { audit } from '../shared/AuditTrail.js';
 import { Guard } from '../shared/Guard.js';
 import { addressOf, queueAlert, queueEmail } from './notify.js';
 import { goodPin } from './account.js';
+import { tellPhones } from './push.js';
 
 const LANGUAGES = JSON.parse(readFileSync(new URL('../../shared/languages/names.json', import.meta.url), 'utf8'));
 /** Choose your own help PIN, or remove it. */
@@ -20,7 +21,7 @@ export async function setLanguage({ db, person }, b) { if (!LANGUAGES[b.lang]) f
 async function callForHelp(db, shop, who) {
   const at = local(shop.timezone), line = `${who.name} may be in danger at ${shop.name}. They used their help PIN at ${at.time}. Call the shop, look at the cameras, and call 999 if you are worried.`, key = `help:${who.id}:${at.date}:${at.time}`;
   for (const o of await db.all(`SELECT id,email_enc FROM people WHERE role IN ('owner','manager') AND active=1 AND id<>? AND email_enc IS NOT NULL`, who.id)) await queueEmail(db, shop.id, addressOf(db, o), `Help needed at ${shop.name}`, line, `${key}:${o.id}`, { pic: 'security', shop: shop.name, title: 'Somebody may need help', lead: line, stats: [['Who', who.name], ['When', at.time]], button: 'Open Stokzo' });
-  await queueAlert({ db, shop }, line, key); await audit(db, shop.id, who.id, 'help_called');
+  await tellPhones({ db, shop }, 'help', { title: 'Somebody may need help', body: line, view: 'dashboard' }, key, { not: who.id }); await queueAlert({ db, shop }, line, key); await audit(db, shop.id, who.id, 'help_called');
 }
 /** Is this somebody's help PIN? If so, quietly call for help. */
 export async function wasHelpPin(db, shop, who, pin) { if (!who.help_hash || !await db.vault.check(String(pin ?? ''), who.help_hash)) return false; await callForHelp(db, shop, who); return true; }

@@ -4,6 +4,8 @@ import { fail } from '../shared/errors.js';
 import { sha } from '../shared/tokens.js';
 import * as desk from '../modules/desk.js';
 import * as shops from '../modules/deskshops.js';
+import * as push from '../modules/push.js';
+import * as ready from '../modules/launch.js';
 
 /** [method, address, who may, what answers it]. Everybody here has already used two-step sign-in. */
 export const deskRoutes = [
@@ -13,6 +15,7 @@ export const deskRoutes = [
   ['POST', '/api/desk/account', 'lead', shops.saveAccount], ['POST', '/api/desk/pause', 'lead', shops.pauseShop],
   ['GET', '/api/desk/answers', 'agent', desk.answersAndNews], ['POST', '/api/desk/answers', 'agent', desk.saveAnswer], ['POST', '/api/desk/news', 'lead', desk.saveNews],
   ['POST', '/api/desk/team', 'lead', desk.saveDeskPerson], ['GET', '/api/desk/report', 'agent', desk.deskReport], ['GET', '/api/desk/history', 'lead', desk.deskHistory],
+  ['POST', '/api/desk/alerts', 'agent', push.deskPush], ['GET', '/api/desk/launch', 'lead', ready.launch], ['POST', '/api/desk/launch', 'lead', ready.launchTick],
 ];
 
 /** Answers the support desk. */

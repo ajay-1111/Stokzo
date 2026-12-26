@@ -8,12 +8,12 @@ import { audit } from '../shared/AuditTrail.js';
 import { alsoUndo, canUndo, changesIn } from './undo.js';
 import { amountText } from '../../shared/rules.js';
 import { costOf, moveStock, receive, multibuyBanned, findByBarcode } from './stock.js';
-import { queueEmail, queueEvent } from './notify.js';
+import { queueEmail, queueEvent, queueBuy } from './notify.js';
 
 /* ---- Orders to suppliers ---- */
 /** Recent orders with their lines. */
 export async function orders({ db }) {
-  const rows = await db.all('SELECT o.id,o.status,o.created_at,o.sent_at,o.note,s.name AS supplier,s.email IS NOT NULL AS "canEmail",u.name AS by FROM purchase_orders o LEFT JOIN suppliers s ON s.id=o.supplier_id JOIN users u ON u.id=o.created_by ORDER BY o.id DESC LIMIT ' + config.lists.most);
+  const rows = await db.all('SELECT o.id,o.status,o.created_at,o.sent_at,o.note,s.name AS supplier,s.email IS NOT NULL AS "canEmail",EXISTS (SELECT 1 FROM supplier_links k WHERE k.supplier_id=o.supplier_id AND k.orders_url IS NOT NULL) AS "canSystem",u.name AS by FROM purchase_orders o LEFT JOIN suppliers s ON s.id=o.supplier_id JOIN users u ON u.id=o.created_by ORDER BY o.id DESC LIMIT ' + config.lists.most);
   const lines = await db.all('SELECT l.order_id,l.product_id AS "productId",p.name,p.sold_by AS "soldBy",l.qty,l.received,l.cost FROM order_lines l JOIN products p ON p.id=l.product_id WHERE l.order_id=ANY(?) ORDER BY p.name', rows.map(o => o.id));
   return rows.map(o => { const mine = lines.filter(l => l.order_id === o.id); return { ...o, lines: mine, total: mine.reduce((t, l) => t + costOf(l.cost, l.qty, l.soldBy), 0) }; });
 }
@@ -36,6 +36,7 @@ export async function sendOrder({ db, shop, user }, b) {
   return db.tx(async () => {
     const o = await db.get(`SELECT o.*,s.email,s.name AS supplier FROM purchase_orders o LEFT JOIN suppliers s ON s.id=o.supplier_id WHERE o.id=? FOR UPDATE OF o`, id(b.id)) ?? fail('missing', 'Order not found', 404);
     if (o.status !== 'draft') fail('sent', 'This order has already been sent', 409);
+    if (b.system) { if (!(await db.get('SELECT 1 FROM supplier_links WHERE supplier_id=? AND orders_url IS NOT NULL', o.supplier_id))) fail('no_link', 'This supplier has no address for orders', 409); await queueBuy({ db, shop }, { supplierId: o.supplier_id, order: { id: `${shop.id}-${o.id}`, shop: shop.name, note: o.note ?? '', lines: await db.all('SELECT p.name,l.qty,p.case_size AS pack,(SELECT code FROM barcodes c WHERE c.product_id=p.id ORDER BY code LIMIT 1) AS code FROM order_lines l JOIN products p ON p.id=l.product_id WHERE l.order_id=? ORDER BY p.name', o.id) } }, `order:${o.id}`); }
     if (b.email) {
       if (!o.email) fail('no_email', 'This supplier has no email address', 409);
       const lines = await db.all('SELECT p.name,p.sold_by,l.qty,p.case_size FROM order_lines l JOIN products p ON p.id=l.product_id WHERE l.order_id=? ORDER BY p.name', o.id), day = local(shop.timezone).date;
@@ -43,7 +44,7 @@ export async function sendOrder({ db, shop, user }, b) {
         { pic: 'list', shop: shop.name, title: `Order ${o.id} from ${shop.name}`, lead: `Please supply these for our order of ${niceDay(day)}.`, groups: [{ title: 'Items', items: lines.map(l => [l.name, l.case_size > 1 ? `Cases of ${amountText(l.case_size, l.sold_by)}` : '', amountText(l.qty, l.sold_by)]) }] });
     }
     await db.run(`UPDATE purchase_orders SET status='sent', sent_at=? WHERE id=?`, now(), o.id);
-    await audit(db, shop.id, user.id, 'order_sent', o.id, { emailed: !!b.email });
+    await audit(db, shop.id, user.id, 'order_sent', o.id, { emailed: !!b.email, system: !!b.system });
     return { ok: true };
   });
 }
@@ -54,7 +55,7 @@ export async function receiveOrder(ctx, b) {
   return db.tx(async () => {
     const o = await db.get('SELECT * FROM purchase_orders WHERE id=? FOR UPDATE', id(b.id)) ?? fail('missing', 'Order not found', 404);
     if (!['sent', 'part'].includes(o.status)) fail('closed', 'Send this order first', 409);
-    const r = await receive(ctx, { lines: b.lines, reference: `Order ${o.id}` });
+    const r = await receive(ctx, { supplierId: o.supplier_id, lines: b.lines, reference: `Order ${o.id}` });
     for (const l of b.lines) await db.run('UPDATE order_lines SET received=received+? WHERE order_id=? AND product_id=?', l.qty, o.id, id(l.productId));
     const left = (await db.get('SELECT COUNT(*) n FROM order_lines WHERE order_id=? AND received<qty', o.id)).n, status = left && !b.finish ? 'part' : 'received';
     await db.run('UPDATE purchase_orders SET status=? WHERE id=?', status, o.id); await alsoUndo(db, r.undo, { order: { id: o.id, lines: b.lines.map(l => ({ productId: l.productId, qty: l.qty })) }, orderRow: { table: 'purchase_orders', id: o.id, name: `Order ${o.id}`, changes: { status: [o.status, status] } } });

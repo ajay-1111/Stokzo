@@ -3,6 +3,22 @@
  "checked": "2026-12-26",
  "laws": [
   {
+   "id": "digital-id-alcohol",
+   "from": "2026-09-15",
+   "nations": [
+    "england",
+    "wales"
+   ],
+   "title": "Digital proof of age for alcohol",
+   "what": "You may accept a certified digital ID for alcohol, if you want to. A service on the government’s register must check it. Looking at a phone or a screenshot does not count.",
+   "do": [
+    "To accept them, sign up with a registered service and connect it in Set up, Digital proof of age.",
+    "Tell staff to refuse a picture of an ID on a phone.",
+    "Passports, driving licences and PASS cards still work as before."
+   ],
+   "source": "https://enablingdigitalidentity.blog.gov.uk/2026/08/17/how-digital-verification-services-can-be-used-to-support-alcohol-purchases/"
+  },
+  {
    "id": "vape-offers",
    "from": "2026-10-29",
    "nations": [

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { config } from '../shared/Config.js';
 import { fail } from '../shared/errors.js';
-import { date, flag, id, oneOf, text } from '../shared/Validator.js';
+import { date, flag, id, int, oneOf, text } from '../shared/Validator.js';
 import { addDays, local, niceDay } from '../shared/Clock.js';
 import { audit } from '../shared/AuditTrail.js';
 import { addressOf, queueEmail } from './notify.js';
@@ -14,7 +14,7 @@ const degrees = (v, name) => (v === '' || v == null ? null : Number.isFinite(Num
 /** Today's checks, with the latest answer to each. */
 export async function checks({ db, shop, user }) {
   const today = local(shop.timezone).date; if (!await db.get('SELECT 1 FROM check_items')) for (const s of C.starts) await db.run('INSERT INTO check_items (shop_id,name,part,kind,low,high) SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM check_items WHERE name=?)', shop.id, s.name, s.part, s.kind, s.low ?? null, s.high ?? null, s.name);
-  const items = await db.all(`SELECT i.id,i.name,i.part,i.kind,i.low::float8,i.high::float8,r.value::float8,r.ok,r.note,r.at,u.name AS by FROM check_items i LEFT JOIN LATERAL (SELECT * FROM check_results x WHERE x.item_id=i.id AND x.day=? ORDER BY x.id DESC LIMIT 1) r ON true LEFT JOIN users u ON u.id=r.user_id WHERE i.active=1 ORDER BY array_position(ARRAY['open','day','close'],i.part),i.id`, today);
+  const items = await db.all(`SELECT i.id,i.name,i.part,i.kind,i.low::float8,i.high::float8,i.sensor,i.wait_minutes AS wait,r.value::float8,r.ok,r.note,r.at,u.name AS by FROM check_items i LEFT JOIN LATERAL (SELECT * FROM check_results x WHERE x.item_id=i.id AND x.day=? ORDER BY x.id DESC LIMIT 1) r ON true LEFT JOIN users u ON u.id=r.user_id WHERE i.active=1 ORDER BY array_position(ARRAY['open','day','close'],i.part),i.id`, today);
   return { today, items, done: items.filter(i => i.at).length, bad: items.filter(i => i.at && !i.ok).length, past: user.role === 'staff' ? [] : await db.all(`SELECT r.day,r.name,r.value::float8,r.ok,r.note,r.at,u.name AS by FROM check_results r JOIN users u ON u.id=r.user_id WHERE r.day>=? ORDER BY r.id DESC LIMIT ?`, addDays(today, -C.historyDays), config.lists.most) };
 }
 /** Write down one check. A temperature outside its limits, or a check that failed, needs a note about what was done. */
@@ -26,8 +26,8 @@ export async function doCheck({ db, shop, user }, b) {
 /** Add, change or stop a daily check. */
 export async function saveCheck({ db, shop, user }, b) {
   const kind = oneOf(b.kind, 'Kind', ['tick', 'temperature']), low = kind === 'tick' ? null : degrees(b.low, 'Lowest'), high = kind === 'tick' ? null : degrees(b.high, 'Highest'); if (low != null && high != null && low > high) fail('invalid', 'The lowest should be below the highest');
-  const v = [text(b.name, 'Name', { max: 80 }), oneOf(b.part, 'When', ['open', 'day', 'close']), kind, low, high, b.active === false ? 0 : 1]; let key = b.id == null ? null : id(b.id);
-  if (key != null) { if (!await db.run('UPDATE check_items SET name=?,part=?,kind=?,low=?,high=?,active=? WHERE id=?', ...v, key)) fail('missing', 'Check not found', 404); } else key = await db.insert('INSERT INTO check_items (name,part,kind,low,high,active,shop_id) VALUES (?,?,?,?,?,?,?)', ...v, shop.id);
+  const v = [text(b.name, 'Name', { max: 80 }), oneOf(b.part, 'When', ['open', 'day', 'close']), kind, low, high, b.active === false ? 0 : 1, kind === 'temperature' ? text(b.sensor, 'Sensor', { max: 60, optional: true }) : null, int(b.wait ?? 30, 'Minutes before the alarm', { max: 1440 })]; let key = b.id == null ? null : id(b.id);
+  if (key != null) { if (!await db.run('UPDATE check_items SET name=?,part=?,kind=?,low=?,high=?,active=?,sensor=?,wait_minutes=? WHERE id=?', ...v, key)) fail('missing', 'Check not found', 404); } else key = await db.insert('INSERT INTO check_items (name,part,kind,low,high,active,sensor,wait_minutes,shop_id) VALUES (?,?,?,?,?,?,?,?,?)', ...v, shop.id);
   await audit(db, shop.id, user.id, 'check_changed', key, { active: v[5] }); return { id: key };
 }
 

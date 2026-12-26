@@ -16,17 +16,24 @@ MOUSE = {  # laptops and monitors, including a laptop zoomed in to 200%
     "monitor": (1920, 1080), "large monitor": (2560, 1440), "very wide monitor": (3440, 1440), "4K monitor": (3840, 2160),
 }
 VIEWS = {
-    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "customers", "money", "care", "helpers", "online", "neighbours", "setup", "mine", "support"],
+    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "customers", "money", "care", "helpers", "online", "neighbours", "plan", "setup", "mine", "support"],
     "staff": ["home", "till", "online", "stock", "helpers", "care", "rota", "mine", "support"],
 }
 # Buttons that act straight away instead of opening a pop-up, or leave the page.
 NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drop", "findPrinters", "drawer", "clear", "park", "points", "noCustomer", "unpark", "jump", "save", "inviteAgain", "sent"} | {
-    "billPaid", "booksConnect", "booksSend", "lawDone", "copyLink", "orderState", "orderSell", "noOrder", "groupClose", "groupAnswer", "cutEnd", "askDone"}
+    "billPaid", "booksConnect", "booksSend", "lawDone", "copyLink", "orderState", "orderSell", "noOrder", "groupClose", "groupAnswer", "cutEnd", "askDone", "askedDone", "tripOrder", "tripPrint", "tripAsk", "claimKind", "planManage"}
 PARTED = ("customers", "money", "care", "helpers")  # each part has its own buttons
 # Something waiting on the screens that are empty in a new shop.
 BUSY = """async who => { const send = async (path, body) => { const r = await fetch('/api' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw new Error(path + ': ' + await r.text()); return r.json(); };
   await send('/shop/corner-cellar/orders', { id: crypto.randomUUID(), name: 'Jo Green', phone: '07700900222', lines: [{ productId: 9, qty: 2 }] });
   if (who === 'owner') { await send('/groups', { name: 'High Street shops ' + Math.random(), contact: 'Priya' }); const g = (await (await fetch('/api/groups')).json()).list.at(-1); await send('/groups/post', { circleId: g.id, kind: 'bulk', name: 'Crisps, one whole pallet', qty: 100, price: 60, until: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10) }); } }"""
+# A sensor, wholesalers' prices, a write-off and a shelf, so the newer screens have something on them.
+FULL = """DELETE FROM shelf_photos;
+  INSERT INTO check_items (shop_id,name,part,kind,low,high,sensor,last_value,last_at) SELECT 1,'Beer fridge by the back door','open','temperature',0,8,'beer-1',11.2,now() WHERE NOT EXISTS (SELECT 1 FROM check_items WHERE sensor='beer-1');
+  INSERT INTO sensor_readings (shop_id,item_id,value,at) SELECT 1,(SELECT id FROM check_items WHERE sensor='beer-1'),4+(g%5),now()-g*interval '2 hours' FROM generate_series(1,30) g;
+  UPDATE products SET safety_stock=150 WHERE name LIKE 'Merlot%' OR name LIKE 'London gin%';
+  INSERT INTO supplier_prices SELECT 1,s.id,p.id,6,greatest(p.cost,50)*6+((s.id*7+p.id)%3)*40,current_date-p.id,'typed' FROM suppliers s, products p WHERE p.sold_by='each' ON CONFLICT DO NOTHING;
+  INSERT INTO stock_movements (shop_id,product_id,qty,reason,user_id,at) SELECT 1,id,-2,'theft',1,now() FROM products WHERE name LIKE 'Merlot%'"""
 KINDS = pytest.mark.parametrize("touch,sizes", [(True, TOUCH), (False, MOUSE)], ids=["touch", "mouse"])
 
 
@@ -51,7 +58,7 @@ def start(person, touch: bool, who: str | None = None):
 def test_pages_before_signing_in(person, touch, sizes):
     """The home page, both doors, the privacy notice and the customer screen."""
     one, wrong = start(person, touch), []
-    for place, there in {"": ".works", "#owner": "#login", "#team": "#login", "#privacy": ".paper", "#contact": "#contact", "#desk": "#desk-login", "#display": ".display"}.items():
+    for place, there in {"": ".works", "#owner": "#login", "#team": "#login", "#privacy": ".paper", "#contact": "#contact", "#desk": "#desk-login", "#display": ".face-hi form", "#legal": ".legal", "#legal=terms": ".paper h2", "#status": ".health"}.items():
         one.page.goto("about:blank")
         one.open(place)
         one.page.wait_for_selector(there)
@@ -65,6 +72,7 @@ def test_every_screen_and_popup(person, shop, touch, sizes, who):
     """Open every screen, press every button on it that opens a pop-up, and measure each one at every size."""
     shop.sql("INSERT INTO customers (org_id,shop_id,points) VALUES (1,1,250)")
     shop.sql("INSERT INTO gift_cards (org_id,shop_id,code_hash,last4,balance,expires_on) VALUES (1,1,gen_random_uuid()::text,'1234',2500,now()+interval '2 years')")
+    shop.sql(FULL)
     one, wrong, done = start(person, touch, who), [], set()
     page = one.page
     page.evaluate(BUSY, who)
@@ -176,6 +184,8 @@ def test_help_chat_and_the_support_desk(person, shop, touch, sizes):
     for place in ("today", "tickets", "shops", "words", "report", "people"):
         d.click(f"[data-place={place}]")
         look(d, f"desk, {place}")
+    d.click("#launch")
+    look(d, "desk, ready to open")
     d.click("[data-place=tickets]")
     d.click("tr:has-text('cola') [data-ticket]")
     d.wait_for_selector(".deskticket")

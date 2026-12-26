@@ -1,6 +1,12 @@
 {
   "//": "Every business rule and limit lives here. To change one, copy it into config/local.json or a file named by CONFIG_FILE, or set STOKZO__section__name in the environment. Nothing in the code needs to change.",
   "app": { "name": "stokzo", "title": "Stokzo", "currency": "GBP", "currencySign": "£", "locale": "en-GB", "timezone": "Europe/London", "nation": "england", "signup": false, "privacyEmail": "" },
+  "//company": "Who runs Stokzo. These go into the legal pages. approvedOn is the day a solicitor approved the words; until then every legal page says draft, and nobody is asked to accept it.",
+  "company": { "name": "", "number": "", "address": "", "country": "England and Wales", "ico": "", "vat": "", "email": "", "phone": "" },
+  "legal": { "version": "1.0", "approvedBy": "", "approvedOn": "", "mustAccept": ["terms", "data-agreement"] },
+  "//plans": "What shops pay for Stokzo. pence is for each shop each month. These are starting prices: choose your own before switching a provider on. The keys STRIPE_KEY and STRIPE_WEBHOOK_SECRET are only ever in the environment.",
+  "plans": { "provider": "none", "trialDays": 30, "graceDays": 14, "vat": "plus VAT", "stripe": { "url": "https://api.stripe.com/v1", "version": "2026-11-18.endive", "toleranceSeconds": 300 },
+    "list": [{ "key": "shop", "name": "Shop", "pence": 2900, "about": "Everything in Stokzo for one shop, with help by chat and email." }, { "key": "chain", "name": "Several shops", "pence": 2400, "leastShops": 3, "about": "The same for three shops or more, at a lower price for each." }] },
   "server": { "port": 3000, "host": "0.0.0.0", "bodyLimit": 2000000, "requestTimeoutMs": 90000, "headersTimeoutMs": 10000, "maxRequestsPerMinute": 600, "liveHeartbeatMs": 20000, "stopSeconds": 5, "trustProxy": false },
   "database": { "poolSize": 10, "sideConnections": 2, "statementTimeoutMs": 15000, "lockTimeoutMs": 8000, "slowQueryMs": 500, "retries": 5 },
   "security": {
@@ -11,10 +17,10 @@
     "limits": {
       "login": { "max": 5, "minutes": 5 }, "loginAccount": { "max": 30, "minutes": 60 }, "loginAddress": { "max": 60, "minutes": 5 },
       "pin": { "max": 5, "minutes": 5 }, "pinDay": { "max": 20, "minutes": 1440 }, "confirm": { "max": 5, "minutes": 5 }, "code": { "max": 5, "minutes": 5 },
-      "reset": { "max": 5, "minutes": 60 }, "resetAddress": { "max": 20, "minutes": 60 }, "link": { "max": 30, "minutes": 60 }, "signup": { "max": 5, "minutes": 60 }, "privacy": { "max": 10, "minutes": 60 }, "apiKey": { "max": 1200, "minutes": 1 }, "customer": { "max": 120, "minutes": 60 }, "gift": { "max": 30, "minutes": 60 }, "receipt": { "max": 60, "minutes": 60 }, "webOrder": { "max": 10, "minutes": 60 }, "webShop": { "max": 300, "minutes": 60 }, "tab": { "max": 120, "minutes": 60 }, "helpPin": { "max": 20, "minutes": 60 }, "circle": { "max": 10, "minutes": 60 }, "invoice": { "max": 60, "minutes": 60 }, "contact": { "max": 8, "minutes": 60 }, "ticket": { "max": 120, "minutes": 60 }, "deskAccount": { "max": 10, "minutes": 60 }, "deskAddress": { "max": 30, "minutes": 60 }
+      "reset": { "max": 5, "minutes": 60 }, "resetAddress": { "max": 20, "minutes": 60 }, "link": { "max": 30, "minutes": 60 }, "signup": { "max": 5, "minutes": 60 }, "privacy": { "max": 10, "minutes": 60 }, "apiKey": { "max": 1200, "minutes": 1 }, "customer": { "max": 120, "minutes": 60 }, "gift": { "max": 30, "minutes": 60 }, "receipt": { "max": 60, "minutes": 60 }, "webOrder": { "max": 10, "minutes": 60 }, "webShop": { "max": 300, "minutes": 60 }, "tab": { "max": 120, "minutes": 60 }, "helpPin": { "max": 20, "minutes": 60 }, "circle": { "max": 10, "minutes": 60 }, "invoice": { "max": 60, "minutes": 60 }, "contact": { "max": 8, "minutes": 60 }, "ticket": { "max": 120, "minutes": 60 }, "deskAccount": { "max": 10, "minutes": 60 }, "deskAddress": { "max": 30, "minutes": 60 }, "screenCode": { "max": 12, "minutes": 10 }, "talk": { "max": 600, "minutes": 60 }, "idCheck": { "max": 120, "minutes": 60 }, "feed": { "max": 20, "minutes": 60 }
     }
   },
-  "retention": { "payYears": 6, "salesYears": 7, "securityDays": 180, "incidentMonths": 12, "customerMonths": 24, "shopperDays": 30, "ticketMonths": 24, "logDays": 30, "backupDays": 14 },
+  "retention": { "payYears": 6, "salesYears": 7, "securityDays": 180, "incidentMonths": 12, "customerMonths": 24, "shopperDays": 30, "ticketMonths": 24, "sensorDays": 365, "logDays": 30, "backupDays": 14 },
   "backup": { "madeByHost": false },
   "privacy": { "replyDays": 30, "acknowledgeDays": 30, "breachHours": 72, "regulator": "Information Commissioner's Office", "regulatorUrl": "https://ico.org.uk/make-a-complaint/" },
   "tax": { "vatRates": [0, 5, 20] },
@@ -35,7 +41,7 @@
   "//services": "Money handled for other companies. out means the shop pays the customer. age is one of the age rules. max is the most in one go, in pence.",
   "services": {
     "lottery": { "label": "Lottery tickets", "company": "National Lottery", "age": "gambling", "max": 50000 }, "scratchcards": { "label": "Scratchcards", "company": "National Lottery", "age": "gambling", "max": 50000 }, "prizes": { "label": "Lottery prize paid out", "company": "National Lottery", "out": true, "age": "gambling", "max": 50000 },
-    "topups": { "label": "Phone and energy top-ups", "company": "PayPoint", "max": 50000 }, "bills": { "label": "Bill payments", "company": "PayPoint", "max": 100000 }, "cashout": { "label": "Cash paid out", "company": "PayPoint", "out": true, "max": 50000 }, "parcels": { "label": "Parcel charges", "company": "Parcel company", "max": 50000 }
+    "topups": { "label": "Phone and energy top-ups", "company": "PayPoint", "max": 50000 }, "bills": { "label": "Bill payments", "company": "PayPoint", "max": 100000 }, "cashout": { "label": "Cash paid out", "company": "PayPoint", "out": true, "max": 50000 }, "parcels": { "label": "Parcel charges", "company": "Parcel company", "max": 50000 }, "charity": { "label": "Charity", "company": "Your chosen charity", "max": 10000 }
   },
   "//deposit": "Bottle deposits. From this date the till adds the deposit for each container of these kinds. It is the customer's money, never a sale.",
   "deposit": { "from": "2027-10-01", "pence": 20, "containers": ["plastic", "metal"], "mostBack": 200 },
@@ -51,6 +57,16 @@
   "asks": { "days": 28, "worth": 5 },
   "invoice": { "photoBytes": 1500000, "language": "eng", "seconds": 90, "priceSlack": 2 },
   "web": { "never": ["tobacco", "nicotine", "gambling"], "mostLines": 40, "mostEach": 24, "minutes": 20, "days": 2 },
+  "//customerScreen": "never lists the age rules whose products are never promoted on the customer's screen. codeMinutes is how long a pairing number lasts.",
+  "customerScreen": { "never": ["tobacco", "nicotine", "gambling"], "codeMinutes": 10, "joinedDays": 365, "mostBytes": 60000, "refreshMs": 1000 },
+  "//digitalId": "Where a certified digital proof of age may be used instead of a card, and from when. By law it must be checked by a registered service, never by eye.",
+  "digitalId": { "minutes": 5, "rules": { "alcohol": { "england": "2026-09-15", "wales": "2026-09-15" } } },
+  "sensors": { "quietMinutes": 60, "lowest": -60, "highest": 60, "graphDays": 7 },
+  "trips": { "stopCost": 500, "staleDays": 30, "mostStops": 3, "feedHours": 20 },
+  "shelves": { "photoBytes": 400000, "mostBoxes": 40, "mostShelves": 40, "refillBelow": 0.6 },
+  "cameras": { "most": 16, "daysBack": 7, "beforeSeconds": 20, "afterSeconds": 60 },
+  "push": { "keepSeconds": 86400, "refundOver": 2000, "shortOver": 500, "mostDevices": 10 },
+  "watch": { "everySeconds": 60, "failsBefore": 3, "slowMs": 8000, "jobsLateMinutes": 15, "mailLateMinutes": 30 },
   "circles": { "codeLength": 10 },
   "laws": { "tellDays": 30 },
   "stock": { "demandDays": 28, "minimumDemandDays": 7, "coverDays": 7, "leadDays": 2, "expiryDays": 14, "alertHour": 8, "roundPriceTo": 5, "importRows": 5000, "sharedNamesNeeded": 3 },

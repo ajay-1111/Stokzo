@@ -60,6 +60,7 @@ advice/             the Python service: tips and the week ahead
 migrations/         the database
 config/             every rule and limit
 test/               server, Python and browser tests
+legal/              the words shops agree to, one file for each page
 deploy/             the Google Cloud service
 ```
 
