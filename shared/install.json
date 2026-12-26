@@ -1,6 +1,6 @@
 {
   "//": "How to put Stokzo on each kind of till, as an app. The Devices screen and the design document both read this file, so they always say the same.",
-  "why": ["It opens from its own icon, with no address bar and no tabs to close by mistake.", "It opens without internet, and keeps selling for cash until the connection is back.", "It updates by itself. There is nothing to download again and no app shop to wait for.", "Nothing about your shop is lost if the till breaks. Install it on another one and sign in."],
+  "why": ["It opens from its own icon, with no address bar and no tabs to close by mistake.", "It opens without internet, and keeps selling for cash until the connection is back.", "It updates by itself. There is nothing to download again and no app shop to wait for.", "If the till breaks, your shop is safe on the server. Install Stokzo on another one and sign in. Only sales still waiting to be sent stay on the old till."],
   "kinds": [
     { "id": "windows", "name": "Windows till or computer", "use": "Microsoft Edge or Google Chrome, on Windows 10 or 11",
       "steps": ["Open Edge or Chrome and go to your Stokzo address.", "Press Install on this device in Stokzo, or the small install picture at the right of the address bar. In Edge it is also under the three dots, then Apps, then Install this site as an app.", "Press Install. Stokzo opens in its own window.", "Tick Pin to taskbar and Create desktop shortcut when it asks.", "Sign in, open Devices, and connect the scanner, printer, drawer and card machine."],

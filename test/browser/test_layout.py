@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from running import open_desk
 
 MEASURE = (Path(__file__).parent / "measure.js").read_text(encoding="utf8")
 TOUCH = {  # phones, tablets and touch tills
@@ -15,8 +16,8 @@ MOUSE = {  # laptops and monitors, including a laptop zoomed in to 200%
     "monitor": (1920, 1080), "large monitor": (2560, 1440), "very wide monitor": (3440, 1440), "4K monitor": (3840, 2160),
 }
 VIEWS = {
-    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "customers", "money", "care", "helpers", "online", "neighbours", "setup", "mine"],
-    "staff": ["home", "till", "online", "stock", "helpers", "care", "rota", "mine"],
+    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "customers", "money", "care", "helpers", "online", "neighbours", "setup", "mine", "support"],
+    "staff": ["home", "till", "online", "stock", "helpers", "care", "rota", "mine", "support"],
 }
 # Buttons that act straight away instead of opening a pop-up, or leave the page.
 NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drop", "findPrinters", "drawer", "clear", "park", "points", "noCustomer", "unpark", "jump", "save", "inviteAgain", "sent"} | {
@@ -50,7 +51,7 @@ def start(person, touch: bool, who: str | None = None):
 def test_pages_before_signing_in(person, touch, sizes):
     """The home page, both doors, the privacy notice and the customer screen."""
     one, wrong = start(person, touch), []
-    for place, there in {"": ".works", "#owner": "#login", "#team": "#login", "#privacy": ".paper", "#display": ".display"}.items():
+    for place, there in {"": ".works", "#owner": "#login", "#team": "#login", "#privacy": ".paper", "#contact": "#contact", "#desk": "#desk-login", "#display": ".display"}.items():
         one.page.goto("about:blank")
         one.open(place)
         one.page.wait_for_selector(there)
@@ -140,6 +141,56 @@ def test_the_order_page_and_self_checkout(person, touch, sizes):
     page.click("[data-act=kioskAge]")
     page.wait_for_selector("dialog[open]")
     wrong += check(page, touch, sizes, "self-checkout, age check")
+    assert not wrong, f"{len(wrong)} out of line\n" + "\n".join(wrong)
+
+
+@KINDS
+def test_help_chat_and_the_support_desk(person, shop, touch, sizes):
+    """A chat, a ticket, and every place and part of the support desk."""
+    lead, them, one = start(person, touch), start(person, touch), start(person, touch, "owner")
+    open_desk(lead, f"lead{int(touch)}@desk.test")
+    d, c, o, wrong = lead.page, them.page, one.page, []
+
+    def look(page, where: str) -> None:
+        """Let a page settle, then measure it."""
+        page.wait_for_timeout(350)
+        wrong.extend(check(page, touch, sizes, where))
+        page.set_viewport_size({"width": 1366, "height": 768})
+
+    them.open()
+    c.click(".chat .go")
+    look(c, "chat, before it starts")
+    for name, words in {"name": "Sam", "email": "sam@post.test", "message": "Do you work with Dojo?"}.items():
+        c.fill(f".chat [name={name}]", words)
+    c.click(".chat form .go")
+    c.wait_for_selector(".chat .talk")
+    look(c, "chat")
+    one.go("support")
+    o.click("#ask-help")
+    o.fill("[name=subject]", "The stock of cola is not right after the delivery on Tuesday")
+    o.fill("[name=message]", "It says 140 but I count 96.")
+    look(o, "ask for help")
+    o.click("dialog .go")
+    o.wait_for_selector(".talk")
+    look(o, "a shop's ticket")
+    for place in ("today", "tickets", "shops", "words", "report", "people"):
+        d.click(f"[data-place={place}]")
+        look(d, f"desk, {place}")
+    d.click("[data-place=tickets]")
+    d.click("tr:has-text('cola') [data-ticket]")
+    d.wait_for_selector(".deskticket")
+    look(d, "desk, a ticket")
+    d.click("#open-shop")
+    d.click("#look")
+    look(d, "desk, look inside")
+    d.click("dialog .go")
+    d.wait_for_selector(".health")
+    for part in ("health", "sales", "stock", "people", "setup", "activity", "messages"):
+        d.click(f"[data-part={part}]")
+        look(d, f"desk, {part}")
+    d.click("[data-part=stock]")
+    d.click("[data-product] >> nth=0")
+    look(d, "desk, one product")
     assert not wrong, f"{len(wrong)} out of line\n" + "\n".join(wrong)
 
 

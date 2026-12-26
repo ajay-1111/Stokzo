@@ -44,6 +44,8 @@ gcloud run jobs delete stokzo-first-shop --project $PROJECT --region $REGION --q
 
 Open the link within 24 hours to choose your password. It works once.
 
+**For the support desk,** run the same lines again with the name `stokzo-first-lead` and this in place of the arguments: `--args "scripts/support.js,--name,Your Name,--email,you@example.com"`. Open that link, choose a different password, and turn on two-step sign-in. The desk is at your address with `/#desk` at the end.
+
 ## 4. Morning emails
 
 The app sleeps when nobody uses it. The script made a scheduled job that wakes it every hour from 6am to 9pm to send emails and tidy up. Waking it more often uses the free credit faster.

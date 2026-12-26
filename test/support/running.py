@@ -1,9 +1,12 @@
 """Starts real copies of Stokzo for the tests written in Python: PostgreSQL, the Node.js server and the Python advice service."""
 import base64
+import hashlib
+import hmac
 import os
 import re
 import secrets
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -108,6 +111,33 @@ class Shop:
         Path(self.log.name).unlink()
         with psycopg.connect(f"{ADMIN}/postgres", autocommit=True) as db:
             db.execute(f"DROP DATABASE {self.name} WITH (FORCE)")
+
+
+def app_code(secret: str) -> str:
+    """The six digits an authenticator app would show now."""
+    mac = hmac.new(base64.b32decode(secret), struct.pack(">Q", int(time.time() // 30)), hashlib.sha1).digest()
+    at = mac[19] & 15
+    return str((struct.unpack(">I", mac[at : at + 4])[0] & 0x7FFFFFFF) % 10**6).zfill(6)
+
+
+def open_desk(one, mail: str = "lead@desk.test") -> None:
+    """Add a lead to the support desk with the real command, and take them through their first sign-in."""
+    told = subprocess.run(["node", "scripts/support.js", "--name", "Ajay Lead", "--email", mail], cwd=ROOT, env=one.shop.env, check=True, capture_output=True, text=True).stdout
+    page, password = one.page, "purple kettle calm river"
+    page.goto(re.search(r"http\S+#desk-set=\S+", told)[0])
+    page.fill("[name=password]", password)
+    page.fill("[name=twice]", password)
+    page.click("button.go")
+    page.wait_for_selector("#desk-login")
+    page.fill("[name=email]", mail)
+    page.fill("[name=password]", password)
+    page.click("button.go")
+    page.wait_for_selector(".key:not(:empty)")
+    page.fill("[name=code]", app_code(page.inner_text(".key")))
+    page.click("button.go")
+    page.wait_for_selector(".codes")
+    page.click("button.go")
+    page.wait_for_selector(".tiles")
 
 
 def money(text: str) -> int:

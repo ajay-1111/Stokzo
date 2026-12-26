@@ -4,7 +4,7 @@
 2. **Branch.** `main` is always ready to run, so nobody pushes to it.
 3. **Write the test first.** Put the rule in its name. A fault found later also starts with a test, so it cannot come back.
 4. **Write the code.** Use the shared classes in `src/shared`. Build screens from the shared controls in `web/src/ui`, and never give a control its own height: sizes live at the top of `web/src/style.css`. Put a one-line comment above every class, method and function. Put numbers, dates and limits in `config/default.json`.
-5. **Update the document.** Change `docs/source` if the design changed, then run `npm run docs`.
+5. **Update the documents.** Change `docs/source`, then run `npm run docs`. It stops if an address, a table, a feature file or a refusal is not described. `npm test` stops if the document no longer matches the code. If a guide in `docs` or the README says something different now, change it in the same pull request.
 6. **Run `npm run test:all`.** Then open the app and try it on a computer and a phone.
 7. **Open a pull request.** GitHub tests, audits and scans it. The owner reviews it.
 8. **Merge.** Google Cloud gets the new tables first, then the new version. The old one keeps running until the new one answers.

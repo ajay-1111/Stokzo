@@ -6,7 +6,8 @@
   const up = (e, f) => { for (let x = e.parentElement; x; x = x.parentElement) if (f(x, getComputedStyle(x))) return x; return null; };
   const scrolls = e => up(e, (x, s) => x !== document.body && x.tagName !== 'HTML' && x.tagName !== 'DIALOG' && /auto|scroll|hidden/.test(s.overflowX));
   const floats = e => /fixed|sticky/.test(getComputedStyle(e).position) || !!up(e, (x, s) => x.tagName !== 'DIALOG' && /fixed|sticky/.test(s.position));
-  const all = [...root.querySelectorAll('button,.btn,input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea,.choices label')].filter(seen).map(e => ({ e, b: e.getBoundingClientRect() }));
+  // .unseen is out of sight on purpose: the real file box behind a button, and the box only robots fill in.
+  const all = [...root.querySelectorAll('button,.btn,input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea,.choices label')].filter(e => seen(e) && !e.closest('.unseen')).map(e => ({ e, b: e.getBoundingClientRect() }));
   // 1. The page never scrolls sideways.
   if (document.documentElement.scrollWidth > W + 1) bad.push(`the page is ${document.documentElement.scrollWidth}px wide in a ${W}px window`);
   // 2. Every control is inside the window, and big enough to press.

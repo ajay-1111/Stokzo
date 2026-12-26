@@ -20,6 +20,8 @@ The list in the app (**Privacy**) and in the [design document](lld.html) comes f
 - **Orders placed ahead** hold a name, number and order, encrypted. The name and number are deleted 30 days after the order is finished. The order page has no cookies, adverts or trackers.
 - **Invoice photos** are read on the server itself, never sent to another company, and not kept.
 - **"Do you sell…?"** counts products, never people.
+- **Asking for help** keeps a name, an email address, the shop, what was written and any pictures, all encrypted. They are deleted 24 months after the ticket is closed.
+- **When support looks inside a shop,** it is written in the shop's own records with the reason. Support never sees customers' details, pay, passwords, PINs or card keys.
 - **Gift cards** are not tied to a person.
 
 ## What the app does

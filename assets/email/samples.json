@@ -2,35 +2,35 @@
  {
   "for": "A new employee",
   "subject": "Welcome to Corner Cellar (demo)",
-  "body": "Hi Sam Reed,\n\nyour sign-in for Corner Cellar (demo) is ready. Choose a password to start.\n\nhttps://stokzo.example/#set=I3Q4PSr4oe3fr6n9-dxuFKkFosGNnB5XgLD8IsQ--No\n\nThis link works once, for 7 days.",
+  "body": "Hi Sam Reed,\n\nyour sign-in for Corner Cellar (demo) is ready. Choose a password to start.\n\nhttps://stokzo.example/#set=xOJXGLARsCjx9LdT6JhN-ypXiGJmY12kG2SxQjvx5XY\n\nThis link works once, for 7 days.",
   "view": {
    "pic": "security",
    "shop": "Corner Cellar (demo)",
    "title": "Welcome to Corner Cellar (demo)",
    "lead": "Hi Sam, your sign-in for Corner Cellar (demo) is ready. Choose a password to start.",
    "button": "Choose my password",
-   "link": "https://stokzo.example/#set=I3Q4PSr4oe3fr6n9-dxuFKkFosGNnB5XgLD8IsQ--No",
+   "link": "https://stokzo.example/#set=xOJXGLARsCjx9LdT6JhN-ypXiGJmY12kG2SxQjvx5XY",
    "note": "This link works once, for 7 days."
   }
  },
  {
   "for": "Anyone who forgets their password",
   "subject": "Reset your password",
-  "body": "Hi Ella Evening,\n\nuse this link to choose a new password.\n\nhttps://stokzo.example/#set=B_oFQ_DwTisDFWb-julDcXPdj8yDV9s9dEhTvT5_e2Q\n\nThis link works once, for 30 minutes. If you did not ask for it, ignore this email and nothing will change.",
+  "body": "Hi Ella Evening,\n\nuse this link to choose a new password.\n\nhttps://stokzo.example/#set=quxyfohltOxMThRdjogjv83hKkpUxgZZhy2lNolWsRA\n\nThis link works once, for 30 minutes. If you did not ask for it, ignore this email and nothing will change.",
   "view": {
    "pic": "security",
    "shop": "Stokzo",
    "title": "Reset your password",
    "lead": "Hi Ella, use this link to choose a new password.",
    "button": "Choose a new password",
-   "link": "https://stokzo.example/#set=B_oFQ_DwTisDFWb-julDcXPdj8yDV9s9dEhTvT5_e2Q",
+   "link": "https://stokzo.example/#set=quxyfohltOxMThRdjogjv83hKkpUxgZZhy2lNolWsRA",
    "note": "This link works once, for 30 minutes. If you did not ask for it, ignore this email and nothing will change."
   }
  },
  {
   "for": "Staff",
   "subject": "Your hours were checked",
-  "body": "Hi Ella, these hours at Corner Cellar (demo) were approved or corrected.\n\nTuesday 22 December  16:00 to 22:00, 5h 40m paid  Approved\n\nCorner Cellar (demo)",
+  "body": "Hi Ella, these hours at Corner Cellar (demo) were approved or corrected.\n\nWednesday 23 December  16:00 to 22:00, 5h 40m paid  Approved\n\nCorner Cellar (demo)",
   "view": {
    "pic": "hours",
    "button": "See my hours",
@@ -43,7 +43,7 @@
      "title": "Corner Cellar (demo)",
      "items": [
       [
-       "Tuesday 22 December",
+       "Wednesday 23 December",
        "16:00 to 22:00, 5h 40m paid",
        "Approved"
       ]
@@ -55,7 +55,7 @@
  {
   "for": "Staff",
   "subject": "Your time off",
-  "body": "Hi Ella, Corner Cellar (demo) has answered your request.\n\nWednesday 3 February to Sunday 7 February  Approved\n\nCorner Cellar (demo)",
+  "body": "Hi Ella, Corner Cellar (demo) has answered your request.\n\nThursday 4 February to Monday 8 February  Approved\n\nCorner Cellar (demo)",
   "view": {
    "pic": "shifts",
    "button": "See my holidays",
@@ -67,7 +67,7 @@
      "title": "Corner Cellar (demo)",
      "items": [
       [
-       "Wednesday 3 February to Sunday 7 February",
+       "Thursday 4 February to Monday 8 February",
        "Approved"
       ]
      ]
@@ -78,7 +78,7 @@
  {
   "for": "Staff",
   "subject": "Your shifts have changed",
-  "body": "Hi Ella, these are your next shifts at Corner Cellar (demo).\n\nSaturday 26 December  16:00 to 22:00\nSunday 27 December  16:00 to 22:00\n\nCorner Cellar (demo)",
+  "body": "Hi Ella, these are your next shifts at Corner Cellar (demo).\n\nSaturday 26 December  23:00 to 05:00\nSunday 27 December  23:00 to 05:00\n\nCorner Cellar (demo)",
   "view": {
    "pic": "shifts",
    "button": "See my shifts",
@@ -91,12 +91,12 @@
      "items": [
       [
        "Saturday 26 December",
-       "16:00 to 22:00",
+       "23:00 to 05:00",
        ""
       ],
       [
        "Sunday 27 December",
-       "16:00 to 22:00",
+       "23:00 to 05:00",
        ""
       ]
      ]
@@ -120,12 +120,12 @@
  {
   "for": "Staff",
   "subject": "Your wages have been sent",
-  "body": "Hi Ella Evening,\n\nCorner Cellar (demo) has sent your wages for pay date 2026-12-25. Your bank decides when they show in your account.\n\nYour pay summary is in the app.",
+  "body": "Hi Ella Evening,\n\nCorner Cellar (demo) has sent your wages for pay date 2026-12-26. Your bank decides when they show in your account.\n\nYour pay summary is in the app.",
   "view": {
    "pic": "wages",
    "shop": "Corner Cellar (demo)",
    "title": "Your wages have been sent",
-   "lead": "Hi Ella, Corner Cellar (demo) has sent your wages for Friday 25 December.",
+   "lead": "Hi Ella, Corner Cellar (demo) has sent your wages for Saturday 26 December.",
    "button": "See my payslip",
    "note": "Your bank decides when they show in your account. Sign in to see your pay."
   }
@@ -171,13 +171,13 @@
  },
  {
   "for": "Owners, each morning",
-  "subject": "Stock list for 2026-12-25",
+  "subject": "Stock list for 2026-12-26",
   "body": "Stock to order for Corner Cellar (demo)\n\nDemo Wholesale\n  Bag of ice 2kg: 8 left, order 20\n  Blended whisky 70cl: 3 left, order 12\n  Dry cider 500ml: 11 left, order 36\n\nDemo Wine Merchant\n  Merlot 75cl: 2 left, order 36\n  Sauvignon blanc 75cl: 9 left, order 30\n",
   "view": {
    "pic": "list",
    "shop": "Corner Cellar (demo)",
    "title": "5 products to order",
-   "lead": "Your stock list for Friday 25 December.",
+   "lead": "Your stock list for Saturday 26 December.",
    "button": "Open stock",
    "groups": [
     {
@@ -220,13 +220,61 @@
  },
  {
   "for": "Owners, each morning",
+  "subject": "Starts Friday 1 January: Tobacco: nobody born in 2009 or later, ever",
+  "body": "It becomes an offence to sell tobacco, herbal smoking products or cigarette papers to anyone born on or after 1 January 2009, whatever their age.\n\n- Tell every member of staff, and write it in their training record.\n- Put cigarette papers in a tobacco category in Stokzo.\n- Stokzo checks the date of birth for you.",
+  "view": {
+   "pic": "security",
+   "shop": "Corner Cellar (demo)",
+   "title": "Starts Friday 1 January: Tobacco: nobody born in 2009 or later, ever",
+   "lead": "It becomes an offence to sell tobacco, herbal smoking products or cigarette papers to anyone born on or after 1 January 2009, whatever their age.",
+   "tips": [
+    [
+     "Tell every member of staff, and write it in their training record.",
+     ""
+    ],
+    [
+     "Put cigarette papers in a tobacco category in Stokzo.",
+     ""
+    ],
+    [
+     "Stokzo checks the date of birth for you.",
+     ""
+    ]
+   ],
+   "button": "Open Stokzo"
+  }
+ },
+ {
+  "for": "Owners, each morning",
+  "subject": "Starts Friday 1 January: A new tobacco notice at the till",
+  "body": "Shops that sell tobacco must show a new age notice where it is sold. In Wales it must be in Welsh and English.\n\n- Get the new notice, at least A3 in size, and put it up.\n- Take the old one down.",
+  "view": {
+   "pic": "security",
+   "shop": "Corner Cellar (demo)",
+   "title": "Starts Friday 1 January: A new tobacco notice at the till",
+   "lead": "Shops that sell tobacco must show a new age notice where it is sold. In Wales it must be in Welsh and English.",
+   "tips": [
+    [
+     "Get the new notice, at least A3 in size, and put it up.",
+     ""
+    ],
+    [
+     "Take the old one down.",
+     ""
+    ]
+   ],
+   "button": "Open Stokzo"
+  }
+ },
+ {
+  "for": "Owners, each morning",
   "subject": "Yesterday at Corner Cellar (demo)",
-  "body": "Corner Cellar (demo), 2026-12-24\n\nYou took £228.43 from 54 sales, 18% up on the same day last week.\n\nRecord seal: 1547-22eafef96ae6dc67\nKeep this email. The seal can show later whether records were removed.",
+  "body": "Corner Cellar (demo), 2026-12-25\n\nYou took £228.43 from 54 sales, 18% up on the same day last week.\n\nRecord seal: 1516-6581d3c61cbeac15\nKeep this email. The seal can show later whether records were removed.",
   "view": {
    "pic": "daily",
    "shop": "Corner Cellar (demo)",
    "title": "You took £228.43 yesterday",
-   "lead": "Thursday 24 December, 18% up on the same day last week.",
+   "lead": "Friday 25 December, 18% up on the same day last week.",
    "stats": [
     [
      "Sales",
@@ -239,7 +287,7 @@
    ],
    "tips": [],
    "button": "Open Stokzo",
-   "note": "Record seal: 1547-22eafef96ae6dc67. Keep this email. The seal can show later whether records were removed."
+   "note": "Record seal: 1516-6581d3c61cbeac15. Keep this email. The seal can show later whether records were removed."
   }
  },
  {
@@ -250,7 +298,7 @@
    "pic": "list",
    "shop": "Corner Cellar (demo)",
    "title": "Order 1 from Corner Cellar (demo)",
-   "lead": "Please supply these for our order of Friday 25 December.",
+   "lead": "Please supply these for our order of Saturday 26 December.",
    "groups": [
     {
      "title": "Items",
@@ -273,12 +321,12 @@
  {
   "for": "A customer who asks",
   "subject": "Your receipt from Corner Cellar (demo)",
-  "body": "Corner Cellar (demo), Friday 25 December\n\nMerlot 75cl  2  £17.98\nPick and mix  0.35 kg  £4.20\nLottery tickets  £4.00\nTotal  £26.18\nVAT included  £3.70\nCard  £26.18\n\nReceipt fd1b3dc5. Thank you",
+  "body": "Corner Cellar (demo), Saturday 26 December\n\nMerlot 75cl  2  £17.98\nPick and mix  0.35 kg  £4.20\nLottery tickets  £4.00\nTotal  £26.18\nVAT included  £3.70\nCard  £26.18\n\nReceipt 2d14bee4. Thank you",
   "view": {
    "pic": "receipt",
    "shop": "Corner Cellar (demo)",
    "title": "Your receipt: £26.18",
-   "lead": "Friday 25 December. Thank you for shopping at Corner Cellar (demo).",
+   "lead": "Saturday 26 December. Thank you for shopping at Corner Cellar (demo).",
    "groups": [
     {
      "title": "What you bought",
@@ -321,7 +369,7 @@
      "£3.70"
     ]
    ],
-   "note": "Receipt fd1b3dc5. Thank you. Your address was only used to send this receipt."
+   "note": "Receipt 2d14bee4. Thank you. Your address was only used to send this receipt."
   }
  },
  {
@@ -347,6 +395,104 @@
    "lead": "Your account was used on Safari on iPhone.",
    "button": "Check my account",
    "note": "If that was you, there is nothing to do. If not, change your password now and sign out other devices."
+  }
+ },
+ {
+  "for": "Anyone who asks for help, and the support desk",
+  "subject": "[ST-1001] We have your message",
+  "body": "Thank you. Somebody will answer within 24 hours.\n\nYour message: The printer prints blank paper.\nSupport hours: Every day, 9am to 6pm\n\nhttps://stokzo.example/#ticket=W4HxsoBr9v7WM2AUxW2TaMEaU3twtbh-U6SaAyyGIw8\n\nReply on that page, so everything stays together. This link is only for you.",
+  "view": {
+   "pic": "support",
+   "shop": "Stokzo",
+   "title": "We have your message",
+   "lead": "Thank you. Somebody will answer within 24 hours.",
+   "groups": [
+    {
+     "title": "ST-1001, The printer prints blank paper.",
+     "items": [
+      [
+       "Your message",
+       "The printer prints blank paper.",
+       ""
+      ],
+      [
+       "Support hours",
+       "Every day, 9am to 6pm",
+       ""
+      ]
+     ]
+    }
+   ],
+   "button": "Open my ticket",
+   "link": "https://stokzo.example/#ticket=W4HxsoBr9v7WM2AUxW2TaMEaU3twtbh-U6SaAyyGIw8",
+   "note": "Reply on that page, so everything stays together. This link is only for you."
+  }
+ },
+ {
+  "for": "Anyone who asks for help, and the support desk",
+  "subject": "[ST-1001] New ticket",
+  "body": "Priya Owner, Corner Cellar (demo)\n\nKind: Something is not working\nUrgency: normal\nAnswer within: 24 hours\nMessage: The printer prints blank paper.\n\nhttps://stokzo.example/#desk/tickets/1001\n\nSent because you are on the support desk.",
+  "view": {
+   "pic": "support",
+   "shop": "Stokzo",
+   "title": "New ticket",
+   "lead": "Priya Owner, Corner Cellar (demo)",
+   "groups": [
+    {
+     "title": "ST-1001, The printer prints blank paper.",
+     "items": [
+      [
+       "Kind",
+       "Something is not working",
+       ""
+      ],
+      [
+       "Urgency",
+       "normal",
+       ""
+      ],
+      [
+       "Answer within",
+       "24 hours",
+       ""
+      ],
+      [
+       "Message",
+       "The printer prints blank paper.",
+       ""
+      ]
+     ]
+    }
+   ],
+   "button": "Open the ticket",
+   "link": "https://stokzo.example/#desk/tickets/1001",
+   "note": "Sent because you are on the support desk."
+  }
+ },
+ {
+  "for": "Anyone whose ticket is answered or solved",
+  "subject": "[ST-1001] Your ticket is solved",
+  "body": "Sam has solved this. If it is not right, reply within 7 days and it opens again.\n\nReply: Is the paper the right way round? The shiny side should face the front.\n\nhttps://stokzo.example/#ticket=W4HxsoBr9v7WM2AUxW2TaMEaU3twtbh-U6SaAyyGIw8\n\nReply on that page, so everything stays together. This link is only for you.",
+  "view": {
+   "pic": "support",
+   "shop": "Stokzo",
+   "title": "Your ticket is solved",
+   "lead": "Sam has solved this. If it is not right, reply within 7 days and it opens again.",
+   "groups": [
+    {
+     "title": "ST-1001, The printer prints blank paper.",
+     "items": [
+      [
+       "Reply",
+       "Is the paper the right way round? The shiny side should face the front.",
+       ""
+      ]
+     ]
+    }
+   ],
+   "button": "Check it, and score us",
+   "link": "https://stokzo.example/#ticket=W4HxsoBr9v7WM2AUxW2TaMEaU3twtbh-U6SaAyyGIw8",
+   "note": "Reply on that page, so everything stays together. This link is only for you."
   }
  }
 ]

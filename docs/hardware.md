@@ -31,8 +31,10 @@ Remember three things:
 **Connect it:**
 
 1. Open the browser and go to your Stokzo address.
-2. Install it, so it gets its own icon. In Chrome: three dots, *Cast, save and share*, *Install page as app*. On an iPad: *Share*, *Add to Home Screen*.
+2. Install it, so it gets its own icon and opens without internet. In Edge or Chrome press *Install on this device*, or the small install picture in the address bar. On an iPad: *Share*, *Add to Home Screen*.
 3. Sign in.
+
+The [design document](lld.html), under *Put it on a till, as an app*, has every step for Windows, Android, iPad, Mac, Chromebook and Linux: how to open it by itself in the morning, and how to stop staff leaving it. The same guide is in the app under **Devices**.
 
 **What will not work:** a closed cash register that only runs its maker's program, and has no browser.
 
