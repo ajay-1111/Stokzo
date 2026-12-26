@@ -2,7 +2,7 @@
 import { fail } from '../shared/errors.js';
 import { config } from '../shared/Config.js';
 import { canUndo, changesIn } from './undo.js';
-import { int, id, text, oneOf, flag } from '../shared/Validator.js';
+import { date, int, id, text, oneOf, flag } from '../shared/Validator.js';
 import { audit } from '../shared/AuditTrail.js';
 import { Guard } from '../shared/Guard.js';
 import { sha, token } from '../shared/tokens.js';
@@ -10,6 +10,7 @@ import { now } from '../shared/Clock.js';
 import { KINDS } from '../integrations/index.js';
 import { queuePrint, testPage, kickBytes } from './hardware.js';
 import { printerProblem } from './printer-check.js';
+import { setPage } from './weborders.js';
 
 /** What each shop starts with. */
 export const DEFAULTS = {
@@ -23,6 +24,8 @@ export const DEFAULTS = {
   daily: { summary: true },
   notices: { shifts: true, hours: true, leave: true },
   privacy: { contact: '', extra: '' },
+  tabs: { on: false, most: config.tabs.most }, deposit: { returns: false, fee: 0 }, cash: { balance: null, asOf: null, vatMonth: 0 }, laws: { done: [] }, codes: { auto: false },
+  web: { on: false, minutes: config.web.minutes, least: 0, about: '' }, kiosk: { on: false },
   ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { provider: v.start, values: {}, live: false, label: '' }])),
 };
 /** All of a shop's settings, with anything unset at its default. */
@@ -32,14 +35,14 @@ export async function settings(db, shopId) {
   return out;
 }
 /** Store one group of settings. */
-const save = (db, shopId, key, value) => db.run('INSERT INTO settings (shop_id,key,value) VALUES (?,?,?) ON CONFLICT (shop_id,key) DO UPDATE SET value=excluded.value', shopId, key, JSON.stringify(value));
+export const keep = (db, shopId, key, value) => db.run('INSERT INTO settings (shop_id,key,value) VALUES (?,?,?) ON CONFLICT (shop_id,key) DO UPDATE SET value=excluded.value', shopId, key, JSON.stringify(value));
 /** Read a stored secret, or null. */
 export async function secret(db, shopId, name) {
   const r = await db.get('SELECT value FROM secrets WHERE shop_id=? AND name=?', shopId, name);
   return r ? db.vault.unlock(r.value, `${shopId}:${name}`) : null;
 }
 /** Store a secret, encrypted and tied to this shop. */
-const saveSecret = (db, shopId, name, value) => db.run('INSERT INTO secrets (shop_id,name,value) VALUES (?,?,?) ON CONFLICT (shop_id,name) DO UPDATE SET value=excluded.value', shopId, name, db.vault.lock(value, `${shopId}:${name}`));
+export const saveSecret = (db, shopId, name, value) => db.run('INSERT INTO secrets (shop_id,name,value) VALUES (?,?,?) ON CONFLICT (shop_id,name) DO UPDATE SET value=excluded.value', shopId, name, db.vault.lock(value, `${shopId}:${name}`));
 
 /** The plug-in a shop uses for something, with its values and secrets ready to use. `name` asks for a particular one, such as the machine an old payment was made on. */
 export async function integration(db, shopId, kind, name) {
@@ -74,6 +77,18 @@ const CHECK = {
   notices: b => ({ shifts: flag(b.shifts), hours: flag(b.hours), leave: flag(b.leave) }),
   /** What the privacy notice says about this shop. */
   privacy: b => ({ contact: text(b.contact, 'Contact', { max: 200, optional: true }) ?? '', extra: text(b.extra, 'Anything else', { max: 2000, optional: true }) ?? '' }),
+  /** Whether customers may owe money, and how much. */
+  tabs: b => ({ on: flag(b.on), most: int(b.most, 'Most a new customer can owe', { max: config.tabs.ceiling }) }),
+  /** Whether the shop takes empty containers back, and what it is paid for each hundred, in pence. */
+  deposit: b => ({ returns: flag(b.returns), fee: int(b.fee ?? 0, 'Fee for each 100 containers', { max: 10000 }) }),
+  /** Money in the bank, for looking ahead. vatMonth is 1, 2 or 3 for which month VAT quarters end in, or 0. */
+  cash: b => ({ balance: int(b.balance, 'Money in the bank', { min: -100_000_000 }), asOf: date(b.asOf, 'Date'), vatMonth: int(b.vatMonth ?? 0, 'VAT months', { max: 3 }) }),
+  /** Which code each kind of money has in the shop's accounts, and whether to send every day by itself. */
+  codes: b => ({ auto: flag(b.auto), ...Object.fromEntries(Object.entries(b).filter(([k, v]) => k !== 'auto' && /^[a-z_0-9]{3,20}$/.test(k) && v).map(([k, v]) => [k, text(v, 'Account code', { max: 20 })])) }),
+  /** The order page. */
+  web: b => ({ on: flag(b.on), minutes: int(b.minutes, 'Minutes to get an order ready', { min: 1, max: 1440 }), least: int(b.least ?? 0, 'Smallest order'), about: text(b.about, 'Words for customers', { max: 300, optional: true }) ?? '' }),
+  /** Whether a till may be used by customers themselves. */
+  kiosk: b => ({ on: flag(b.on) }),
 };
 
 /** Everything the Set up screen shows. Secrets are only ever shown as "saved". */
@@ -86,7 +101,7 @@ export async function getAll({ db, shop }) {
     agent: { seenAt: seen, online: !!seen && Date.now() - Date.parse(seen) < config.printing.agentOnlineSeconds * 1e3, looking: !!shop.agent_find_at && Date.now() - Date.parse(shop.agent_find_at) < 120_000, found: shop.agent_found ? JSON.parse(shop.agent_found) : null }, lastJob };
 }
 /** Change one group of settings. */
-export async function saveSettings({ db, shop, user }, b) {
+export async function saveSettings({ db, shop, org, user }, b) {
   return db.tx(async () => {
     if (b.key === 'shop') {
       const v = b.value ?? {}, time = t => (/^([01]\d|2[0-3]):[0-5]\d$/.test(t ?? '') ? t : fail('invalid', 'Times should look like 08:00'));
@@ -97,7 +112,7 @@ export async function saveSettings({ db, shop, user }, b) {
     }
     const check = Object.hasOwn(CHECK, b.key) ? CHECK[b.key] : fail('invalid', 'Unknown setting');
     const from = (await settings(db, shop.id))[b.key], to = check(b.value ?? {});
-    await save(db, shop.id, b.key, to);
+    await keep(db, shop.id, b.key, to); if (b.key === 'web' && b.value.slug) await setPage({ db, shop, org }, b.value.slug);
     await audit(db, shop.id, user.id, 'settings_changed', b.key, b.key === 'privacy' ? null : { from, to });
     return { ok: true };
   });
@@ -116,9 +131,9 @@ export async function saveIntegration({ db, shop, org, user, http }, b) {
   await db.tx(async () => {
     const from = (await settings(db, shop.id))[kind];
     if (from.provider !== b.provider) await registry.get(from.provider).leave?.({ db, org });
-    await db.run('DELETE FROM secrets WHERE shop_id=? AND name LIKE ?', shop.id, `${kind}:%`);
+    await db.run('DELETE FROM secrets WHERE shop_id=? AND name LIKE ?', shop.id, `${kind.replaceAll('_', '\\_')}:%`);
     for (const [k, v] of Object.entries(secrets)) await saveSecret(db, shop.id, `${kind}:${b.provider}:${k}`, v);
-    await save(db, shop.id, kind, { provider: b.provider, values: plain, live, label }); await plugin.join?.({ db, org });
+    await keep(db, shop.id, kind, { provider: b.provider, values: plain, live, label }); await plugin.join?.({ db, org });
     await audit(db, shop.id, user.id, 'settings_changed', kind, { from: from.provider, to: b.provider, live });
   });
   return { ok: true };
@@ -133,7 +148,7 @@ export async function testIntegration({ db, shop, user }, b) {
 }
 
 /** What a key for another system may do. */
-export const SCOPES = { 'products:read': 'Read products and stock', 'stock:write': 'Book in and count stock', 'sales:read': 'Read sales, without names' };
+export const SCOPES = { 'products:read': 'Read products and stock', 'stock:write': 'Book in and count stock', 'sales:read': 'Read sales, without names', 'orders:write': 'Send in customer orders, such as from a delivery app' };
 /** Make a key for another system. It is shown once. */
 export async function newKey({ db, shop, org, user }, b) {
   await Guard.password(db, user, b.password);

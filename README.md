@@ -21,6 +21,11 @@
 - **Forgiving search:** wrong spelling still finds it, and names are corrected as you type.
 - **Stock:** deliveries, use-by dates, counts, low-stock alerts, supplier orders, price-file import, and moves between shops.
 - **See:** a live dashboard, nine kinds of report, and advice and a week-ahead forecast worked out from the shop's own numbers.
+- **Money:** where it was lost, bills, whether next month's can be paid, a price or wage tried out first, and figures for the accountant, Xero or QuickBooks.
+- **Safe and legal:** daily checks, product recalls, the staff file, a list of coming law changes, and one PDF for an inspector. Bottle deposits start by themselves in October 2027.
+- **Sell more, waste less:** an order-ahead page, Uber Eats, Deliveroo and Just Eat, self-checkout, tabs, stickers for food near its date, and stock shared with neighbouring shops.
+- **Check deliveries:** photograph the invoice, see what is missing or dearer, and ask for the money back.
+- **Staff:** a silent help PIN, and the till in seven languages.
 - **Team:** invitations, permissions, clocking in, rota, holidays, pay summaries before tax, a file for the accountant, and emails about shifts and hours.
 - **Trust:** sealed records that show any tampering, privacy tools for UK GDPR, two-step sign-in, and encrypted backups.
 - **Fit:** the same screens on phones, tills, laptops and large monitors. Tests measure every one at 23 sizes in three kinds of browser.
@@ -84,13 +89,13 @@ Every rule, limit, rate and date is in [`config/default.json`](config/default.js
 STOKZO__stock__coverDays=10 npm start
 ```
 
-A new card machine is one settings file in [`config/card-machines`](config/card-machines), and a new till, scanner or printer is one line in [`config/devices.json`](config/devices.json). A new scale goes in [`config/scales.json`](config/scales.json). See [docs/hardware.md](docs/hardware.md).
+A new card machine is one settings file in [`config/card-machines`](config/card-machines), and a new till, scanner or printer is one line in [`config/devices.json`](config/devices.json). A new scale goes in [`config/scales.json`](config/scales.json), a delivery app in [`config/delivery-apps`](config/delivery-apps), a change in the law in [`config/laws.json`](config/laws.json), and a language in [`shared/languages`](shared/languages). See [docs/hardware.md](docs/hardware.md).
 
 ## How the code is laid out
 
 ```
 web/                React screens, pictures and offline selling
-shared/             prices, ages and barcodes, used by the screens and the server
+shared/             prices, ages, barcodes and languages, used by the screens and the server
 src/server/         requests, live updates, jobs, keys for other systems
 src/modules/        one file for each feature
 src/integrations/   plug-ins: cards, barcodes, events, email
@@ -132,6 +137,9 @@ They run against a real PostgreSQL that is made and thrown away. `npm test` also
 - Turn on two-step sign-in for every owner, and set up email and daily backups. The Set up screen lists what is missing.
 - Register with the ICO, and copy the alcohol hours from the premises licence.
 - Have an independent security test, and ask a lawyer and an accountant to check the wording, tax and wage settings.
+- Uber Eats, Deliveroo, Just Eat, Xero, QuickBooks, text messages and electronic shelf labels were built from public instructions and tested with stand-ins. Each needs the shop's own account, and the delivery companies must approve the shop first.
+- The silent help PIN is no replacement for 999. The law list is a reminder, not legal advice.
+- Ask a native speaker to read the translations in [`shared/languages`](shared/languages).
 - It is not connected to lottery or PayPoint terminals. It keeps the shop's own record of that money.
 - It does not calculate tax or National Insurance and does not replace payroll software.
 

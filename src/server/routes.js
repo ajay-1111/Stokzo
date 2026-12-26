@@ -6,6 +6,7 @@ import { config } from '../shared/Config.js';
 import { sha } from '../shared/tokens.js';
 import { local } from '../shared/Clock.js';
 import { audit } from '../shared/AuditTrail.js';
+import { Guard } from '../shared/Guard.js';
 import * as sales from '../modules/sales.js';
 import * as stock from '../modules/stock.js';
 import * as orders from '../modules/orders.js';
@@ -14,6 +15,20 @@ import * as customers from '../modules/customers.js';
 import * as gifts from '../modules/gifts.js';
 import * as receipts from '../modules/receipts.js';
 import * as services from '../modules/services.js';
+import * as money from '../modules/money.js';
+import * as books from '../modules/accounts.js';
+import * as care from '../modules/care.js';
+import * as tabs from '../modules/tabs.js';
+import * as deposits from '../modules/deposits.js';
+import * as rescue from '../modules/rescue.js';
+import * as counting from '../modules/counts.js';
+import * as invoices from '../modules/invoices.js';
+import * as papers from '../modules/papers.js';
+import * as asks from '../modules/asks.js';
+import * as circles from '../modules/circles.js';
+import * as web from '../modules/weborders.js';
+import * as help from '../modules/help.js';
+import { inspectionPack } from '../modules/inspection.js';
 import * as undoing from '../modules/undo.js';
 import * as devices from '../modules/devices.js';
 import * as edit from '../modules/products-edit.js';
@@ -27,10 +42,11 @@ import * as business from '../modules/business.js';
 import * as privacy from '../modules/privacy.js';
 import { verifyRecords, checkSeal } from '../modules/records.js';
 import { KINDS } from '../integrations/index.js';
+import { APPS } from '../integrations/delivery.js';
 import { safetyCheck } from '../modules/safety.js';
 
 /** The shop-floor permission each action needs. */
-export const NEEDS = { '/api/sales': 'sell', '/api/sales/check': 'sell', '/api/card': 'sell', '/api/refunds': 'sell', '/api/customers': 'sell', '/api/customers/find': 'sell', '/api/gifts/check': 'sell', '/api/drawer': 'drawer', '/api/stock/receive': 'deliver', '/api/orders/receive': 'deliver', '/api/transfers/finish': 'deliver', '/api/stock/adjust': 'adjust' };
+export const NEEDS = { '/api/sales': 'sell', '/api/sales/check': 'sell', '/api/card': 'sell', '/api/refunds': 'sell', '/api/customers': 'sell', '/api/customers/find': 'sell', '/api/gifts/check': 'sell', '/api/drawer': 'drawer', '/api/stock/receive': 'deliver', '/api/orders/receive': 'deliver', '/api/transfers/finish': 'deliver', '/api/stock/adjust': 'adjust', '/api/tabs': 'sell', '/api/web-orders/change': 'sell', '/api/deliveries/check': 'deliver', '/api/papers': 'deliver' };
 /** How senior each role is. */
 export const RANK = { staff: 1, manager: 2, owner: 3 };
 /** A handler that answers a live stream itself returns this. */
@@ -40,10 +56,10 @@ export const STREAM = Symbol('stream');
 async function me(c) {
   const { db, shop } = c, cfg = await setup.settings(db, shop.id), pay = cfg.payments, payments = KINDS.payments.registry;
   return {
-    user: { id: c.person.id, name: c.person.name, role: c.person.role, auth: c.auth, manualLimit: c.person.manual_limit, perms: people.permsOf(c.person), reports: c.level === 3 || (c.auth === 'password' && !!c.person.can_reports), twoStep: !!c.person.totp_on, needsTwoStep: config.security.ownersNeedTwoStep && c.person.role === 'owner' && !c.person.totp_on },
-    shop: { id: shop.id, name: shop.name, timezone: shop.timezone, nation: shop.nation, alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, linkedCard: payments.get(pay.provider).linked, practice: payments.get(pay.provider).linked && !pay.live, printer: cfg.printer.mode !== 'none', printsHere: cfg.printer.mode === 'till', askReceipt: cfg.receipt.print === 'ask', lookup: cfg.catalogue.provider !== 'none', loyalty: cfg.loyalty.on ? cfg.loyalty : null, gifts: cfg.gifts.on, services: cfg.services.on, emailReceipts: cfg.receipt.email },
-    rules: { age: config.age.rules, looksOver: config.age.looksOver, reasons: config.till.reasons, vatRates: config.tax.vatRates, maxQty: config.till.maxQty, passwordMin: config.security.passwordMin, replyDays: config.privacy.replyDays, breachHours: config.privacy.breachHours, leaveDays: config.pay.defaultLeaveDays, payBeforeTax: config.pay.beforeTax, labels: config.printing.labels, listMost: config.lists.most, noPoints: config.loyalty.never, gifts: config.gifts, services: config.services, scaleLabels: config.till.scaleLabels, maxGrams: config.till.maxGrams, manualLimit: config.till.manualLimit, scopes: setup.SCOPES, nations: setup.NATIONS },
-    deals: await stock.liveDeals(db, shop, local(shop.timezone).date), shops: await business.myShops({ db, user: c.person }),
+    user: { id: c.person.id, name: c.person.name, role: c.person.role, lang: c.person.lang, auth: c.auth, manualLimit: c.person.manual_limit, perms: people.permsOf(c.person), reports: c.level === 3 || (c.auth === 'password' && !!c.person.can_reports), twoStep: !!c.person.totp_on, needsTwoStep: config.security.ownersNeedTwoStep && c.person.role === 'owner' && !c.person.totp_on },
+    shop: { id: shop.id, name: shop.name, timezone: shop.timezone, nation: shop.nation, alcoholFrom: shop.alcohol_from, alcoholTo: shop.alcohol_to, linkedCard: payments.get(pay.provider).linked, practice: payments.get(pay.provider).linked && !pay.live, printer: cfg.printer.mode !== 'none', printsHere: cfg.printer.mode === 'till', askReceipt: cfg.receipt.print === 'ask', lookup: cfg.catalogue.provider !== 'none', loyalty: cfg.loyalty.on ? cfg.loyalty : null, gifts: cfg.gifts.on, services: cfg.services.on, emailReceipts: cfg.receipt.email, tabs: cfg.tabs.on, takesBack: cfg.deposit.returns && local(shop.timezone).date >= config.deposit.from, web: cfg.web.on || Object.keys(APPS).some(k => cfg[k].provider !== 'none'), kiosk: cfg.kiosk.on },
+    rules: { deposit: config.deposit, tabMost: config.tabs.ceiling, photoBytes: config.invoice.photoBytes, age: config.age.rules, looksOver: config.age.looksOver, reasons: config.till.reasons, vatRates: config.tax.vatRates, maxQty: config.till.maxQty, passwordMin: config.security.passwordMin, replyDays: config.privacy.replyDays, breachHours: config.privacy.breachHours, leaveDays: config.pay.defaultLeaveDays, payBeforeTax: config.pay.beforeTax, labels: config.printing.labels, listMost: config.lists.most, noPoints: config.loyalty.never, gifts: config.gifts, services: config.services, scaleLabels: config.till.scaleLabels, maxGrams: config.till.maxGrams, manualLimit: config.till.manualLimit, scopes: setup.SCOPES, nations: setup.NATIONS },
+    cuts: await rescue.liveReductions(db, local(shop.timezone).date), deals: await stock.liveDeals(db, shop, local(shop.timezone).date), shops: await business.myShops({ db, user: c.person }),
     categories: await db.all('SELECT id,name,vat_rate,rule,shop_id IS NOT NULL AS own FROM categories ORDER BY id'), suppliers: await db.all('SELECT id,name,lead_days FROM suppliers ORDER BY name'),
     team: await db.all('SELECT id,name,role FROM people WHERE active=1 ORDER BY name'),
     shift: await db.get('SELECT id,opened_at,float_pence FROM shifts WHERE user_id=? AND closed_at IS NULL', c.person.id) ?? null,
@@ -110,4 +126,17 @@ export const routes = ({ live, cookies }) => [
 
   ['GET', '/api/privacy', 'staff', privacy.notice], ['GET', '/api/my/data', 'staff+', privacy.myData], ['POST', '/api/my/privacy', 'staff', privacy.askPrivacy],
   ['GET', /^\/api\/staff\/(\d{1,9})\/data$/, 'owner', privacy.staffData], ['POST', '/api/staff/erase', 'owner', privacy.erase], ['GET', '/api/privacy/requests', 'owner', privacy.register], ['POST', '/api/privacy/requests', 'owner', privacy.saveRequest], ['POST', '/api/privacy/requests/update', 'owner', privacy.updateRequest],
+
+  ['GET', '/api/bills', 'owner', money.bills], ['POST', '/api/bills', 'owner', money.saveBill], ['POST', '/api/bills/pay', 'owner', money.payBill], ['POST', '/api/bills/remove', 'owner', money.dropBill],
+  ['GET', '/api/losses', 'reports', (c, b, _, q) => money.losses(c, q)], ['GET', '/api/cash-ahead', 'owner', money.cashAhead], ['POST', '/api/try', 'owner', money.tryIt],
+  ['GET', '/api/accounts', 'owner', books.accountsView], ['GET', '/api/accounts.csv', 'owner', books.accountsFile], ['POST', '/api/accounts/connect', 'owner', books.connectAccounts], ['POST', '/api/accounts/finish', 'owner', books.finishAccounts], ['POST', '/api/accounts/send', 'owner', books.sendAccounts],
+  ['GET', '/api/checks', 'staff', care.checks], ['POST', '/api/checks/do', 'staff', care.doCheck, true], ['POST', '/api/checks', 'manager', care.saveCheck], ['GET', '/api/recalls', 'staff', care.recalls], ['POST', '/api/recalls', 'manager', care.startRecall, true], ['POST', '/api/recalls/end', 'manager', care.endRecall, true],
+  ['GET', '/api/staff-records', 'owner', care.staffRecords], ['POST', '/api/staff-records', 'owner', care.saveStaffRecord], ['POST', '/api/staff-records/remove', 'owner', care.dropStaffRecord], ['GET', '/api/laws', 'manager', care.laws], ['POST', '/api/laws', 'owner', care.lawDone], ['GET', '/api/inspection.pdf', 'owner', inspectionPack],
+  ['GET', '/api/tabs', 'staff', tabs.tabs], ['POST', '/api/tabs', 'manager', tabs.saveTab], ['GET', '/api/tabs/history', 'manager', tabs.tabHistory], ['POST', '/api/tabs/write-off', 'owner', tabs.writeOffTab], ['GET', '/api/deposits', 'manager', (c, b, _, q) => deposits.depositReport(c, q)],
+  ['GET', '/api/rescue', 'manager', rescue.rescues], ['POST', '/api/rescue', 'manager', rescue.reduce, true], ['POST', '/api/rescue/end', 'manager', rescue.endReduction, true], ['GET', '/api/rescue.pdf', 'manager', rescue.reductionLabels],
+  ['GET', '/api/counts', 'manager', counting.missing], ['GET', '/api/counts/today', 'staff', counting.toCount], ['POST', '/api/deliveries/check', 'staff', invoices.readInvoice], ['POST', '/api/deliveries', 'manager', invoices.bookInvoice, true], ['GET', '/api/claims', 'manager', invoices.claims], ['POST', '/api/claims', 'manager', invoices.updateClaim],
+  ['GET', '/api/papers', 'staff', papers.papers], ['POST', '/api/papers', 'staff', papers.savePapers, true], ['GET', '/api/asks', 'manager', asks.askedList], ['POST', '/api/asks', 'staff', asks.askedFor], ['POST', '/api/asks/done', 'manager', asks.askDone],
+  ['GET', '/api/groups', 'manager', circles.circles], ['POST', '/api/groups', 'owner', circles.makeCircle], ['POST', '/api/groups/join', 'owner', circles.joinCircle], ['POST', '/api/groups/leave', 'owner', circles.leaveCircle], ['POST', '/api/groups/post', 'manager', circles.postCircle], ['POST', '/api/groups/reply', 'manager', circles.replyCircle], ['POST', '/api/groups/answer', 'manager', circles.answerCircle, true], ['POST', '/api/groups/close', 'manager', circles.closePost],
+  ['GET', '/api/web-orders', 'staff', web.webOrders], ['GET', '/api/web-orders/waiting', 'staff', web.waitingOrders], ['POST', '/api/web-orders/change', 'staff', web.changeOrder, true],
+  ['POST', '/api/language', 'staff', help.setLanguage], ['POST', '/api/help-pin', 'staff+', help.setHelpPin], ['POST', '/api/look', 'staff', help.quietCheck], ['POST', '/api/own-pin', 'staff', async (c, b) => { if (!await Guard.pin(c.db, c.person, b.pin) && !await help.wasHelpPin(c.db, c.shop, c.person, b.pin)) fail('wrong', 'That PIN is not right', 403); return { ok: true }; }],
 ];

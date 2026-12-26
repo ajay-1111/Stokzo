@@ -1,6 +1,7 @@
 // Getting around, and everything about your own account: sign-in, devices, two-step codes, and the records only an owner can check.
 import { flushSync } from 'react-dom';
 import { useState } from 'react';
+import LANGUAGES from '../../../shared/languages/names.json';
 import { A } from '../lib/actions.js';
 import { api, load, refreshProducts, reloadMe } from '../lib/api.js';
 import { S, byId, changed, daysAgo, memory, refresh, toast, today } from '../lib/store.js';
@@ -27,7 +28,7 @@ function Finder() {
 
 Object.assign(A, {
   /** Open a screen. */
-  go: d => { leaving(); const move = () => { S.view = d.view; flushSync(changed); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(move); else move(); },
+  go: d => { leaving(); const move = () => { [S.view, S.tab] = d.view.split('/'); flushSync(changed); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(move); else move(); },
   /** Undo what the message at the bottom is about. */
   undoNow: async () => { const u = S.undo; S.undo = null; S.toast = ''; changed(); if (typeof u === 'function') return u(); const r = await api(`/undo/${u}`, {}); toast(`Undone: ${r.label}`); await reloadMe(); await refreshProducts(); refresh(); },
   /** Everything that can still be undone. */
@@ -42,9 +43,11 @@ Object.assign(A, {
   /** The menu behind your name. */
   person_menu: async () => {
     const dark = document.documentElement.dataset.theme === 'dark', still = document.documentElement.dataset.motion === 'off';
-    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: <><div className="stack"><Pick value="switch">Switch person</Pick>{S.me.shops.length > 1 && <Pick value="shopPick">Switch shop</Pick>}<Pick value="customer">Customer screen</Pick><Pick value="night">{dark ? 'Light mode' : 'Dark mode'}</Pick><Pick value="motion">{still ? 'Turn on motion' : 'Turn off motion'}</Pick><Pick value="logout">Sign out</Pick></div><Colours /></> });
+    const v = await ask({ title: S.me.user.name, ok: null, cancel: 'Close', body: <><div className="stack"><Pick value="switch">Switch person</Pick>{S.me.shops.length > 1 && <Pick value="shopPick">Switch shop</Pick>}<Pick value="customer">Customer screen</Pick><Pick value="language">Language</Pick><Pick value="night">{dark ? 'Light mode' : 'Dark mode'}</Pick><Pick value="motion">{still ? 'Turn on motion' : 'Turn off motion'}</Pick><Pick value="logout">Sign out</Pick></div><Colours /></> });
     if (v === 'night') setLook('theme', !dark); else if (v === 'motion') setLook('motion', still); else if (v) await A[v]({});
   },
+  /** Choose the words this person sees. */
+  language: async () => { const v = await ask({ title: 'Language', pic: 'people', ok: null, cancel: 'Close', body: <><div className="stack">{Object.entries(LANGUAGES).map(([k, n]) => <Pick key={k} value={k}><span lang={k}>{n}</span></Pick>)}</div><p className="muted">This changes the words on the till and in daily jobs, for you only. Anything not translated yet stays in English.</p></> }); if (!v) return; await api('/language', { lang: v }); memory.set('lang', v); await reloadMe(); },
   /** Find a product or a screen. */
   find: async () => { const v = await ask({ title: 'Find', ok: null, cancel: 'Close', body: <Finder /> }); if (!v) return; const [kind, id] = v.split(':'); if (kind === 'v') A.go({ view: id }); else { S.view = 'till'; add(byId(id)); changed(); } },
   /** Open the screen that faces the customer. */

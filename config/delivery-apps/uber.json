@@ -1,0 +1,97 @@
+{
+ "name": "uber",
+ "title": "Uber Eats",
+ "about": "Orders from Uber Eats arrive on the till. Uber must approve your shop's app first: apply at developer.uber.com.",
+ "fields": [
+  {
+   "name": "client",
+   "label": "Client ID"
+  },
+  {
+   "name": "secret",
+   "label": "Client secret",
+   "type": "password",
+   "secret": true
+  }
+ ],
+ "sign": {
+  "header": "x-uber-signature",
+  "of": [
+   "{body}"
+  ]
+ },
+ "event": "event_type",
+ "new": [
+  "orders.notification"
+ ],
+ "gone": [
+  "orders.cancel",
+  "orders.failure"
+ ],
+ "id": "meta.resource_id",
+ "url": "https://api.uber.com",
+ "token": {
+  "url": "https://auth.uber.com/oauth/v2/token",
+  "scope": "eats.order"
+ },
+ "fetch": "resource_href",
+ "order": {
+  "root": [
+   ""
+  ],
+  "ref": [
+   "display_id",
+   "id"
+  ],
+  "name": [
+   "eater.first_name",
+   "customer.name"
+  ],
+  "phone": [
+   "eater.phone"
+  ],
+  "note": [
+   "cart.special_instructions"
+  ],
+  "items": [
+   "cart.items",
+   "carts.0.items"
+  ],
+  "total": [
+   "payment.charges.total.amount"
+  ]
+ },
+ "item": {
+  "code": [
+   "external_data"
+  ],
+  "name": [
+   "title"
+  ],
+  "qty": [
+   "quantity"
+  ],
+  "price": [
+   "price.unit_price.amount",
+   "price.total_price.amount"
+  ]
+ },
+ "answers": {
+  "accepted": {
+   "method": "POST",
+   "path": "/v1/eats/orders/{id}/accept_pos_order",
+   "body": {
+    "reason": "Accepted"
+   }
+  },
+  "refused": {
+   "method": "POST",
+   "path": "/v1/eats/orders/{id}/deny_pos_order",
+   "body": {
+    "reason": {
+     "explanation": "{why}"
+    }
+   }
+  }
+ }
+}

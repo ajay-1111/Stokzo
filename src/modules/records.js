@@ -19,6 +19,7 @@ async function saleHashes(db, ids) {
   const later = by(await db.all(`SELECT sale_id,'extra' AS part,id,kind,service,name,amount,gift_id,refund_of FROM sale_extras WHERE sale_id=ANY(?) ORDER BY id`, ids));
   for (const r of await db.all('SELECT sale_id,id,grams,points_off FROM sale_lines WHERE sale_id=ANY(?) AND (grams IS NOT NULL OR points_off<>0) ORDER BY id', ids)) later.set(r.sale_id, [...later.get(r.sale_id) ?? [], [r.id, r.grams, r.points_off]]);
   for (const r of await db.all('SELECT sale_id,id,gift_id FROM payments WHERE sale_id=ANY(?) AND gift_id IS NOT NULL ORDER BY id', ids)) later.set(r.sale_id, [...later.get(r.sale_id) ?? [], [r.id, r.gift_id]]);
+  for (const [part, sql] of [['tab', 'SELECT sale_id,id,tab_id AS n FROM payments WHERE sale_id=ANY(?) AND tab_id IS NOT NULL ORDER BY id'], ['owed', 'SELECT sale_id,id,tab_id AS n FROM sale_extras WHERE sale_id=ANY(?) AND tab_id IS NOT NULL ORDER BY id'], ['cut', 'SELECT sale_id,id,reduction_id AS n FROM sale_lines WHERE sale_id=ANY(?) AND reduction_id IS NOT NULL ORDER BY id']]) for (const r of await db.all(sql, ids)) later.set(r.sale_id, [...later.get(r.sale_id) ?? [], [part, r.id, r.n]]);
   return new Map(ids.map(i => [i, digest([sales.get(i) ?? null, lines.get(i) ?? [], pays.get(i) ?? [], ...(later.has(i) ? [later.get(i)] : [])])]));
 }
 /** The fingerprint of one sale. */

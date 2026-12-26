@@ -5,6 +5,7 @@ import { sha } from '../shared/tokens.js';
 import { limit } from '../shared/Guard.js';
 import { settings } from '../modules/settings.js';
 import { printDone, savePrinters } from '../modules/devices.js';
+import { appOrder } from '../modules/weborders.js';
 import { demandList, receive, adjust, findByBarcode } from '../modules/stock.js';
 
 /** Programs that sign in with a key instead of a person: the print helper in the shop, and other systems through /api/v1. */
@@ -41,6 +42,7 @@ export class Partners {
           return { sales: rows, next: rows.length === 500 ? rows.at(-1).id : null }; }
         case 'POST /api/v1/stock/deliveries': { may('stock:write'); const b = await body(), lines = []; for (const l of Validator.list(b.lines, 'lines')) lines.push(await product(l)); const r = await receive(ctx, { ...b, lines }); changed(shop.id); return r; }
         case 'POST /api/v1/stock/counts': { may('stock:write'); const b = await body(), out = []; await db.tx(async () => { for (const l of Validator.list(b.lines, 'lines')) out.push(await adjust(ctx, { ...await product(l), reason: 'count' })); }); changed(shop.id); return { counts: out }; }
+        case 'POST /api/v1/orders': { may('orders:write'); const b = await body(), key = await appOrder(ctx, 'partner', { ref: Validator.text(b.reference, 'reference', { max: 60 }), remote: null, name: Validator.text(b.name, 'name', { max: 80 }), phone: Validator.text(b.phone, 'phone', { max: 30, optional: true }), note: Validator.text(b.note, 'note', { max: 300, optional: true }), accepted: false, total: Validator.int(b.total, 'total'), lines: Validator.list(b.lines, 'lines', { max: 100 }).map(l => ({ code: String(l.code ?? ''), name: Validator.text(l.name, 'name', { max: 80 }), qty: Validator.int(l.qty, 'qty', { min: 1, max: 999 }), price: Validator.int(l.price, 'price') })) }); changed(shop.id); return { id: key }; }
         default: return fail('missing', 'Not found', 404);
       }
     });

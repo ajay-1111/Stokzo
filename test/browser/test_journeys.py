@@ -3,26 +3,7 @@ import hashlib
 import json
 from datetime import date, timedelta
 
-from running import money
-
-
-def empty_basket(page) -> None:
-    """Wait until the basket is empty again, which is how a finished sale looks."""
-    page.wait_for_selector(".basket .empty")
-
-
-def open_till(one, float_: str = "100") -> None:
-    """Open the till, and start a shift when it asks for the cash in the drawer."""
-    one.go("till")
-    one.page.click(".item:has-text('Milk')")
-    one.page.click("[data-how=cash]")
-    one.page.wait_for_selector("dialog[open]")
-    if one.page.locator("[name=float]").count():
-        one.page.fill("[name=float]", float_)
-        one.page.click("dialog .go")
-    one.page.wait_for_selector("[name=given]")
-    one.page.click("dialog .go")
-    empty_basket(one.page)
+from running import empty_basket, money, open_till
 
 
 def test_the_wrong_door_says_so(person):

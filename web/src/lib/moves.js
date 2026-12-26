@@ -2,8 +2,10 @@
 import { S, changed, toast } from './store.js';
 import { VIEWS, firstView } from '../screens/views.js';
 
+/** The screens that come in parts. */
+const PARTED = ['manage', 'customers', 'money', 'care', 'helpers'];
 /** Which screen this is, and which part of it, such as "manage/people". It is what the address bar shows after "#/". */
-const place = () => S.view + (S.view === 'devices' && S.step ? `/${S.step}` : ['manage', 'customers'].includes(S.view) && S.tab ? `/${S.tab}` : '');
+const place = () => S.view + (S.view === 'devices' && S.step ? `/${S.step}` : PARTED.includes(S.view) && S.tab ? `/${S.tab}` : '');
 /** May this person open it? */
 const allowed = view => Object.hasOwn(VIEWS, view) && VIEWS[view][1](S.me.user);
 const seen = {}; let here = null;
@@ -33,7 +35,7 @@ export function follow() {
     if (S.dialog || S.busy || S.attempt) { // Back closes a pop-up. It never walks away from a payment.
       history.pushState({ at: here }, '', `#/${here}`); document.querySelector('dialog[open]')?.dispatchEvent(new Event('cancel', { cancelable: true })); return;
     }
-    leaving(); const at = e.state?.at ?? firstView(), ok = open(at); here = ok ? at : null; changed(); if (ok) settle(seen[at] ?? 0);
+    if (S.kiosk) return; leaving(); const at = e.state?.at ?? firstView(), ok = open(at); here = ok ? at : null; changed(); if (ok) settle(seen[at] ?? 0);
   };
   addEventListener('popstate', back);
   return () => { removeEventListener('popstate', back); here = null; };

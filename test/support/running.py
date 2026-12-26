@@ -28,8 +28,8 @@ def free_port() -> int:
 class Shop:
     """One copy of Stokzo with its own database, sample shop, server and advice service."""
 
-    def __init__(self) -> None:
-        """Make the database and fill it with the sample shop. Nothing is running yet."""
+    def __init__(self, **more: str) -> None:
+        """Make the database and fill it with the sample shop. Nothing is running yet. `more` are extra settings for the server."""
         self.name = f"browser_{os.getpid()}_{secrets.token_hex(3)}"
         self.admin = f"{ADMIN}/{self.name}"
         with psycopg.connect(f"{ADMIN}/postgres", autocommit=True) as db:
@@ -55,6 +55,7 @@ class Shop:
             "ADVICE_PORT": str(advice_port),
             "ADVICE_URL": f"http://127.0.0.1:{advice_port}",
             "STOKZO__advice__keepSeconds": "0",
+            **more,
         }
         subprocess.run(["node", "scripts/setup.js", "--demo"], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
         self.sql("UPDATE shops SET alcohol_from='00:00', alcohol_to='00:00'")  # tests can run at any hour
@@ -112,3 +113,22 @@ class Shop:
 def money(text: str) -> int:
     """'£1,234.50' as pence."""
     return round(float(re.sub(r"[^\d.]", "", text)) * 100)
+
+
+def empty_basket(page) -> None:
+    """Wait until the basket is empty again, which is how a finished sale looks."""
+    page.wait_for_selector(".basket .empty")
+
+
+def open_till(one, float_: str = "100") -> None:
+    """Open the till, and start a shift when it asks for the cash in the drawer."""
+    one.go("till")
+    one.page.click(".item:has-text('Milk')")
+    one.page.click("[data-how=cash]")
+    one.page.wait_for_selector("dialog[open]")
+    if one.page.locator("[name=float]").count():
+        one.page.fill("[name=float]", float_)
+        one.page.click("dialog .go")
+    one.page.wait_for_selector("[name=given]")
+    one.page.click("dialog .go")
+    empty_basket(one.page)

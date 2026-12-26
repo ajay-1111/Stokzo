@@ -1,9 +1,10 @@
 // What people see before they sign in: the home page, the two doors, the page behind an emailed link, the privacy notice and the customer's screen.
 import { useEffect, useRef, useState } from 'react';
+import LANGUAGES from '../../../shared/languages/names.json';
 import { ownerArt, counterArt, teamArt, streetArt, moment, trouble } from '../art.js';
 import { api, load } from '../lib/api.js';
 import { A, run } from '../lib/actions.js';
-import { S, changed, toast } from '../lib/store.js';
+import { S, changed, memory, toast } from '../lib/store.js';
 import { calm } from '../lib/look.js';
 import { NAME, gbp } from '../lib/format.js';
 import { hearTill } from '../lib/basket.js';
@@ -20,6 +21,7 @@ export const DOORS = { owner: { title: 'Owner sign-in', line: 'Your shop, from a
 /** The goods in the shop on the home page. */
 const DEMO = [['Merlot 75cl', 'Merlot', 899, 9], ['Pale ale 500ml', 'Pale ale', 250, 12], ['Bag of ice 2kg', 'Ice', 250, 3], ['Salted crisps 150g', 'Crisps', 225, 4]].map(([name, small, price, full]) => ({ name, short: small, price, stock: full, full }));
 const DAY = [['delivery', 'Morning', 'Book in the delivery', 'Scan the boxes and every shelf count goes up.'], ['scan', 'Afternoon', 'Sell, however it scans', 'Cash, card or gift card, with points and age checks built in.'], ['stock', 'Evening', 'Know what is running out', 'The order list is ready before the shelf is empty.'], ['close', 'Close', 'Count up and go home', 'Expected cash against counted cash, then a summary by email.']];
+const MORE = [['basket', 'Orders before they arrive', 'Your own order page, and orders from Uber Eats, Deliveroo and Just Eat, all on one till.'], ['scanner', 'Check a delivery with a photo', 'It reads the invoice, finds what is short or dearer, and writes the message to get it back.'], ['chart', 'See where the money went', 'Losses by cause, bills ahead, and a warning before the bank runs out.'], ['shield', 'Ready for an inspector', 'Daily checks, age checks, recalls and training, in one file you can hand over.'], ['till', 'Self-checkout when it is busy', 'Turn any tablet into a second till. Staff step in only for age checks.'], ['people', 'In the words your team reads', 'The till in English, Hindi, Punjabi, Gujarati, Urdu, Tamil and Polish.']];
 const TROUBLE = [['scan', 'It will not scan', 'Pick a category, type the price, tap a reason. Match it to a product later.'], ['offline', 'The internet drops', 'Sales stay safely on the till and send themselves when it is back.'], ['drawer', 'The drawer will not open', 'The till says so straight away, while the customer is still there.']];
 
 /** A shop that visitors can sell from. */
@@ -55,6 +57,7 @@ export function Front() {
   return <div className="front"><header><Logo /><a className="btn" href="#team">Employee sign-in</a><a className="btn go" href="#owner">Owner sign-in</a></header>
     <section className="hero"><h1>Your whole shop, on one screen</h1><div><p>Stokzo is the till, stockroom and staff room for off-licences and corner shops. Sell something and the shelf, the takings and the order list all change together.</p><Buttons><a className="btn go" href="#owner">I own the shop</a><a className="btn" href="#team">I work here</a>{open && <button type="button" className="btn" id="signup" onClick={() => run('signUp')}>Start a new shop</button>}</Buttons></div><Street /></section>
     <section className="day"><h2>From first delivery to last customer</h2><ol>{DAY.map(([k, w, t, d]) => <li key={k}><div><Art svg={moment(k)} /></div><small>{w}</small><h3>{t}</h3><p>{d}</p></li>)}</ol></section>
+    <section className="also"><h2>And the jobs most shops still do on paper</h2><ul>{MORE.map(([k, t, d]) => <li key={k}><Bit name={k} /><div><h3>{t}</h3><p>{d}</p></div></li>)}</ul></section>
     <Works />
     <section className="doors"><h2>One shop, two ways in</h2>
       <Way to="owner" art={ownerArt()} title="Owner" line="See and run everything, from anywhere." points={['Live sales, profit and VAT', 'Staff, permissions, hours and pay', 'Reports, records and equipment']} go="Owner sign-in" />
@@ -83,7 +86,7 @@ export function Door({ who }) {
   };
   return <Sides who={who} home="#" pic={<Art svg={who === 'team' ? counterArt() : ownerArt()} />} line={d.line}><form id="login" ref={form} onSubmit={enter}><h1>{d.title}</h1><Field label="Email" name="email" type="email" autoComplete="username" required /><Field label="Password" name="password" type="password" autoComplete="current-password" required />
     {code && <label className="field"><span>Code from your authenticator app, or a recovery code</span><input name="code" ref={codeBox} autoComplete="one-time-code" required /></label>}<div className="err" role="alert">{error}</div><button className="go" disabled={busy}>Sign in</button>
-    <div className="ways"><button type="button" className="plain" id="forgot" onClick={() => A.forgot({ email: form.current.elements.email.value })}>Forgotten your password?</button><a href={`#${d.other}`}>{d.swap}</a><a href="#privacy">Privacy</a></div></form></Sides>;
+    <div className="ways"><button type="button" className="plain" id="forgot" onClick={() => A.forgot({ email: form.current.elements.email.value })}>Forgotten your password?</button><a href={`#${d.other}`}>{d.swap}</a>{who === 'team' && <label className="lang"><select aria-label="Language" value={memory.get('lang', 'en')} onChange={e => { memory.set('lang', e.target.value); changed(); }}>{Object.entries(LANGUAGES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}<a href="#privacy">Privacy</a></div></form></Sides>;
 }
 /** The page behind a link in an email: choose a password, and a PIN when joining. */
 export function LinkPage({ token, done }) {

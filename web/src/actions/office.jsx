@@ -99,7 +99,7 @@ Object.assign(A, {
   category: d => { const c = S.me.categories.find(x => x.id === Number(d.id)) ?? {}; return ask({ title: c.id ? 'Change category' : 'Add category', body: <><NameBox label="Name" name="name" value={c.name} required maxLength="40" /><Select label="VAT" name="vatRate" options={S.me.rules.vatRates.map(v => [v, v ? `${v}%` : 'No VAT'])} value={c.vat_rate ?? S.me.rules.vatRates.at(-1)} /><Select label="Age check" name="rule" options={Object.entries(S.me.rules.age).map(([k, v]) => [k, v.label])} value={c.rule ?? 'none'} /></>, save: async f => { await api('/categories', { id: c.id, name: f.name, rule: f.rule, vatRate: Number(f.vatRate) }); await reloadMe(); toast(c.id ? 'Category saved' : 'Category added'); refresh(); } }); },
   /** Choose and set up any plug-in. It is tried before it is switched on. */
   connect: async d => {
-    const k = S.data.integrations.find(i => i.kind === d.kind), pic = { payments: 'card', catalogue: 'scanner', events: 'chart' }[k.kind]; let extra = {}, kept, question = null;
+    const k = S.data.integrations.find(i => i.kind === d.kind), pic = { payments: 'card', catalogue: 'scanner', events: 'chart', accounts: 'chart', alerts: 'phone', shelf: 'printer' }[k.kind] ?? 'van'; let extra = {}, kept, question = null;
     for (;;) {
       const r = await ask({ title: question ? 'One more choice' : k.title, pic, ok: question ? 'Use this one' : 'Check and save',
         body: !question ? <PlugForm k={k} first={d.provider} /> : question.options.length ? <Choices legend="Found on your account" name={question.field} options={question.options.map(o => [o.id, `${o.name}${o.online === false ? ' (switched off)' : ''}`])} /> : <p>Nothing was found on that account yet. Add it there, then come back.</p>,

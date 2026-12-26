@@ -1,0 +1,106 @@
+{
+ "name": "deliveroo",
+ "title": "Deliveroo",
+ "about": "Orders from Deliveroo arrive on the till. Deliveroo must approve your shop's app first: ask at developers.deliveroo.com.",
+ "fields": [
+  {
+   "name": "client",
+   "label": "Client ID"
+  },
+  {
+   "name": "secret",
+   "label": "Client secret",
+   "type": "password",
+   "secret": true
+  },
+  {
+   "name": "hook",
+   "label": "Webhook secret",
+   "type": "password",
+   "secret": true
+  }
+ ],
+ "sign": {
+  "header": "x-deliveroo-hmac-sha256",
+  "secret": "hook",
+  "of": [
+   "{x-deliveroo-sequence-guid} {body}",
+   "{x-deliveroo-sequence-guid} \n {body}"
+  ]
+ },
+ "event": "event",
+ "new": [
+  "order.new"
+ ],
+ "gone": [],
+ "goneWhen": {
+  "path": "body.order.status",
+  "is": [
+   "canceled",
+   "cancelled",
+   "rejected"
+  ]
+ },
+ "id": "body.order.id",
+ "url": "https://api.developers.deliveroo.com",
+ "token": {
+  "url": "https://auth.developers.deliveroo.com/oauth2/token"
+ },
+ "order": {
+  "root": [
+   "body.order"
+  ],
+  "ref": [
+   "order_number",
+   "display_id",
+   "id"
+  ],
+  "name": [
+   "customer.first_name"
+  ],
+  "phone": [
+   "customer.contact_number"
+  ],
+  "note": [
+   "order_notes"
+  ],
+  "items": [
+   "items"
+  ],
+  "total": [
+   "total_price.fractional"
+  ]
+ },
+ "item": {
+  "code": [
+   "pos_item_id"
+  ],
+  "name": [
+   "name"
+  ],
+  "qty": [
+   "quantity"
+  ],
+  "price": [
+   "unit_price.fractional"
+  ]
+ },
+ "answers": {
+  "accepted": {
+   "method": "PATCH",
+   "path": "/order/v1/orders/{id}",
+   "body": {
+    "status": "accepted"
+   }
+  },
+  "refused": {
+   "method": "PATCH",
+   "path": "/order/v1/orders/{id}",
+   "body": {
+    "status": "rejected",
+    "reject_reason": "other",
+    "notes": "{why}"
+   }
+  }
+ }
+}

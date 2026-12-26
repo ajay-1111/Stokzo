@@ -7,9 +7,12 @@ import { now, fromNow, local, addDays, niceDay } from '../shared/Clock.js';
 import { gbp } from '../shared/Money.js';
 import { audit } from '../shared/AuditTrail.js';
 import { amountText, barcodeForms, normaliseScan, weighTotal } from '../../shared/rules.js';
-import { queueEmail, queueEvent, addressOf } from './notify.js';
+import { queueEmail, queueEvent, queueShelf as shelfQueue, addressOf } from './notify.js';
 import { settings, integration } from './settings.js';
+import { recalled } from './care.js';
 
+/** Tell electronic shelf labels a price, if the shop has them. */
+export const queueShelf = async (ctx, p) => { if ((await settings(ctx.db, ctx.shop.id)).shelf.provider !== 'none') await shelfQueue(ctx, p); };
 /** Record stock going in or out. items: [{ productId, qty }]. Always in the same order, so two tills never block each other. */
 export const moveStock = (db, shopId, items, reason, ref, userId, note = null) => (items.length
   ? db.run(`INSERT INTO stock_movements (shop_id,product_id,qty,reason,ref,note,user_id,at) SELECT ?,x."productId",x.qty,?,?,?,?,? FROM jsonb_to_recordset(?::jsonb) AS x("productId" int, qty int) ORDER BY x."productId"`, shopId, reason, ref, note, userId, now(), JSON.stringify(items)) : 0);
@@ -23,8 +26,8 @@ export async function findByBarcode(db, code) {
   const forms = barcodeForms(normaliseScan(code)), rows = await db.all('SELECT code,product_id FROM barcodes WHERE code=ANY(?)', forms);
   return forms.map(f => rows.find(r => r.code === f)?.product_id).find(Boolean) ?? null;
 }
-/** Some nations do not allow alcohol to be sold cheaper in quantity. */
-export const multibuyBanned = (shop, p) => (config.age.multibuyBanned[shop.nation] ?? []).includes(p.rule);
+/** Tobacco and vapes may never be promoted, and some nations do not allow alcohol to be sold cheaper in quantity. */
+export const multibuyBanned = (shop, p) => ['all', shop.nation].some(k => config.age.multibuyBanned[k]?.includes(p.rule));
 /** Offers that apply today, leaving out any product that may not be in one. */
 export async function liveDeals(db, shop, day, products = null) {
   const deals = await db.all('SELECT id,name,qty,price,product_ids AS "productIds" FROM deals WHERE active=1 AND (starts_on IS NULL OR starts_on<=?) AND (ends_on IS NULL OR ends_on>=?) ORDER BY id', day, day);
@@ -58,17 +61,18 @@ export async function demandList(db, shopId) {
 export async function products({ db, shop, user }) {
   const codes = new Map();
   for (const b of await db.all('SELECT code,product_id FROM barcodes ORDER BY code')) codes.set(b.product_id, [...(codes.get(b.product_id) ?? []), b.code]);
+  const stopped = await recalled(db);
   return (await demandList(db, shop.id)).map(p => {
     const offer = !multibuyBanned(shop, p);
     const o = { id: p.id, name: p.name, categoryId: p.category_id, category: p.category, rule: p.rule, price: p.price, offerQty: offer ? p.offer_qty : null, offerPrice: offer ? p.offer_price : null,
       quick: p.quick_key, stock: p.stock, low: p.low, reorderAt: p.reorderAt, suggest: p.suggest, perDay: p.perDay, supplier: p.supplier, supplierId: p.supplier_id,
-      caseSize: p.case_size, soldBy: p.sold_by, safety: p.safety_stock, keyItem: p.key_item, codes: codes.get(p.id) ?? [] };
+      caseSize: p.case_size, soldBy: p.sold_by, safety: p.safety_stock, keyItem: p.key_item, codes: codes.get(p.id) ?? [], container: p.container, containers: p.containers, marked: p.marked_price, daily: !!p.daily, online: !!p.online, recalled: stopped.get(p.id) ?? null };
     return user.role === 'staff' ? o : { ...o, cost: p.cost, floor: p.floor_price, labelDue: p.label_price !== p.price };
   });
 }
 
 /** A stored product in the shape saveProduct() takes, so one part can be changed and the rest kept. */
-export const currentAs = p => ({ id: p.id, name: p.name, categoryId: p.category_id, supplierId: p.supplier_id, price: p.price, cost: p.cost, floor: p.floor_price, offerQty: p.offer_qty, offerPrice: p.offer_price, caseSize: p.case_size, safety: p.safety_stock, keyItem: p.key_item, quick: p.quick_key, active: !!p.active, soldBy: p.sold_by });
+export const currentAs = p => ({ id: p.id, name: p.name, categoryId: p.category_id, supplierId: p.supplier_id, price: p.price, cost: p.cost, floor: p.floor_price, offerQty: p.offer_qty, offerPrice: p.offer_price, caseSize: p.case_size, safety: p.safety_stock, keyItem: p.key_item, quick: p.quick_key, active: !!p.active, soldBy: p.sold_by, container: p.container, containers: p.containers, marked: p.marked_price, daily: !!p.daily, online: !!p.online });
 /** Add a product or change one. Prices below the lowest legal price are refused. */
 export async function saveProduct(ctx, b) {
   const { db, shop, user } = ctx;
@@ -78,19 +82,19 @@ export async function saveProduct(ctx, b) {
     const supplier = b.supplierId ? (await db.get('SELECT id FROM suppliers WHERE id=?', id(b.supplierId)))?.id ?? fail('invalid', 'Supplier not found') : null;
     const oq = b.offerQty ? int(b.offerQty, 'Offer quantity', { min: 2, max: 99 }) : null, op = oq ? int(b.offerPrice, 'Offer price', { min: 1 }) : null;
     if (cat.rule === 'alcohol' && (price < floor || (oq && op < floor * oq))) fail('below_floor', 'That price or offer is below the lowest legal price', 409);
-    if (oq && multibuyBanned(shop, cat)) fail('multibuy', 'Alcohol cannot be sold cheaper in quantity here', 409);
+    if (oq && multibuyBanned(shop, cat)) fail('multibuy', cat.rule === 'alcohol' ? 'Alcohol cannot be sold cheaper in quantity here' : 'Tobacco and vapes may not be put on offer', 409);
     const soldBy = oneOf(b.soldBy ?? 'each', 'Sold by', ['each', 'weight']);
     if (soldBy === 'weight' && (oq || config.age.rules[cat.rule]?.minimum)) fail('weight', oq ? 'Offers are for items, not for things sold by weight' : 'Things with an age check are sold by the item, not by weight', 409);
-    const v = [name, cat.id, supplier, price, cost, floor, oq, op, int(b.caseSize ?? 1, 'Case size', { min: 1, max: most(soldBy, 999) }), int(b.safety ?? 0, 'Spare stock', { max: most(soldBy, 9999) }), b.keyItem ? 1 : 0, b.quick ? 1 : 0, b.active === false ? 0 : 1, soldBy];
+    const v = [name, cat.id, supplier, price, cost, floor, oq, op, int(b.caseSize ?? 1, 'Case size', { min: 1, max: most(soldBy, 999) }), int(b.safety ?? 0, 'Spare stock', { max: most(soldBy, 9999) }), b.keyItem ? 1 : 0, b.quick ? 1 : 0, b.active === false ? 0 : 1, soldBy, oneOf(b.container ?? 'none', 'Container', ['none', 'plastic', 'metal', 'glass']), int(b.containers ?? 1, 'Containers in each', { min: 1, max: 99 }), b.marked ? int(b.marked, 'Price printed on the pack', { min: 1 }) : null, b.daily ? 1 : 0, b.online === false ? 0 : 1];
     let key = b.id == null ? null : id(b.id), undo;
     if (key != null) {
       const old = await db.get('SELECT * FROM products WHERE id=? FOR UPDATE', key) ?? fail('missing', 'Product not found', 404);
       if (old.sold_by !== soldBy && (await db.get('SELECT qty FROM stock_levels WHERE product_id=?', key))?.qty) fail('weight', 'Count its stock to zero first. Items and weights are counted differently.', 409);
-      await db.run('UPDATE products SET name=?,category_id=?,supplier_id=?,price=?,cost=?,floor_price=?,offer_qty=?,offer_price=?,case_size=?,safety_stock=?,key_item=?,quick_key=?,active=?,sold_by=? WHERE id=?', ...v, key);
+      await db.run('UPDATE products SET name=?,category_id=?,supplier_id=?,price=?,cost=?,floor_price=?,offer_qty=?,offer_price=?,case_size=?,safety_stock=?,key_item=?,quick_key=?,active=?,sold_by=?,container=?,containers=?,marked_price=?,daily=?,online=? WHERE id=?', ...v, key);
       if (old.price !== price || old.cost !== cost) await audit(db, shop.id, user.id, 'price_change', key, { from: old.price, to: price, costFrom: old.cost, costTo: cost });
       const changes = changesIn(old, await db.get('SELECT * FROM products WHERE id=?', key)); if (Object.keys(changes).length) undo = await canUndo(ctx, 'edit', `Change to ${name}`, { rows: [{ table: 'products', id: key, name, changes }] });
     } else {
-      key = await db.insert('INSERT INTO products (name,category_id,supplier_id,price,cost,floor_price,offer_qty,offer_price,case_size,safety_stock,key_item,quick_key,active,sold_by,shop_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', ...v, shop.id);
+      key = await db.insert('INSERT INTO products (name,category_id,supplier_id,price,cost,floor_price,offer_qty,offer_price,case_size,safety_stock,key_item,quick_key,active,sold_by,container,containers,marked_price,daily,online,shop_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', ...v, shop.id);
       await audit(db, shop.id, user.id, 'product_added', key, { name, price });
       if (b.openingStock) await moveStock(db, shop.id, [{ productId: key, qty: int(b.openingStock, 'Opening stock', { max: most(soldBy, 99999) }) }], 'opening', null, user.id);
       undo = await canUndo(ctx, 'edit', `Added ${name}`, { added: [key] });
@@ -106,7 +110,8 @@ export async function saveProduct(ctx, b) {
     }
     const lookup = await integration(db, shop.id, 'catalogue'); if (lookup.plugin.learn) await lookup.plugin.learn(ctx, { name, codes: b.codes ?? [] });
     await queueEvent(ctx, 'product.saved', { id: key, name, price, codes: b.codes ?? [] });
-    return { id: key, undo };
+    if (v[12]) await queueShelf(ctx, { id: key, name, price, offerQty: oq, offerPrice: op, soldBy, codes: (await db.all('SELECT code FROM barcodes WHERE product_id=? ORDER BY code', key)).map(c => c.code) });
+    return { id: key, undo, warning: v[16] && price > v[16] ? `The pack says ${gbp(v[16])}. Charging more than the printed price can break pricing rules.` : undefined };
   });
 }
 

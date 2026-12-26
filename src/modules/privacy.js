@@ -21,6 +21,9 @@ export const HOLDS = [
   { what: 'Name, phone, email, points and what you bought', who: 'Loyalty customers', why: 'To run the points you asked to join', basis: 'Consent', keep: `Until you ask us to remove it, or ${R.customerMonths} months after your last visit` },
   { what: 'An email address for a receipt', who: 'Customers', why: 'To send the receipt you asked for', basis: 'Contract', keep: '7 days, then deleted. It is never used for anything else' },
   { what: 'Gift cards', who: 'Customers', why: 'To know what is left on each one', basis: 'Contract', keep: 'The last four digits and the balance. No name is kept' },
+  { what: 'Name and phone number on a tab', who: 'Customers who owe the shop', why: 'To know who owes what', basis: 'Contract', keep: `Until the tab is paid and closed, then ${R.shopperDays} days` },
+  { what: 'Name, phone number and order', who: 'Customers who order ahead', why: 'To get the order ready and hand it over', basis: 'Contract', keep: `${R.shopperDays} days after it is finished` },
+  { what: 'Training, licences and right to work dates', who: 'Staff', why: 'Licensing and employment law', basis: 'Legal obligation', keep: 'Until the owner erases your details' },
   { what: 'Card payments', who: 'Customers', why: 'To take payment', basis: 'Contract', keep: 'Only the amount and a reference. Card numbers never reach this app' },
 ];
 /** The public privacy notice for the app, or for one shop when somebody is signed in. */
@@ -39,6 +42,7 @@ export async function dataAbout(db, userId) {
     payslips: await db.all(`SELECT id,period_from,period_to,pay_date,minutes,gross,tax,ni,pension,other_deductions,other_note,net,correction_of,correction_note,issued_at FROM payslips WHERE user_id=? AND status='issued' ORDER BY pay_date`, u.id),
     signIns: await db.all('SELECT at,event,ip,device FROM security_events WHERE user_id=? ORDER BY id', u.id), devices: await db.all('SELECT device,created_at,seen_at FROM sessions WHERE user_id=?', u.id),
     work: await db.get(`SELECT COUNT(*) FILTER (WHERE kind='sale') AS sales, COUNT(*) FILTER (WHERE kind='refund') AS refunds, MIN(created_at) AS first, MAX(created_at) AS last FROM sales WHERE user_id=?`, u.id),
+    file: (await db.all('SELECT kind,name,done_on,expires_on,note_enc FROM staff_records WHERE user_id=? AND removed_at IS NULL ORDER BY done_on', u.id)).map(({ note_enc, ...r }) => ({ ...r, note: note_enc && db.vault.unlock(note_enc, 'staff') })), checks: await db.all('SELECT at,name,value::float8,ok,note FROM check_results WHERE user_id=? ORDER BY id', u.id),
     drawer: await db.all('SELECT kind,amount,reason,at FROM drawer_events WHERE user_id=? ORDER BY at', u.id), actions: await db.all('SELECT at,action,entity FROM audit_log WHERE user_id=? ORDER BY id DESC LIMIT 20000', u.id),
     whyWeHoldIt: HOLDS,
   };
@@ -70,8 +74,8 @@ export async function erase({ db, shop, user }, b) {
     const last = await db.get('SELECT MAX(pay_date) d FROM payslips WHERE user_id=?', u.id), worked = await db.get('SELECT MAX(started_at) d FROM time_entries WHERE user_id=?', u.id), until = [last.d, worked.d?.slice(0, 10)].filter(Boolean).sort().at(-1);
     const keep = until && `${Number(until.slice(0, 4)) + R.payYears}${until.slice(4)}`.replace('-02-29', '-02-28');
     if (keep) await db.run('INSERT INTO retained_people (user_id,shop_id,data_enc,keep_until) VALUES (?,?,?,?)', u.id, shop.id, db.vault.lock(JSON.stringify({ name: u.name }), 'retained'), addDays(keep, 1));
-    await db.run(`UPDATE users SET name=?,email_hash=NULL,email_enc=NULL,password_hash=NULL,pin_hash=NULL,totp_secret=NULL,totp_on=0,recovery=NULL,perms=NULL,pay_rate=0,stock_alerts=0,erased_at=now() WHERE id=?`, `Former employee ${u.id}`, u.id);
-    await db.run('UPDATE time_entries SET query=NULL WHERE user_id=?', u.id); await db.run('UPDATE rota SET note=NULL WHERE user_id=?', u.id);
+    await db.run(`UPDATE users SET name=?,email_hash=NULL,email_enc=NULL,password_hash=NULL,pin_hash=NULL,help_hash=NULL,totp_secret=NULL,totp_on=0,recovery=NULL,perms=NULL,pay_rate=0,stock_alerts=0,erased_at=now() WHERE id=?`, `Former employee ${u.id}`, u.id);
+    await db.run('UPDATE staff_records SET note_enc=NULL,removed_at=COALESCE(removed_at,now()) WHERE user_id=?', u.id); await db.run('UPDATE time_entries SET query=NULL WHERE user_id=?', u.id); await db.run('UPDATE rota SET note=NULL WHERE user_id=?', u.id);
     await endSessions(db, u.id); await db.run('DELETE FROM user_tokens WHERE user_id=?', u.id); await db.run('DELETE FROM shop_access WHERE user_id=?', u.id);
     await audit(db, shop.id, user.id, 'person_erased', u.id, { payRecordsUntil: keep ?? null });
     return { ok: true, keptUntil: keep ?? null };

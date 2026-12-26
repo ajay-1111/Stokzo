@@ -25,7 +25,7 @@ test('settings are checked, and only owners change them', async () => {
 });
 test('categories belong to one shop', async () => { assert.ok((await t.call('owner', '/api/categories', { name: 'Kegs', vatRate: 20, rule: 'alcohol' })).id); assert.equal((await t.call('owner', '/api/categories', { name: 'kegs', vatRate: 20, rule: 'none' })).code, 'exists'); assert.equal((await t.call('owner', '/api/categories', { name: 'Q', vatRate: 7, rule: 'none' })).status, 400); assert.equal((await t.call('owner', '/api/categories', { name: 'Q', vatRate: 5, rule: 'magic' })).status, 400); });
 test('the set-up screen describes every plug-in and never shows a secret', async () => {
-  const s = await t.call('owner', '/api/settings'); assert.deepEqual(s.integrations.map(i => i.kind), ['payments', 'catalogue', 'events']); assert.deepEqual(s.integrations[0].plugins.map(p => p.name), ['separate', 'simulator', 'dojo', 'revolut', 'square', 'sumup', 'stripe', 'gateway']);
+  const s = await t.call('owner', '/api/settings'); assert.deepEqual(s.integrations.map(i => i.kind), ['payments', 'catalogue', 'events', 'accounts', 'alerts', 'shelf', 'deliveroo', 'justeat', 'uber']); assert.deepEqual(s.integrations[0].plugins.map(p => p.name), ['separate', 'simulator', 'dojo', 'revolut', 'square', 'sumup', 'stripe', 'gateway']);
   assert.equal((await choose('payments', 'nope')).status, 400); assert.equal((await choose('nope', 'none')).status, 400); assert.equal((await choose('payments', 'separate', {}, 'wrong')).status, 403); assert.equal((await choose('payments', 'gateway', { url: 'ftp://x', secret: SECRET })).status, 400);
 });
 test('any other payment company through a signed bridge: take, repeat, decline, unclear and refund', async () => {

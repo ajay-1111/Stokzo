@@ -15,11 +15,17 @@ MOUSE = {  # laptops and monitors, including a laptop zoomed in to 200%
     "monitor": (1920, 1080), "large monitor": (2560, 1440), "very wide monitor": (3440, 1440), "4K monitor": (3840, 2160),
 }
 VIEWS = {
-    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "customers", "setup", "mine"],
-    "staff": ["home", "till", "stock", "rota", "mine"],
+    "owner": ["dashboard", "till", "stock", "orders", "reports", "team", "rota", "fix", "log", "shops", "privacy", "devices", "manage", "customers", "money", "care", "helpers", "online", "neighbours", "setup", "mine"],
+    "staff": ["home", "till", "online", "stock", "helpers", "care", "rota", "mine"],
 }
 # Buttons that act straight away instead of opening a pop-up, or leave the page.
-NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drop", "findPrinters", "drawer", "clear", "park", "points", "noCustomer", "unpark", "jump", "save", "inviteAgain", "sent"}
+NOT_POPUPS = {"go", "reload", "logout", "clock", "week", "weekCopy", "leaveYes", "leaveNo", "leaveStop", "requestSeen", "everyoneOut", "shopOpen", "copyOrder", "orderFile", "checkRecords", "test", "tap", "add", "more", "less", "drop", "findPrinters", "drawer", "clear", "park", "points", "noCustomer", "unpark", "jump", "save", "inviteAgain", "sent"} | {
+    "billPaid", "booksConnect", "booksSend", "lawDone", "copyLink", "orderState", "orderSell", "noOrder", "groupClose", "groupAnswer", "cutEnd", "askDone"}
+PARTED = ("customers", "money", "care", "helpers")  # each part has its own buttons
+# Something waiting on the screens that are empty in a new shop.
+BUSY = """async who => { const send = async (path, body) => { const r = await fetch('/api' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw new Error(path + ': ' + await r.text()); return r.json(); };
+  await send('/shop/corner-cellar/orders', { id: crypto.randomUUID(), name: 'Jo Green', phone: '07700900222', lines: [{ productId: 9, qty: 2 }] });
+  if (who === 'owner') { await send('/groups', { name: 'High Street shops ' + Math.random(), contact: 'Priya' }); const g = (await (await fetch('/api/groups')).json()).list.at(-1); await send('/groups/post', { circleId: g.id, kind: 'bulk', name: 'Crisps, one whole pallet', qty: 100, price: 60, until: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10) }); } }"""
 KINDS = pytest.mark.parametrize("touch,sizes", [(True, TOUCH), (False, MOUSE)], ids=["touch", "mouse"])
 
 
@@ -60,6 +66,7 @@ def test_every_screen_and_popup(person, shop, touch, sizes, who):
     shop.sql("INSERT INTO gift_cards (org_id,shop_id,code_hash,last4,balance,expires_on) VALUES (1,1,gen_random_uuid()::text,'1234',2500,now()+interval '2 years')")
     one, wrong, done = start(person, touch, who), [], set()
     page = one.page
+    page.evaluate(BUSY, who)
 
     def popups(place: str) -> None:
         """Press every button that has not been pressed yet and measure the pop-up it opens."""
@@ -93,10 +100,63 @@ def test_every_screen_and_popup(person, shop, touch, sizes, who):
             part.click()
             page.wait_for_timeout(80)
             wrong += check(page, touch, sizes, f"{view}, {part.inner_text().splitlines()[0]}")
-            if view == "customers":  # each part has its own buttons
+            if view in PARTED:
                 popups(view)
         popups(view)
     assert len(done) >= (30 if who == "owner" else 10), f"only {len(done)} pop-ups were found: {sorted(done)}"
+    assert not wrong, f"{len(wrong)} out of line\n" + "\n".join(wrong)
+
+
+@KINDS
+def test_the_order_page_and_self_checkout(person, touch, sizes):
+    """The two screens customers use by themselves, empty and with something chosen."""
+    them, wrong = start(person, touch), []
+    page = them.page
+    them.open("#order=corner-cellar")
+    page.wait_for_selector(".picks")
+    wrong += check(page, touch, sizes, "order page")
+    page.set_viewport_size({"width": 1366, "height": 768})
+    for name in ("Merlot 75cl", "Cola 500ml"):
+        page.click(f"[aria-label='Add {name}']")
+    wrong += check(page, touch, sizes, "order page, with a basket")
+    one = start(person, touch, "staff")
+    page = one.page
+    one.go("till")
+    if page.locator("[data-act=startShift]").count():
+        page.click("[data-act=startShift]")
+        page.fill("[name=float]", "100")
+        page.click("dialog .go")
+    page.click("[data-act=kioskStart]")
+    page.fill("[name=pin]", "3333")
+    page.click("dialog .go")
+    page.wait_for_selector(".self h1")
+    wrong += check(page, touch, sizes, "self-checkout")
+    page.set_viewport_size({"width": 1366, "height": 768})
+    for code in ("5000000000098", "5000000000043", "5000000000111"):
+        page.fill(".self form input", code)
+        page.press(".self form input", "Enter")
+    wrong += check(page, touch, sizes, "self-checkout, with a basket")
+    page.set_viewport_size({"width": 1366, "height": 768})
+    page.click("[data-act=kioskAge]")
+    page.wait_for_selector("dialog[open]")
+    wrong += check(page, touch, sizes, "self-checkout, age check")
+    assert not wrong, f"{len(wrong)} out of line\n" + "\n".join(wrong)
+
+
+@KINDS
+@pytest.mark.parametrize("lang", ["ta", "pl", "ur"])  # the longest words, and one written from right to left
+def test_other_languages_fit(person, shop, touch, sizes, lang):
+    """The staff screens stay in line when the words are longer."""
+    one, wrong = start(person, touch, "staff"), []
+    shop.sql("UPDATE users SET lang=%s WHERE role='staff'", lang)
+    one.page.reload()
+    one.page.wait_for_function(f"() => document.documentElement.lang === '{lang}'")
+    for view in ("till", "care", "mine"):
+        one.page.set_viewport_size({"width": 1366, "height": 768})
+        one.go(view)
+        one.page.wait_for_load_state("networkidle")
+        wrong += check(one.page, touch, sizes, f"{lang}, {view}")
+    shop.sql("UPDATE users SET lang=NULL")
     assert not wrong, f"{len(wrong)} out of line\n" + "\n".join(wrong)
 
 

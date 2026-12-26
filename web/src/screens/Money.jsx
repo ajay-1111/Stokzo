@@ -1,0 +1,50 @@
+// The owner's money: what was lost, what must be paid, whether it can be, and what a change would do.
+import { useState } from 'react';
+import { api } from '../lib/api.js';
+import { S, daysAgo, today } from '../lib/store.js';
+import { day, gbp, many, pence } from '../lib/format.js';
+import { Act, Buttons, Choices, Dates, Field, Money as Pounds, Nothing, Panel, ProductPick, Row, Select, Table } from '../ui/controls.jsx';
+import { loaded, parted } from './loaded.jsx';
+
+/** The dates a page was last asked for, or some days up to today. */
+const span = (k, n) => { const s = S[k] ?? { from: daysAgo(n), to: today() }; return `from=${s.from}&to=${s.to}`; };
+/** A bar for how big something is beside the biggest. */
+const Share = ({ of, all }) => <i className="tube" style={{ '--f': `${all ? Math.round((of / all) * 100) : 0}%` }} />;
+/** Where the money went. */
+const Lost = loaded(async () => ({ d: await api(`/losses?${span('lost', 6)}`) }), ({ d }) => <Panel title="Where did my money go?"><Dates keep="lost" from={d.from} to={d.to} />
+  <div className="big">{gbp(d.total)}</div><p>{gbp(d.perDay)} a day{d.sales > 0 && `, which is ${d.share}% of sales`}. {d.before > 0 ? `The ${many(d.days, 'day')} before: ${gbp(d.before)}.` : ''}</p>
+  <Table heads={['What happened', '#Times', '#Lost', '']} rows={d.list.map(l => [<><b>{l.label}</b><Share of={l.amount} all={d.total} /></>, l.count, gbp(l.amount), <Act act="go" view={l.view}>Do something</Act>])} none="Nothing was lost between these dates, or nothing was written down." pic="shield" /><p className="muted">Stock is at what you paid for it. The more often you count, the more this can tell you.</p></Panel>);
+/** Bills to pay. */
+const Bills = loaded(async () => ({ d: await api('/bills') }), ({ d }) => <Panel title="Bills"><p>{d.owed ? `${gbp(d.owed)} still to pay.` : 'Nothing to pay.'} {d.late > 0 && <span className="bad">{many(d.late, 'bill')} late.</span>}</p><Act act="bill" look="go">Add a bill</Act>
+  <Table heads={['Bill', 'Pay by', '#Amount', '']} rows={d.list.map(b => [<><b>{b.name}</b>{!b.paidOn && b.dueOn < d.today && <span className="tag"> Late</span>}<br /><span className="muted">{d.categories[b.category]}{b.repeats !== 'none' && `, ${b.repeats}`}</span></>, b.paidOn ? `Paid ${day(b.paidOn)}` : day(b.dueOn), gbp(b.amount), <Buttons><Act act="billPaid" id={b.id} paid={!b.paidOn}>{b.paidOn ? 'Not paid' : 'Paid'}</Act>{!b.paidOn && <><Act act="bill" id={b.id}>Edit</Act><Act act="billDrop" id={b.id} look="plain">Remove</Act></>}</Buttons>])} none="Add rent, power, insurance and the rest, so profit is the real profit." pic="receipt" /></Panel>);
+/** The bank balance over the next weeks, as a line. */
+function BankLine({ days }) {
+  const v = days.map(d => d.balance), top = Math.max(0, ...v), low = Math.min(0, ...v), y = n => 96 - ((n - low) / (top - low || 1)) * 90, x = i => (i / (days.length - 1)) * 300;
+  return <svg className="ahead" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={`Lowest ${gbp(Math.min(...v))}, highest ${gbp(Math.max(...v))}`}><path className="fill" d={`M0 ${y(0)}${v.map((n, i) => `L${x(i).toFixed(1)} ${y(n).toFixed(1)}`).join('')}L300 ${y(0)}Z`} /><path className="zero" d={`M0 ${y(0)}H300`} /><path className="line" d={`M${v.map((n, i) => `${x(i).toFixed(1)} ${y(n).toFixed(1)}`).join('L')}`} /></svg>;
+}
+/** Can the bills be paid? */
+const Ahead = loaded(async () => ({ d: await api('/cash-ahead') }), ({ d }) => (!d.ready ? <Panel title="Can I pay?"><Nothing pic="cash">Type what is in the bank today. Stokzo adds your usual takings, takes away bills, wages, stock and VAT, and warns you if it runs out.</Nothing><Act act="cashSet" look="go">Type my bank balance</Act></Panel>
+  : <Panel title="Can I pay?"><div className="big">{d.short ? `Money may run out on ${day(d.short)}` : `Yes, for the next ${d.days.length - 1} days`}</div><p>The lowest point is {gbp(d.low.balance)} on {day(d.low.day)}. It starts from {gbp(d.balance)} on {day(d.asOf)}.</p><BankLine days={d.days} /><p className="ends muted"><span>{day(d.days[0].day)}</span><span>{day(d.days.at(-1).day)}</span></p><Act act="cashSet">Update my bank balance</Act>
+    <h3>Going out</h3><Table heads={['When', 'What', '#Amount']} rows={d.big.map(o => [day(o.day), o.name, gbp(o.amount)])} none="Nothing planned." /><p className="muted">A guess from your last few weeks. {!d.learned && 'There are not enough sales yet, so it is very rough. '}Big one-off costs are not in it unless you add them as bills.</p></Panel>));
+/** What the answer means, in one line. */
+const Answer = ({ r }) => <div role="status"><div className="big">{r.change >= 0 ? '+' : ''}{gbp(r.change)} a month</div>
+  {r.kind === 'price' && <><p>You sell about {r.sold} a month now, and make {gbp(r.before)}. With the new price, this assumes {r.fewer >= 0 ? `${r.fewer}% fewer` : `${-r.fewer}% more`} are sold, and you make {gbp(r.after)}.</p>{r.breakEven != null && <p>You would still be better off unless more than {r.breakEven}% of people stop buying it.</p>}{r.belowFloor && <p className="bad">That is below the lowest legal price.</p>}{r.overMarked && <p className="bad">That is more than the price printed on the pack.</p>}</>}
+  {r.kind === 'wage' && <><p>{r.from ? `The new minimum wage starts on ${day(r.from)}.` : 'If everybody is paid this much more.'} Before employer’s National Insurance and pension.</p><Table heads={['Person', '#Hours a week', '#Now', '#Then', '#A month']} rows={r.list.map(p => [p.name, p.hours, gbp(p.was), gbp(p.rate), gbp(p.cost)])} none="Nobody is paid by the hour." /></>}
+  {r.kind === 'hour' && <p>{r.near == null ? 'There are no sales near that hour to learn from.' : r.open ? `Guessed from your ${r.near}:00 hour, it could make ${gbp(r.earn)} before wages of ${gbp(r.wage)}.` : `You make about ${gbp(r.earn)} in that hour now, and would save wages of ${gbp(r.wage)}.`}</p>}</div>;
+/** Try a change before making it. */
+function Try() {
+  const [kind, pick] = useState('price'), [r, show] = useState(null), [bad, say] = useState('');
+  /** Ask what it would do. */
+  const go = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); say(''); try { show(await api('/try', { kind, ...(kind === 'price' ? { productId: Number(f.productId), price: pence(f.price, 'New price'), ...(f.fewer ? { fewer: Number(f.fewer) } : {}) } : kind === 'wage' ? (f.how === 'min' ? { toMinimum: true } : { more: pence(f.more || '0', 'More an hour') }) : { hour: Number(f.hour), staff: Number(f.staff), open: f.how === 'open', ...(f.part ? { part: Number(f.part) } : {}) }) })); } catch (x) { show(null); say(x.message); } };
+  return <Panel title="Try it first"><p>See what a change could do to profit. Nothing in the shop changes.</p><div className="tabs" role="group" aria-label="What to try">{[['price', 'A price'], ['wage', 'Wages'], ['hour', 'Opening hours']].map(([k, t]) => <button type="button" key={k} data-try={k} aria-pressed={k === kind} onClick={() => { pick(k); show(null); }}>{t}</button>)}</div>
+    <form key={kind} className="tryit" onSubmit={go}>{kind === 'price' && <><ProductPick /><Row><Pounds label="New price" name="price" required /><Field label="How many fewer would sell, in % (leave empty for a guess)" name="fewer" type="number" min="-100" max="100" /></Row></>}
+      {kind === 'wage' && <><Choices legend="What if?" name="how" value="min" options={[['min', 'The next minimum wage'], ['more', 'Everybody gets more']]} /><Pounds label="How much more an hour" name="more" /></>}
+      {kind === 'hour' && <><Choices legend="What if?" name="how" value="open" options={[['open', 'We open for an extra hour'], ['close', 'We close for an hour']]} /><Row><Select label="The hour starting at" name="hour" value="7" options={Array.from({ length: 24 }, (_, h) => [String(h), `${h}:00`])} /><Field label="People working" name="staff" type="number" min="0" max="20" value={1} required /></Row><Field label="How busy, in % of the nearest hour (leave empty for a guess)" name="part" type="number" min="0" max="200" /></>}
+      <button className="go">See what happens</button></form>{bad && <p className="bad" role="alert">{bad}</p>}{r && <Answer r={r} />}</Panel>;
+}
+/** Figures for the accountant. */
+const Books = loaded(async () => ({ d: await api(`/accounts?${span('books', 29)}`) }), ({ d }) => <Panel title="Accountant"><Dates keep="books" from={d.from} to={d.to}><a className="btn" href={`/api/accounts.csv?what=tax&from=${d.from}&to=${d.to}`} download>Tax totals</a><a className="btn" href={`/api/accounts.csv?from=${d.from}&to=${d.to}`} download>Daily journal</a></Dates>
+  <Table whole heads={['For the period', '#Without VAT', '#VAT']} rows={[['Sales', gbp(d.turnover), gbp(d.vatOut)], ['Cost of the goods sold', gbp(-d.cost), ''], ['Wages before tax', gbp(-d.wages), ''], ...d.bills.map(b => [b.name, gbp(-b.net), gbp(-b.vat)]), [<b>Profit before tax, for guidance</b>, <b>{gbp(d.profit)}</b>, '']]} /><p className="muted">These are records for your accountant or tax software. Stokzo does not send anything to HMRC. VAT on stock comes from your supplier invoices, so add those as bills.</p>
+  <h3>{d.provider === 'none' ? 'Xero or QuickBooks' : d.title}</h3>{d.provider === 'none' ? <><p>Send each day across by itself instead of using files.</p><Act act="go" view="setup" look="go">Connect an accounts package</Act></> : !d.linked ? <><p>One more step: sign in there and agree.</p><Act act="booksConnect" look="go">Sign in to {d.title}</Act></> : <><p>Connected{d.label && ` to ${d.label}`}. {d.sent} of {many(d.days, 'day')} sent.</p><Buttons><Act act="booksSend" from={d.from} to={d.to} look="go">Send these days</Act><Act act="booksConnect">Sign in again</Act></Buttons></>}<p><Act act="booksCodes">Account codes</Act></p></Panel>);
+/** The screen. */
+export const Money = parted({ title: 'Money', pic: 'money', line: 'What you lose, what you owe, and what is coming.', parts: [['lost', 'Where it went', Lost], ['bills', 'Bills', Bills], ['ahead', 'Can I pay?', Ahead], ['try', 'Try it first', Try], ['books', 'Accountant', Books]] });
