@@ -9,7 +9,7 @@ import { gbp, pence, pounds, uuid, when } from '../lib/format.js';
 import { add, addLine, basketChanged, canChange, depositNow, pointsNow, ruleOf, saleBody, scan, tellCustomer, total } from '../lib/basket.js';
 import { deliver } from '../lib/printer.js';
 import { ask, Pick } from '../ui/Dialog.jsx';
-import { Approver, Buttons, Check, Choices, Field, Money, NameBox, PAGE, Pager, Row, Select, Table } from '../ui/controls.jsx';
+import { Approver, Buttons, Check, Choices, Field, Money, NameBox, PAGE, Pager, PinBox, Row, Select, Table } from '../ui/controls.jsx';
 
 /** Sell something that will not scan. If what they type is already on the system, they can pick it instead. */
 const manual = async ({ barcode = '', name = '', misread } = {}) => {
@@ -112,6 +112,7 @@ async function takeGift() {
 const takeCash = due => ask({ title: 'Cash', ok: 'Take cash', body: <CashGiven due={due} />, save: async d => { const g = pence(d.given, 'Cash given'); if (!g && due) throw new Error('Enter the cash given'); return [{ method: 'cash', amount: Math.min(g, due), tendered: g }]; } });
 /** Take a card payment, and never guess when the result is unclear. */
 async function takeCard(amount) {
+  if (S.kiosk && !S.attempt && !(S.online && S.me.shop.linkedCard)) { toast('The card machine is not ready. Please ask a member of staff.'); return null; } // a customer can never say that a payment went through
   const separate = async why => (await ask({ title: 'Separate card machine', ok: 'Machine says approved', cancel: 'Not approved', body: <><p>{why}Enter this amount on the card machine:</p><div className="big">{gbp(amount)}</div></> })) && { method: 'card_unlinked', amount };
   if (!S.me.shop.linkedCard) return separate('');
   if (!S.online && !S.attempt) return separate('The linked card machine needs a connection. ');
@@ -121,7 +122,7 @@ async function takeCard(amount) {
   try { ({ status, message, ask: wants } = await api('/card', S.attempt)); } catch (e) { if (!e.offline) { S.attempt = null; throw e; } status = 'unknown'; }
   while (!['approved', 'declined'].includes(status)) {
     if (wants === 'signature') { // a few foreign cards still need a signed slip
-      const ok = await ask({ title: 'Check the signature', pic: 'card', ok: 'It matches', cancel: null, body: <><p>The card machine has printed a slip. Ask the customer to sign it, then compare it with the back of their card.</p><Pick value="no" look="stop">It does not match</Pick></> });
+      const ok = await ask({ title: 'Check the signature', pic: 'card', ok: 'It matches', cancel: null, body: <><p>The card machine has printed a slip. Ask the customer to sign it, then compare it with the back of their card.</p><Pick value="no" look="stop">It does not match</Pick>{S.kiosk && <PinBox label="Only for staff. Your PIN" />}</>, save: async f => { if (S.kiosk) await api('/own-pin', { pin: f.pin }); return 'yes'; } });
       try { ({ status, message, ask: wants } = await api(`/card/${S.attempt.id}/signature`, { accepted: ok !== 'no' })); } catch (e) { wants = null; toast(e.message); }
       continue;
     }

@@ -40,6 +40,10 @@ It only writes into an empty database. Start the app against it, sign in as the 
 | Emails are not arriving | Search the log for `send_failed`. Waiting emails are sent again by themselves |
 | "Advice is not available right now" | The till and stock are not affected. Search the log for `advice_unavailable`, check the advice service answers on `/readyz`, and that both have the same `ADVICE_KEY` |
 | Receipts do not print | **Set up** shows when the print helper was last seen |
+| Orders from a delivery app do not arrive | Search the log for `/api/hooks/`. "Not signed correctly" means the secret in **Set up** is wrong. An item marked "Not matched" needs its barcode in the app's own menu |
+| A day is not in Xero or QuickBooks | **Money > Accountant** says which code is missing, or asks the owner to sign in again. Days that waited are then sent |
+| An invoice photo cannot be read | Lay it flat in good light, one page at a time. The text can also be pasted |
+| A law in the list has changed | Edit `config/laws.json`, with its source and today's date, and restart |
 | An owner is locked out | `npm run reset -- --email you@example.com` on the server |
 | A lost phone or tablet | **Set up > Sign everyone else out**, then record it under **Privacy** |
 | Records do not check out | Stop changing things. Keep a copy of the database, find the last good seal in the daily emails, and restore beside the live one to compare |

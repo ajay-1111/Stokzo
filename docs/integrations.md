@@ -55,6 +55,30 @@ Under **Set up > Send events**, give an `https://` address and a secret. Each ev
 
 Events: `sale.made`, `sale.refunded`, `stock.changed`, `product.saved`, `day.closed`. None of them names a person. The signature covers `` `${time}.${body}` ``. Answer 200 when you have it. Otherwise it is sent again with longer gaps, up to 8 times, so ignore an `id` you have already seen.
 
+## Delivery apps
+
+Uber Eats, Deliveroo and Just Eat each need two things: their approval of your shop, and the details they then give you.
+
+1. Apply to the company as a partner. This can take weeks.
+2. In **Set up**, make a key and tick *Send in customer orders*.
+3. Give the company this address: `https://your-stokzo/api/hooks/uber/YOUR-KEY` (or `deliveroo`, or `justeat`).
+4. Type the details they gave you under **Set up > Ordering ahead**.
+5. Place their test order before you go live.
+
+Every message must carry the company's own signature, or it is refused. Where each company puts its order details is described in [`config/delivery-apps`](../config/delivery-apps), so a change by them, or a new app, needs no code. These files follow the public instructions and have not met a real order yet.
+
+## Xero and QuickBooks
+
+1. Make an app at developer.xero.com or developer.intuit.com. Its redirect address is this server's own address, exactly as in `APP_URL`, with a `/` at the end.
+2. In **Set up > Accounts package**, type its client ID and secret.
+3. In **Money > Accountant**, type the account codes your accountant gives you, then sign in and agree.
+
+Each finished day then goes across once, as a journal that balances. With neither, download the same figures as a file.
+
+## Text messages and shelf labels
+
+A call for help can also send a text, with an account at twilio.com. Electronic shelf labels hear about each new price at an address you choose. In the format, `{code}`, `{name}`, `{price}`, `{pence}`, `{unit}` and `{offer}` are filled in.
+
 ## Reading and changing a shop from your own system
 
 Make a key under **Set up > Make a key**, tick what it may do, and send it as `Authorization: Bearer stk_...`.
@@ -64,6 +88,7 @@ Make a key under **Set up > Make a key**, tick what it may do, and send it as `A
 | `GET /api/v1/products` | `products:read` | Products, prices, barcodes and stock |
 | `GET /api/v1/sales?from=2026-01-01&to=2026-01-31&after=` | `sales:read` | 500 at a time. Put `next` in `after` for more |
 | `POST /api/v1/stock/deliveries` | `stock:write` | `{ "reference", "lines": [{ "code", "qty", "cost", "expiresOn" }] }` |
+| `POST /api/v1/orders` | `orders:write` | `{ "reference", "name", "phone", "total", "lines": [{ "code", "name", "qty", "price" }] }`. An order already paid for elsewhere. It waits on the till like any other |
 | `POST /api/v1/stock/counts` | `stock:write` | `{ "lines": [{ "code", "qty" }] }` |
 
 Use `code` (a barcode) or `productId`. When a product's `soldBy` is `weight`, its price is for a kilogram and every quantity is in grams. `total` never includes gift cards sold, lottery or other services. A bad line refuses the whole request.
@@ -83,7 +108,7 @@ export default ({ payments, catalogue, events, email }) => {
 };
 ```
 
-What each kind must be able to do: payments `setup take lookup cancel refund`, catalogue `find`, events `send`, email `open`. The ones in `src/integrations` are short examples. A server that is missing one of these refuses to start.
+What each kind must be able to do: payments `setup take lookup cancel refund`, catalogue `find`, events `send`, accounts `link finish send`, alerts `alert`, shelf `show`, email `open`. The ones in `src/integrations` are short examples. A server that is missing one of these refuses to start.
 
 ## A different way to store passwords
 

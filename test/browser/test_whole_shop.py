@@ -165,6 +165,25 @@ def test_deposits_and_a_tab_at_the_till(person, shop):
     p.wait_for_selector("dialog >> text=Bought")
 
 
+def test_a_photo_of_an_invoice(person, tmp_path):
+    """The photo is made smaller in the browser, read on the server, and matched to the shop's products."""
+    paper, one = person(width=1400, height=700), person("owner")
+    paper.page.set_content("<body style='font:44px Arial;background:#fff;color:#000;padding:40px'><p>Demo Wholesale<p>Invoice 902<p>Cola 500ml &nbsp; 24 &nbsp; 0.99 &nbsp; 23.76<p>Pale ale 500ml &nbsp; 12 &nbsp; 1.35 &nbsp; 16.20</body>")
+    photo = tmp_path / "invoice.png"
+    paper.page.screenshot(path=str(photo))
+    p = one.page
+    one.go("helpers")
+    tab(p, "deliveries")
+    p.click("[data-act=invoice]")
+    p.set_input_files("[name=file]", str(photo))
+    p.click("dialog .go")
+    p.wait_for_selector("dialog >> text=Is it all here?", timeout=40000)
+    words = p.inner_text("dialog")
+    assert "Cola 500ml" in words and "Pale ale 500ml" in words
+    assert p.input_value("[name=b0]") == "24"
+    p.keyboard.press("Escape")
+
+
 def test_stock_helpers(person, shop):
     """Count something, sell a reduced item by its sticker, check an invoice, ask for a refund, and do the newspapers."""
     one = person("owner")
@@ -272,8 +291,18 @@ def test_self_checkout(person, shop):
     p.click("dialog .go")
     p.click("[data-how=card]")
     empty_basket(p)
+    p.fill(".self form input", "5000000000098")
+    p.press(".self form input", "Enter")
+    p.wait_for_selector(".self .lines li:has-text('Cola')")
+    one.context.set_offline(True)
+    p.click("[data-how=card]")
+    p.wait_for_selector("#toast:has-text('ask a member of staff')")
+    assert p.locator("dialog[open]").count() == 0, "a customer can never say that a payment went through"
+    one.context.set_offline(False)
     p.reload()
-    p.wait_for_selector("h1:has-text('Scan your first item')")
+    p.wait_for_selector(".self h1")
+    p.keyboard.press("Control+k")
+    assert p.locator("dialog[open]").count() == 0
     p.click("[data-act=kioskEnd]")
     p.fill("[name=pin]", "3333")
     p.click("dialog .go")

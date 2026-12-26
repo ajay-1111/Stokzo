@@ -8,7 +8,7 @@ The shop decides why data is used, so it is the **controller**. Whoever runs the
 
 ## What is held
 
-The list in the app (**Privacy**) and in the [design document](lld.html) comes from one place in the code, `src/modules/privacy.js`, so the two always match. In short: staff details, hours and pay; who made each sale; sign-ins; and refused sales or incidents. Customers are not identified unless they choose to join the loyalty scheme, ask for a receipt by email, or somebody writes about them in an incident. Dates of birth and card numbers are never stored.
+The list in the app (**Privacy**) and in the [design document](lld.html) comes from one place in the code, `src/modules/privacy.js`, so the two always match. In short: staff details, hours, pay, training and right to work dates; who made each sale; sign-ins; and refused sales or incidents. Customers are not identified unless they choose to join the loyalty scheme, ask for a receipt by email, or somebody writes about them in an incident. Dates of birth and card numbers are never stored.
 
 ## Customers
 
@@ -16,6 +16,10 @@ The list in the app (**Privacy**) and in the [design document](lld.html) comes f
 - **A copy, or removal:** **Customers > More**. Removing deletes their details at once. The sales stay without a name, because tax records must be whole.
 - **Forgotten by themselves** after 24 months without a visit.
 - **An address for one receipt** is used for that receipt, and deleted 7 days after it is sent.
+- **Tabs** hold a name and, if given, a number, encrypted. They are deleted 30 days after the tab is paid and closed.
+- **Orders placed ahead** hold a name, number and order, encrypted. The name and number are deleted 30 days after the order is finished. The order page has no cookies, adverts or trackers.
+- **Invoice photos** are read on the server itself, never sent to another company, and not kept.
+- **"Do you sell…?"** counts products, never people.
 - **Gift cards** are not tied to a person.
 
 ## What the app does
@@ -37,6 +41,8 @@ The list in the app (**Privacy**) and in the [design document](lld.html) comes f
 - Pay the ICO data protection fee, if it applies, and name a contact under **Privacy**.
 - Sign agreements with the companies that host the app, send email and take cards.
 - Tell customers about the loyalty scheme in the shop's own privacy notice.
+- Keep the right to work document itself somewhere safe. Stokzo holds only what was seen and when.
+- Add Twilio, Xero, QuickBooks and any delivery app you use to your list of processors.
 - Tell staff about any cameras, and add that to the notice.
 - Check who is asking before handing over data.
 - Decide whether a breach must be reported to the ICO and to the people affected.

@@ -102,6 +102,8 @@ There are two ways to use one:
 ## 6. Labels, scales and the customer screen
 
 - **Shelf labels** print on ordinary A4 label sheets from any office printer.
+- **Electronic shelf labels** show a new price by themselves. In **Set up > Shelf labels**, type the address and key from your label supplier. Any system that takes a web request works.
+- **Self-checkout:** any tablet or till, a scanner, and a linked card machine. Allow it in **Set up > Self-checkout**, then press *Self-checkout* on the till. Staff type a PIN to start it, to check an age, and to close it. Lock the device to the app as well: Guided Access on an iPad, screen pinning on Android.
 - **Customer screen:** plug in a second monitor, open the menu behind your name, choose *Customer screen*, and drag it across.
 - **Weighing scale:** only for shops that sell loose things. There are three ways:
   1. **Any scale.** Read the weight and type it into the till.

@@ -8,7 +8,7 @@ function setOnline(v) { if (S.online !== v) { S.online = v; changed(); if (v) on
 /** Ask the server for something, or send it something. Says so clearly when there is no connection. */
 export async function api(path, body) {
   let r;
-  try { r = await fetch('/api' + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(body && /^\/card(\/.*\/signature)?$/.test(path) ? 120000 : 12000) }); }
+  try { r = await fetch('/api' + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(body && /^\/(card(\/.*\/signature)?|deliveries\/check|accounts\/send)$/.test(path) ? 120000 : 12000) }); }
   catch { setOnline(false); throw Object.assign(new Error('No connection to the shop server'), { offline: true }); }
   setOnline(true);
   const j = await r.json().catch(() => null);
